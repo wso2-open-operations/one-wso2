@@ -34,8 +34,18 @@ const apiConfig = vi.hoisted(() => ({
 }));
 
 const http = vi.hoisted(() => ({
+  authedGet: vi.fn(),
   authedPost: vi.fn(),
   authedPut: vi.fn(),
+}));
+
+const userInfo = vi.hoisted(() => ({
+  current: {
+    data: undefined as { githubUserId?: string; githubUsername?: string } | undefined,
+    isLoading: false,
+    isError: false,
+    error: null,
+  },
 }));
 
 const getAccessToken = vi.hoisted(() => vi.fn(async () => "sign-in-token"));
@@ -48,6 +58,7 @@ vi.mock("@config/apiConfig", () => ({
   infraServiceUrls: {
     githubVerifyAndPersistUser: "https://infra.example/github/verify-and-persist-user",
     setDefaultRepositoryAccess: "https://infra.example/set-default-repository-access",
+    defaultRepositoryAccess: "https://infra.example/default-repository-access",
   },
   get infraBackendUrl() {
     return apiConfig.infraBackendUrl;
@@ -55,6 +66,7 @@ vi.mock("@config/apiConfig", () => ({
 }));
 
 vi.mock("@api/http", () => ({
+  authedGet: http.authedGet,
   authedPost: http.authedPost,
   authedPut: http.authedPut,
   // describeError checks `instanceof HttpError` on every failure.
@@ -76,6 +88,10 @@ vi.mock("@hooks/useAccessToken", () => ({
 const gate = vi.hoisted(() => ({ value: {} as InfraGate }));
 vi.mock("@features/infra/api/useInfraGate", () => ({
   useInfraGate: () => gate.value,
+}));
+
+vi.mock("../api/useInfraUserInfo", () => ({
+  useInfraUserInfo: () => userInfo.current,
 }));
 
 const AUTHORIZED: InfraGate = {
@@ -144,13 +160,25 @@ function seedVerifiedReturn(): void {
 
 beforeEach(() => {
   gate.value = AUTHORIZED;
+  userInfo.current = { data: undefined, isLoading: false, isError: false, error: null };
   sessionStorage.clear();
   authConfig.wellKnownEndpoint = undefined;
   apiConfig.infraBackendUrl = "https://infra.example";
   getAccessToken.mockReset();
   getAccessToken.mockResolvedValue("sign-in-token");
+  http.authedGet.mockReset();
   http.authedPost.mockReset();
   http.authedPut.mockReset();
+  http.authedGet.mockResolvedValue({
+    status: "granted",
+    organizations: [
+      {
+        orgName: "wso2",
+        avatarUrl: "",
+        repositories: [{ name: "shared-lib", htmlUrl: "https://github.com/wso2/shared-lib" }],
+      },
+    ],
+  });
   http.authedPost.mockResolvedValue({
     status: "verified",
     githubUserId: "123",
@@ -174,6 +202,7 @@ describe("InfraHomePage", () => {
       "href",
       "https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/adding-an-email-address-to-your-github-account",
     );
+    expect(screen.queryByText("wso2")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open new repository" })).not.toBeInTheDocument();
     expect(screen.queryByText("New Repository")).not.toBeInTheDocument();
     expect(screen.queryByText("Not here yet")).not.toBeInTheDocument();
@@ -481,5 +510,38 @@ describe("InfraHomePage", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(http.authedPut).toHaveBeenCalledTimes(2);
+  });
+
+  it("replaces the connection guide with repository access once GitHub is connected", async () => {
+    userInfo.current = {
+      data: { githubUserId: "1", githubUsername: "SSSD-2001" },
+      isLoading: false,
+      isError: false,
+      error: null,
+    };
+    renderHome();
+
+    expect(screen.getByText("@SSSD-2001")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Connect your GitHub account" })).not.toBeInTheDocument();
+    expect(await screen.findByText("wso2")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: /wso2/ }));
+    expect(screen.getByRole("link", { name: "shared-lib" })).toHaveAttribute(
+      "href",
+      "https://github.com/wso2/shared-lib",
+    );
+  });
+
+  it("shows repository access after connect and grant finish", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse(tokenResponse)));
+    seedVerifiedReturn();
+
+    renderHome();
+
+    expect(await screen.findByText("@octocat")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Connect with GitHub from GitHub Connection to see default repository access."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Connect your GitHub account" })).not.toBeInTheDocument();
+    expect(await screen.findByText("wso2")).toBeInTheDocument();
   });
 });

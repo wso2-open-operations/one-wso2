@@ -28,6 +28,7 @@ import { useIdTokenClaims } from "@features/security/grc/hooks/useIdTokenClaims"
 import InfraShell from "../components/InfraShell";
 import InfraConfirmDialog from "../components/InfraConfirmDialog";
 import GitHubConnectionGuide from "../github/GitHubConnectionGuide";
+import { DefaultRepositoryAccess } from "./InfraRepositoryAccessPage";
 import { useInfraGate } from "../api/useInfraGate";
 import { useInfraUserInfo } from "../api/useInfraUserInfo";
 import type { GitHubVerifyResponse } from "../api/infraTypes";
@@ -333,6 +334,12 @@ export default function InfraHomePage() {
         )}
 
         {gate.isEmployee && !isConnected && <GitHubConnectionGuide />}
+
+        {gate.isEmployee && isConnected && !defaultAccessPending && (
+            <Box sx={{ textAlign: "left", width: "min(100%, 40rem)", mt: 4 }}>
+                <DefaultRepositoryAccess connected />
+            </Box>
+        )}
 
         <InfraConfirmDialog
             open={confirmOpen}
