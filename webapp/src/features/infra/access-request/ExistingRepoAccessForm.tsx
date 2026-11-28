@@ -16,6 +16,7 @@
 
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAsgardeo } from "@asgardeo/react";
 import {
   Alert,
   Autocomplete,
@@ -35,9 +36,10 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { authedGet } from "@api/http";
-import { describeError } from "@api/errors";
-import { infraServiceUrls } from "@config/apiConfig";
+import { describeError, httpRetry } from "@api/errors";
+import { infraServiceUrls, isInfraBackendConfigured } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
+import { useIdToken } from "@hooks/useIdToken";
 import { useIdTokenClaims } from "@features/security/grc/hooks/useIdTokenClaims";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import InfraConfirmDialog from "../components/InfraConfirmDialog";
@@ -48,9 +50,14 @@ import {
   useOrgGithubRepos,
   useRepositoryLeads,
 } from "../api/useInfraDirectory";
-import { useCreateAccessRequest, useMyAccessRequests, useMyCreationRequests } from "../api/useInfraRequests";
+import { useCreateAccessRequest, useMyAccessRequests } from "../api/useInfraRequests";
+import { infraLocalAssertionHeaders } from "../api/infraLocalBackend";
 import { useInfraUserInfo } from "../api/useInfraUserInfo";
-import type { DefaultRepositoryAccess, InfraAccessPermission } from "../api/infraTypes";
+import type {
+  DefaultRepositoryAccess,
+  InfraAccessPermission,
+  InfraRepositoryRequest,
+} from "../api/infraTypes";
 import { resolveGitHubConnection } from "../github/githubOAuth";
 import {
   accessRequestFormErrors,
@@ -60,15 +67,46 @@ import {
   type AccessRequestFormValues,
 } from "./accessRequestStep";
 
+const CREATION_REQUESTS_PAGE_SIZE = 100;
+
 export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => void } = {}) {
+  const { isSignedIn } = useAsgardeo();
   const userInfo = useInfraUserInfo();
   const claims = useIdTokenClaims();
   const getAccessToken = useAccessToken();
+  const getIdToken = useIdToken();
   const organizations = useInfraOrganizations();
   const employees = useInfraEmployees();
   const accessRequests = useMyAccessRequests();
   const email = userInfo.data?.workEmail ?? "";
-  const creationRequests = useMyCreationRequests(email, { limit: 100, offset: 0 });
+  const creationRequests = useQuery<InfraRepositoryRequest[]>({
+    queryKey: ["infra-my-creation-requests-exclusion", email],
+    enabled: isSignedIn && isInfraBackendConfigured() && email.length > 0,
+    queryFn: async () => {
+      const accessToken = await getAccessToken();
+      const headers = infraLocalAssertionHeaders(await getIdToken());
+      const all: InfraRepositoryRequest[] = [];
+      let offset = 0;
+      let totalCount = Number.POSITIVE_INFINITY;
+      while (offset < totalCount) {
+        const params = new URLSearchParams({
+          memberEmail: email,
+          limit: String(CREATION_REQUESTS_PAGE_SIZE),
+          offset: String(offset),
+        });
+        const page = await authedGet<{
+          totalCount: number;
+          repositoryRequests: InfraRepositoryRequest[];
+        }>(`${infraServiceUrls.repositoryRequests}?${params.toString()}`, accessToken, headers);
+        all.push(...page.repositoryRequests);
+        totalCount = page.totalCount;
+        offset += CREATION_REQUESTS_PAGE_SIZE;
+        if (page.repositoryRequests.length === 0) break;
+      }
+      return all;
+    },
+    retry: httpRetry,
+  });
   const createRequest = useCreateAccessRequest();
   const { showSuccess } = useNotifications();
 
@@ -117,7 +155,7 @@ export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => vo
       )
       .forEach((request) => names.add(request.repoName));
 
-    (creationRequests.data?.repositoryRequests ?? [])
+    (creationRequests.data ?? [])
       .filter(
         (request) =>
           request.organizationName === orgName &&
@@ -132,10 +170,23 @@ export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => vo
     return names;
   }, [
     accessRequests.data,
-    creationRequests.data?.repositoryRequests,
+    creationRequests.data,
     defaultAccess.data?.organizations,
     values.orgName,
   ]);
+
+  const exclusionsReady =
+    accessRequests.isSuccess &&
+    (email.length === 0 || creationRequests.isSuccess) &&
+    defaultAccess.isSuccess;
+  const exclusionsFailed =
+    accessRequests.isError ||
+    (email.length > 0 && creationRequests.isError) ||
+    defaultAccess.isError;
+  const repoIsExcluded = (repoName: string) =>
+    Boolean(repoName.trim()) && alreadyHasAccessRepos.has(repoName.trim());
+  const canSubmitRepo =
+    exclusionsReady && !exclusionsFailed && !repoIsExcluded(values.repoName);
 
   const patch = (next: Partial<AccessRequestFormValues>) => {
     setValues((current) => ({ ...current, ...next }));
@@ -144,11 +195,16 @@ export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => vo
   const openConfirm = () => {
     setTried(true);
     if (Object.keys(errors).length > 0) return;
+    if (!canSubmitRepo) return;
     createRequest.reset();
     setConfirmOpen(true);
   };
 
   const confirm = () => {
+    if (!canSubmitRepo) {
+      setConfirmOpen(false);
+      return;
+    }
     createRequest.mutate(toAccessRequestPayload(values), {
       onSuccess: () => {
         showSuccess("Access request submitted.");
@@ -245,8 +301,8 @@ export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => vo
 
       <Autocomplete
         options={repoOptions}
-        loading={orgRepos.isFetching}
-        disabled={!values.organizationId}
+        loading={orgRepos.isFetching || !exclusionsReady}
+        disabled={!values.organizationId || exclusionsFailed}
         value={values.repoName || null}
         getOptionDisabled={(option) => alreadyHasAccessRepos.has(option)}
         onChange={(_event, value) => {
@@ -259,14 +315,24 @@ export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => vo
             size="small"
             required
             label="Repository name"
-            error={tried && Boolean(errors.repoName)}
+            error={
+              (tried && Boolean(errors.repoName)) ||
+              exclusionsFailed ||
+              (tried && repoIsExcluded(values.repoName))
+            }
             helperText={
-              orgRepos.isError
-                ? describeError(orgRepos.error)
-                : (tried && errors.repoName) ||
-                  (!values.organizationId
-                    ? "Select an organization first"
-                    : "Type to search repositories in this org")
+              exclusionsFailed
+                ? "Could not verify existing access. Try again before selecting a repository."
+                : orgRepos.isError
+                  ? describeError(orgRepos.error)
+                  : tried && repoIsExcluded(values.repoName)
+                    ? "You already have access or a pending request for this repository."
+                    : (tried && errors.repoName) ||
+                      (!values.organizationId
+                        ? "Select an organization first"
+                        : !exclusionsReady
+                          ? "Checking repositories you already requested…"
+                          : "Type to search repositories in this org")
             }
             InputLabelProps={{ ...params.InputLabelProps, shrink: true }}
           />
@@ -381,7 +447,13 @@ export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => vo
       />
 
       <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-        <Button variant="outlined" color="primary" sx={primaryBtnSx} onClick={openConfirm}>
+        <Button
+          variant="outlined"
+          color="primary"
+          sx={primaryBtnSx}
+          onClick={openConfirm}
+          disabled={!canSubmitRepo}
+        >
           Submit request
         </Button>
       </Box>

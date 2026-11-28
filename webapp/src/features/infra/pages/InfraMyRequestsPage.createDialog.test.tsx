@@ -50,6 +50,13 @@ vi.mock("../api/useInfraRequests", () => ({
     isFetching: false,
     error: null,
   }),
+  useMyAccessRequests: () => ({
+    data: [],
+    isError: false,
+    isFetching: false,
+    isSuccess: true,
+    error: null,
+  }),
 }));
 
 vi.mock("../api/useInfraDirectory", () => ({

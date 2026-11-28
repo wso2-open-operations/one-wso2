@@ -29,6 +29,7 @@ import {
   InputAdornment,
   Stack,
   TextField,
+  Typography,
 } from "@wso2/oxygen-ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
@@ -40,8 +41,8 @@ import { INFRA_EYEBROW } from "@constants/infraApps";
 import InfraShell from "../components/InfraShell";
 import { useInfraGate } from "../api/useInfraGate";
 import { useInfraUserInfo } from "../api/useInfraUserInfo";
-import { useMyCreationRequests } from "../api/useInfraRequests";
-import type { InfraRepositoryRequest } from "../api/infraTypes";
+import { useMyAccessRequests, useMyCreationRequests } from "../api/useInfraRequests";
+import type { InfraAccessRequest, InfraRepositoryRequest } from "../api/infraTypes";
 import CreationRequestDialog, { formatRequestDateTime } from "../my-requests/CreationRequestDialog";
 import {
   CountChip,
@@ -50,6 +51,7 @@ import {
 } from "../my-requests/requestTableUi";
 import { visitRepository } from "../my-requests/requestTableUtils";
 import { primaryBtnSx } from "../components/infraUi";
+import { PERMISSION_LABELS } from "../access-request/accessRequestStep";
 
 const PAGE_SIZE = 10;
 
@@ -94,6 +96,7 @@ function CreationTab() {
     void queryClient.invalidateQueries({ queryKey: ["infra-my-access-requests"] });
   };
   const requests = useMyCreationRequests(email, { limit: pageSize, offset: page * pageSize, repoName });
+  const accessRequests = useMyAccessRequests();
 
   const applySearch = () => {
     setPage(0);
@@ -148,11 +151,59 @@ function CreationTab() {
     [],
   );
 
+  const accessRows = accessRequests.data ?? [];
+  const accessColumns = useMemo<DataGrid.GridColDef<InfraAccessRequest>[]>(
+    () => [
+      { field: "id", headerName: "Id", width: 70 },
+      { field: "repoName", headerName: "Repository Name", flex: 1.4, minWidth: 160 },
+      { field: "orgName", headerName: "GitHub Organization", flex: 1, minWidth: 140 },
+      {
+        field: "permission",
+        headerName: "Permission",
+        width: 110,
+        valueFormatter: (value) =>
+          PERMISSION_LABELS[value as InfraAccessRequest["permission"]] ?? String(value),
+      },
+      {
+        field: "timestamp",
+        headerName: "Created On",
+        width: 170,
+        valueFormatter: (value) => formatRequestDateTime(value as string),
+      },
+      {
+        field: "updatedAt",
+        headerName: "Updated On",
+        width: 170,
+        valueFormatter: (value) => formatRequestDateTime(value as string | null),
+      },
+      {
+        field: "state",
+        headerName: "Decision",
+        width: 120,
+        renderCell: (params) => <StateChip state={params.row.state} />,
+      },
+      {
+        field: "actions",
+        headerName: "Actions",
+        width: 90,
+        sortable: false,
+        filterable: false,
+        renderCell: (params) => (
+          <RequestRowActions
+            onVisit={
+              params.row.state === "Approved"
+                ? () => visitRepository(params.row.orgName, params.row.repoName)
+                : undefined
+            }
+          />
+        ),
+      },
+    ],
+    [],
+  );
+
   if (userInfo.isLoading) return <CircularProgress size={24} />;
   if (userInfo.isError) return <Alert severity="error">{describeError(userInfo.error)}</Alert>;
-  if (requests.isError && !requests.data) {
-    return <Alert severity="error">{describeError(requests.error)}</Alert>;
-  }
 
   const counts = requests.data;
 
@@ -210,6 +261,9 @@ function CreationTab() {
         </Stack>
       </Box>
       {requests.isError && <Alert severity="error">{describeError(requests.error)}</Alert>}
+      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+        New repository requests
+      </Typography>
       <Card variant="outlined">
         <DataGrid.DataGrid
           rows={rows}
@@ -227,6 +281,24 @@ function CreationTab() {
           disableRowSelectionOnClick
           rowHeight={47}
           sx={{ border: "none", height: 560 }}
+        />
+      </Card>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+        Repository access requests
+      </Typography>
+      {accessRequests.isError && (
+        <Alert severity="error">{describeError(accessRequests.error)}</Alert>
+      )}
+      <Card variant="outlined">
+        <DataGrid.DataGrid
+          rows={accessRows}
+          columns={accessColumns}
+          getRowId={(row) => row.id}
+          loading={accessRequests.isFetching}
+          disableRowSelectionOnClick
+          rowHeight={47}
+          hideFooter={accessRows.length <= 10}
+          sx={{ border: "none", height: 360 }}
         />
       </Card>
       {viewing && <CreationRequestDialog request={viewing} onClose={() => setViewing(null)} />}
