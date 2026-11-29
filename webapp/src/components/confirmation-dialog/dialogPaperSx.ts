@@ -37,3 +37,9 @@ export const dialogPaperSx = {
   border: "1px solid",
   borderColor: "divider",
 };
+
+/** Dimmed, blurred scrim behind a dialog that sits over page content. */
+export const dialogBackdropSx = {
+  bgcolor: "rgba(10,10,11,.4)",
+  backdropFilter: "blur(3px)",
+};

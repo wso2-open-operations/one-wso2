@@ -259,6 +259,8 @@ export default function InfraHomePage() {
                 }
                 setDefaultAccessPending(true);
                 await queryClient.invalidateQueries({ queryKey: ["infra-user-info"] });
+                // Page grant refreshes the token first. The org list mounts only
+                // after defaultAccessPending clears, so it does not send a second PUT.
                 await grantDefaultRepositoryAccess();
             } catch (error) {
                 setConnectError(describeError(error));

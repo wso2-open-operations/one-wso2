@@ -1210,13 +1210,11 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     href: "/infra/github/my-requests",
     icon: ServerIcon,
     category: "Digital Operations",
-    tags: ["Repositories", "Infra", "GitHub", "Permissions", "Access"],
+    tags: ["Repositories", "Infra", "GitHub"],
     hasWebApp: true,
     keywords: [
       "repository requests",
       "create repo",
-      "github access",
-      "repo permissions",
       "infra requests",
       // App Marketplace name: a repository creation request is filed here.
       "github - repo creation request",
@@ -1230,8 +1228,8 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     hint: "Default org and team repositories granted for your account.",
     href: "/infra/github/repository-access-requests",
     icon: ServerIcon,
-    category: "Infrastructure",
-    tags: ["Repositories", "Infra", "GitHub", "Access", "Teams"],
+    category: "Digital Operations",
+    tags: ["Repositories", "Infra", "GitHub", "Permissions", "Access", "Teams"],
     hasWebApp: true,
     keywords: [
       "repository access",
@@ -1239,6 +1237,8 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
       "org access",
       "team repositories",
       "github teams",
+      "github access",
+      "repo permissions",
     ],
   },
   {

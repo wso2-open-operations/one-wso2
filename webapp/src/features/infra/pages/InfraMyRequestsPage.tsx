@@ -33,7 +33,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { PlusIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
 import NewRepositoryForm from "../new-repository/NewRepositoryForm";
-import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
+import { dialogBackdropSx, dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { describeError } from "@api/errors";
 import { INFRA_EYEBROW } from "@constants/infraApps";
 import InfraShell from "../components/InfraShell";
@@ -70,9 +70,10 @@ export default function InfraMyRequestsPage() {
   );
 }
 
+/** Shared paper and backdrop styling for the create and edit request dialogs. */
 const REQUEST_DIALOG_SLOT_PROPS = {
   paper: { sx: dialogPaperSx },
-  backdrop: { sx: { bgcolor: "rgba(10,10,11,.4)", backdropFilter: "blur(3px)" } },
+  backdrop: { sx: dialogBackdropSx },
 };
 
 function CreationTab() {

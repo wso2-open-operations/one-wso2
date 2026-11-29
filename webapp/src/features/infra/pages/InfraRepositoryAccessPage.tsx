@@ -64,6 +64,12 @@ export default function InfraRepositoryAccessPage() {
     );
 }
 
+/**
+ * Default org and team repositories granted for the signed-in GitHub account.
+ *
+ * `connected` forces the connected state before the id token or user-info
+ * query catches up after a fresh OAuth verify.
+ */
 export function DefaultRepositoryAccess({ connected = false }: { connected?: boolean }) {
     const userInfo = useInfraUserInfo();
     const claims = useIdTokenClaims();
