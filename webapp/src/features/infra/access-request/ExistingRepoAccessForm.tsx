@@ -177,8 +177,11 @@ export default function ExistingRepoAccessForm({ onSaved }: { onSaved?: () => vo
 
   const exclusionsReady =
     accessRequests.isSuccess &&
-    (email.length === 0 || creationRequests.isSuccess) &&
-    defaultAccess.isSuccess;
+    !accessRequests.isFetching &&
+    (email.length === 0 ||
+      (creationRequests.isSuccess && !creationRequests.isFetching)) &&
+    defaultAccess.isSuccess &&
+    !defaultAccess.isFetching;
   const exclusionsFailed =
     accessRequests.isError ||
     (email.length > 0 && creationRequests.isError) ||
