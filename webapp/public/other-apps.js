@@ -27,11 +27,18 @@
 //     netsuite: "https://netsuite.example/",
 //   };
 //
-// Set only ONE_WSO2_OTHER_APP_URLS. Never replace window.config with a new
+// It may also set ONE_WSO2_OTHER_APP_GROUPS, the Asgardeo groups that may see
+// an app; an app with none is shown to everyone:
+//
+//   window.config.ONE_WSO2_OTHER_APP_GROUPS = {
+//     netsuite: ["finance-team"],
+//   };
+//
+// Set only those two keys. Never replace window.config with a new
 // object (for example `window.config = { ONE_WSO2_OTHER_APP_URLS: … }`): that
 // drops every key config.js set, and the app fails on sign-in with nothing
 // pointing here.
 //
 // index.html loads it after config.js, so a value set here wins over one in
 // config.js. The keys are the app ids in src/constants/otherApps.ts; see
-// ONE_WSO2_OTHER_APP_URLS in config.js.example.
+// ONE_WSO2_OTHER_APP_URLS and ONE_WSO2_OTHER_APP_GROUPS in config.js.example.

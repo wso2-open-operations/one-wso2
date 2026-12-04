@@ -16,8 +16,18 @@
 
 import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readOtherAppUrls } from "@config/apiConfig";
-import { OTHER_APPS, OTHER_APP_GROUPS, VPN_ONLY_SUFFIX, otherAppRow, otherAppsSections } from "./otherApps";
+import { readOtherAppGroups, readOtherAppUrls } from "@config/apiConfig";
+import {
+  OTHER_APPS,
+  OTHER_APP_GROUPS,
+  VPN_ONLY_SUFFIX,
+  otherAppItemAllowed,
+  otherAppRow,
+  otherAppsSections,
+  restrictedOtherAppItemIds,
+  restrictedOtherAppPerspectives,
+  unknownOtherAppGroupIds,
+} from "./otherApps";
 
 const originalConfig = window.config;
 afterEach(() => {
@@ -62,6 +72,71 @@ describe("readOtherAppUrls", () => {
   it("reads nothing from an absent or malformed value", () => {
     expect(readOtherAppUrls(undefined)).toEqual({});
     expect(readOtherAppUrls("https://netsuite.example")).toEqual({});
+  });
+});
+
+describe("readOtherAppGroups", () => {
+  it("keeps the apps that name a group, with the names trimmed", () => {
+    expect(
+      readOtherAppGroups({
+        netsuite: [" finance-team ", "finance-admins"],
+        salesforce: "sales-team",
+        nexus: [],
+        "public-jenkins": ["", "  ", 42],
+      }),
+    ).toEqual({ netsuite: ["finance-team", "finance-admins"], salesforce: ["sales-team"] });
+  });
+
+  it("reads nothing from an absent or malformed value", () => {
+    expect(readOtherAppGroups(undefined)).toEqual({});
+    expect(readOtherAppGroups("finance-team")).toEqual({});
+    expect(readOtherAppGroups(["finance-team"])).toEqual({});
+  });
+});
+
+describe("otherAppItemAllowed", () => {
+  const groups = { netsuite: ["finance-team", "finance-admins"] };
+
+  it("shows a restricted app only to someone in one of its groups", () => {
+    expect(otherAppItemAllowed("other-app-netsuite", ["everyone", "finance-admins"], groups)).toBe(true);
+    expect(otherAppItemAllowed("other-app-netsuite", ["everyone"], groups)).toBe(false);
+    expect(otherAppItemAllowed("other-app-netsuite", [], groups)).toBe(false);
+  });
+
+  it("matches group names exactly", () => {
+    expect(otherAppItemAllowed("other-app-netsuite", ["Finance-Team"], groups)).toBe(false);
+  });
+
+  it("shows an app with no groups, and any id that is not a linked app, to everyone", () => {
+    expect(otherAppItemAllowed("other-app-salesforce", [], groups)).toBe(true);
+    expect(otherAppItemAllowed("finance-overview", [], groups)).toBe(true);
+  });
+
+  it("restricts the rows the rail and Ask Novera draw for that app", () => {
+    const ids = restrictedOtherAppItemIds(groups);
+    expect([...ids]).toEqual(["other-app-netsuite"]);
+    const rows = otherAppsSections("finance", { netsuite: "https://netsuite.example" }).map((row) => row.id);
+    expect(rows).toContain("other-app-netsuite");
+  });
+});
+
+describe("restrictedOtherAppPerspectives", () => {
+  it("lists only the perspectives that link a restricted app", () => {
+    expect([...restrictedOtherAppPerspectives({ netsuite: ["finance-team"], ats: ["employees"] })].sort()).toEqual([
+      "finance",
+      "people",
+    ]);
+    expect(restrictedOtherAppPerspectives({}).size).toBe(0);
+  });
+});
+
+describe("unknownOtherAppGroupIds", () => {
+  it("names the ids that match no linked app, case-sensitively", () => {
+    expect(unknownOtherAppGroupIds({ ATS: ["employees"], netsuite: ["finance-team"], nope: ["x"] })).toEqual([
+      "ATS",
+      "nope",
+    ]);
+    expect(unknownOtherAppGroupIds({ ats: ["employees"] })).toEqual([]);
   });
 });
 

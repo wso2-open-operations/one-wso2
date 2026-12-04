@@ -35,9 +35,11 @@ export function useSearchResults(query: string, userCaps?: Set<Capability>) {
   const gate = useSearchScreenGate(Boolean(trimmed));
 
   // Apps first: the Switch-app app, else the catalog's own best match.
+  // A catalog entry the gate turns down (a linked app restricted to groups the
+  // person is not in) is left out here too, not only from the app's screens.
   const apps = useMemo(
-    () => (!trimmed ? [] : searchDirectories(trimmed, userCaps)),
-    [trimmed, userCaps],
+    () => (!trimmed ? [] : searchDirectories(trimmed, userCaps).filter((entry) => gate(entry.id) !== false)),
+    [trimmed, userCaps, gate],
   );
   // The Switch-app app and its screens; else the top catalog entry and its category.
   const appMatch = useMemo(() => (trimmed ? searchApps(trimmed, userCaps, gate) : null), [trimmed, userCaps, gate]);
@@ -46,8 +48,10 @@ export function useSearchResults(query: string, userCaps?: Set<Capability>) {
   // catalog entry from the fallback simply has none.
   const primaryApp: AppResult | null = appMatch?.app ?? fallbackApp;
   const subApps = useMemo(
-    () => appMatch?.screens ?? (fallbackApp ? relatedApps(fallbackApp, apps, userCaps) : []),
-    [appMatch, fallbackApp, apps, userCaps],
+    () =>
+      appMatch?.screens ??
+      (fallbackApp ? relatedApps(fallbackApp, apps, userCaps).filter((entry) => gate(entry.id) !== false) : []),
+    [appMatch, fallbackApp, apps, userCaps, gate],
   );
   // Panel 2's heading was "More in <app>"; it now reads "Related results" (moreIn is kept for callers).
   const moreIn = appMatch ? appMatch.app.title : (fallbackApp?.category ?? "");

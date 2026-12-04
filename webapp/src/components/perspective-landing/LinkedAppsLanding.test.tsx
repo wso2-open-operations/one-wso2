@@ -15,12 +15,22 @@
 // under the License.
 
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import { MemoryRouter } from "react-router";
 import LinkedAppsLanding from "./LinkedAppsLanding";
 
+// The person's token groups.
+const identity = vi.hoisted(() => ({
+  current: { ready: true, groups: [] as string[], error: undefined as string | undefined, retry: () => undefined },
+}));
+vi.mock("@hooks/useAsgardeoGroups", () => ({ useAsgardeoGroups: () => identity.current }));
+
 describe("LinkedAppsLanding", () => {
+  beforeEach(() => {
+    identity.current = { ready: true, groups: [], error: undefined, retry: () => undefined };
+  });
+
   it("lists the perspective's configured apps, each opening in a new tab", () => {
     render(
       <LinkedAppsLanding
@@ -83,5 +93,36 @@ describe("LinkedAppsLanding", () => {
     );
     expect(screen.getByRole("heading", { level: 1, name: "Customer Success" })).toBeInTheDocument();
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("lists an app restricted to some groups only for their members", () => {
+    const urls = { "cs-tools": "https://cs-tools.example", explorecs: "https://explorecs.example" };
+    const groups = { explorecs: ["cs-team"] };
+    identity.current = { ...identity.current, groups: ["everyone"] };
+    const { unmount } = render(<LinkedAppsLanding perspective="customer-success" urls={urls} groups={groups} />);
+    expect(within(screen.getByRole("list")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "https://cs-tools.example",
+    ]);
+    unmount();
+
+    identity.current = { ...identity.current, groups: ["everyone", "cs-team"] };
+    render(<LinkedAppsLanding perspective="customer-success" urls={urls} groups={groups} />);
+    expect(within(screen.getByRole("list")).getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("does not say there is nothing here while the groups are still being read", () => {
+    identity.current = { ...identity.current, ready: false };
+    render(
+      <MemoryRouter>
+        <LinkedAppsLanding
+          perspective="customer-success"
+          urls={{ explorecs: "https://explorecs.example" }}
+          groups={{ explorecs: ["cs-team"] }}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("heading", { level: 1, name: "Customer Success" })).toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
+    expect(screen.queryByText(/nothing/i)).not.toBeInTheDocument();
   });
 });

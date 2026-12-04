@@ -68,7 +68,7 @@ import {
   isIsacConfigured,
   otherAppUrls,
 } from "@config/apiConfig";
-import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX } from "@constants/otherApps";
+import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX, otherAppItemId } from "@constants/otherApps";
 
 /**
  * Represents a searchable app or portal entry within One App.
@@ -101,6 +101,9 @@ export interface DirectoryEntry {
   /** Search keywords and synonyms */
   keywords: string[];
 }
+
+/** The CSM Portal's own search entry. It stands for the "csm" other app, whose groups also decide it. */
+export const CSM_DIRECTORY_ENTRY_ID = "csm-portal";
 
 // Declared before DIRECTORY_CATALOG, whose initializer reads them through
 // otherAppDirectoryEntries.
@@ -1392,7 +1395,7 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
 
   // --- Customer Success & Support ---
   {
-    id: "csm-portal",
+    id: CSM_DIRECTORY_ENTRY_ID,
     title: "Customer Success Management (CSM)",
     label: "Open CSM",
     hint: "Access enterprise customer support tickets, SLA tracking, and accounts",
@@ -1530,7 +1533,7 @@ export function otherAppDirectoryEntries(
     const name = app.inOwnGroup ? app.marketplaceName : app.label;
     return [
       {
-        id: `other-app-${app.id}`,
+        id: otherAppItemId(app.id),
         title: app.vpnOnly ? `${name}${VPN_ONLY_SUFFIX}` : name,
         label: `Open ${name}`,
         hint: `${app.hint}. ${opens}.`,
@@ -1557,7 +1560,7 @@ export function isDirectoryEntryPermitted(
   entry: DirectoryEntry,
   userCaps?: Set<Capability>,
 ): boolean {
-  if (entry.id === "csm-portal" && !isCsmConfigured() && !isCsmRemoteConfigured()) {
+  if (entry.id === CSM_DIRECTORY_ENTRY_ID && !isCsmConfigured() && !isCsmRemoteConfigured()) {
     return false;
   }
   if (entry.id === "mops-isac" && !isIsacConfigured()) {

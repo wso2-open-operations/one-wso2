@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { otherAppPaths, otherAppUrls } from "@config/apiConfig";
+import { otherAppGroups, otherAppPaths, otherAppUrls } from "@config/apiConfig";
 import {
   BookUserIcon,
   ChartLineIcon,
@@ -461,10 +461,10 @@ function itemFor(
   paths: Readonly<Record<string, string>> = {},
 ): PerspectiveSection[] {
   const path = paths[app.id];
-  if (path) return [{ id: `other-app-${app.id}`, label: railLabel(app), icon: app.icon, path }];
+  if (path) return [{ id: otherAppItemId(app.id), label: railLabel(app), icon: app.icon, path }];
   const url = urls[app.id] ?? "";
   if (!url) return [];
-  return [{ id: `other-app-${app.id}`, label: railLabel(app), icon: app.icon, externalUrl: url }];
+  return [{ id: otherAppItemId(app.id), label: railLabel(app), icon: app.icon, externalUrl: url }];
 }
 
 /** The label an app shows in the rail: its name, and " (VPN)" when only the VPN reaches it. */
@@ -482,12 +482,12 @@ function rowFor(
   paths: Readonly<Record<string, string>> = {},
 ): PerspectiveSection[] {
   const path = paths[app.id];
-  if (path) return [{ id: `other-app-${app.id}`, label: railLabel(app), icon: app.icon, path }];
+  if (path) return [{ id: otherAppItemId(app.id), label: railLabel(app), icon: app.icon, path }];
   const url = urls[app.id] ?? "";
   if (!url) return [];
   return [
     {
-      id: `other-app-${app.id}`,
+      id: otherAppItemId(app.id),
       label: railLabel(app),
       icon: app.icon,
       onSelect: () => {
@@ -497,4 +497,97 @@ function rowFor(
       outboundUrl: url,
     },
   ];
+}
+
+/** The start of every linked app's rail row and Ask Novera entry id. */
+const OTHER_APP_ITEM_PREFIX = "other-app-";
+
+/**
+ * The id of a linked app's rail row and Ask Novera entry.
+ *
+ * @param appId - The app's id in `OTHER_APPS`.
+ * @returns `other-app-<app id>`.
+ */
+export function otherAppItemId(appId: string): string {
+  return `${OTHER_APP_ITEM_PREFIX}${appId}`;
+}
+
+/**
+ * The rail and Ask Novera ids of the apps that `ONE_WSO2_OTHER_APP_GROUPS`
+ * restricts to some groups. Every other linked app is shown to everyone.
+ *
+ * @param groups - App id → the groups that may see it; defaults to `ONE_WSO2_OTHER_APP_GROUPS`.
+ * @returns The ids, `other-app-<app id>`.
+ */
+export function restrictedOtherAppItemIds(
+  groups: Readonly<Record<string, readonly string[]>> = otherAppGroups,
+): ReadonlySet<string> {
+  return new Set(Object.keys(groups).map(otherAppItemId));
+}
+
+/** The linked apps restricted to some groups in this deployment, by rail and Ask Novera id. */
+export const OTHER_APP_RESTRICTED_ITEM_IDS: ReadonlySet<string> = restrictedOtherAppItemIds();
+
+/**
+ * The perspectives whose rail links at least one restricted app. Each linked
+ * app's row is only ever in its own perspective, so these are the only ones
+ * the groups check has anything to answer on.
+ *
+ * @param groups - App id → the groups that may see it; defaults to `ONE_WSO2_OTHER_APP_GROUPS`.
+ * @returns The perspective keys.
+ */
+export function restrictedOtherAppPerspectives(
+  groups: Readonly<Record<string, readonly string[]>> = otherAppGroups,
+): ReadonlySet<string> {
+  const restricted = new Set(Object.keys(groups));
+  return new Set(OTHER_APPS.filter((app) => restricted.has(app.id)).map((app) => app.perspective));
+}
+
+/** The perspectives that link a restricted app in this deployment. */
+export const OTHER_APP_RESTRICTED_PERSPECTIVES: ReadonlySet<string> = restrictedOtherAppPerspectives();
+
+/**
+ * The ids in `groups` that name no app in `OTHER_APPS`. Such an entry
+ * restricts nothing, so the app it meant stays open to everyone.
+ *
+ * @param groups - App id → the groups that may see it; defaults to `ONE_WSO2_OTHER_APP_GROUPS`.
+ * @returns The unknown ids, in config order.
+ */
+export function unknownOtherAppGroupIds(
+  groups: Readonly<Record<string, readonly string[]>> = otherAppGroups,
+): string[] {
+  const known = new Set(OTHER_APPS.map((app) => app.id));
+  return Object.keys(groups).filter((id) => !known.has(id));
+}
+
+// A misspelt id ("ATS" for "ats") would leave that app open to everyone with
+// no other sign, so say so once when the config is read.
+const unknownGroupIds = unknownOtherAppGroupIds();
+if (unknownGroupIds.length > 0) {
+  console.warn(
+    `[other-apps] ONE_WSO2_OTHER_APP_GROUPS names no linked app with the id ${unknownGroupIds.map((id) => `"${id}"`).join(", ")}. ` +
+      `Those entries restrict nothing. Ids are case-sensitive and match the ones in ONE_WSO2_OTHER_APP_URLS.`,
+  );
+}
+
+/**
+ * Whether someone in `userGroups` may see the linked app with this rail or Ask
+ * Novera id: always for an app with no groups set, otherwise only when they are
+ * in one of its groups. Group names must match exactly. Presentation only: the
+ * app itself still decides who may use it.
+ *
+ * @param itemId - The row or entry id, `other-app-<app id>`.
+ * @param userGroups - The signed-in person's groups (the id_token's `groups` claim).
+ * @param groups - App id → the groups that may see it; defaults to `ONE_WSO2_OTHER_APP_GROUPS`.
+ * @returns True when the app may be shown.
+ */
+export function otherAppItemAllowed(
+  itemId: string,
+  userGroups: readonly string[],
+  groups: Readonly<Record<string, readonly string[]>> = otherAppGroups,
+): boolean {
+  if (!itemId.startsWith(OTHER_APP_ITEM_PREFIX)) return true;
+  const allowed = groups[itemId.slice(OTHER_APP_ITEM_PREFIX.length)];
+  if (!allowed) return true;
+  return allowed.some((group) => userGroups.includes(group));
 }

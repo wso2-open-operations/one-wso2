@@ -1865,6 +1865,34 @@ export function readOtherAppUrls(configured: unknown): Record<string, string> {
 }
 
 /**
+ * The Asgardeo groups that may see each linked app, keyed by the app ids in
+ * `@constants/otherApps`. An app listed here is shown only to someone in at
+ * least one of its groups (the id_token's `groups` claim); an app not listed
+ * is shown to everyone, as before. Presentation only: the app itself still
+ * decides who may use it.
+ */
+export const otherAppGroups: Readonly<Record<string, readonly string[]>> = readOtherAppGroups(
+  window.config?.ONE_WSO2_OTHER_APP_GROUPS,
+);
+
+/**
+ * Keeps the entries of `configured` that name at least one group.
+ *
+ * @param configured - The raw `ONE_WSO2_OTHER_APP_GROUPS` value, if any.
+ * @returns App id → trimmed group names, for the entries that name a group.
+ */
+export function readOtherAppGroups(configured: unknown): Record<string, readonly string[]> {
+  if (!configured || typeof configured !== "object" || Array.isArray(configured)) return {};
+  const groups: Record<string, readonly string[]> = {};
+  for (const [id, value] of Object.entries(configured)) {
+    const list = Array.isArray(value) ? value : [value];
+    const names = list.flatMap((name) => (typeof name === "string" && name.trim() ? [name.trim()] : []));
+    if (names.length > 0) groups[id] = names;
+  }
+  return groups;
+}
+
+/**
  * A value that can be written into a link: a trimmed http(s) URL, or "" for
  * anything else, including javascript: and data: values. The scheme must be
  * followed by "//": `https:travel.example` parses as a URL, but the browser

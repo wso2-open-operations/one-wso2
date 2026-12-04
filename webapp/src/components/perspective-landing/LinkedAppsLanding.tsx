@@ -18,9 +18,11 @@ import type { JSX } from "react";
 import { Box, Card, CardActionArea, Typography } from "@wso2/oxygen-ui";
 import { ExternalLinkIcon } from "@wso2/oxygen-ui-icons-react";
 import { Link as RouterLink } from "react-router";
-import { otherAppPaths, otherAppUrls } from "@config/apiConfig";
-import { OTHER_APPS, VPN_ONLY_SUFFIX, type OtherAppPerspective } from "@constants/otherApps";
+import { otherAppGroups, otherAppPaths, otherAppUrls } from "@config/apiConfig";
+import { OTHER_APPS, VPN_ONLY_SUFFIX, otherAppItemId, type OtherAppPerspective } from "@constants/otherApps";
 import { PERSPECTIVES } from "@constants/perspectives";
+import { useAsgardeoGroups } from "@hooks/useAsgardeoGroups";
+import { otherAppsGate } from "@hooks/useOtherAppsGate";
 import { NothingHere, PageTitle } from "./PerspectiveLanding";
 
 /**
@@ -28,23 +30,34 @@ import { NothingHere, PageTitle } from "./PerspectiveLanding";
  * (Customer Success). PerspectiveLanding forwards to the
  * first in-app screen, and these have none, so this lists the apps instead: one
  * card each, opening the app in a new tab, the same apps as the rail. An app
- * loaded inside One WSO2 (`paths`) gets a card that routes to it instead.
+ * loaded inside One WSO2 (`paths`) gets a card that routes to it instead. An
+ * app restricted to some groups (`groups`) is listed only for their members.
  */
 export default function LinkedAppsLanding({
   perspective,
   urls = otherAppUrls,
   paths = otherAppPaths,
+  groups = otherAppGroups,
 }: {
   perspective: OtherAppPerspective;
   /** App id → address; defaults to `ONE_WSO2_OTHER_APP_URLS`. */
   urls?: Readonly<Record<string, string>>;
   /** App id → in-app path, for apps loaded inside One WSO2. */
   paths?: Readonly<Record<string, string>>;
+  /** App id → the groups that may see it; defaults to `ONE_WSO2_OTHER_APP_GROUPS`. */
+  groups?: Readonly<Record<string, readonly string[]>>;
 }): JSX.Element {
   const def = PERSPECTIVES.find((p) => p.key === perspective);
   const label = def?.label ?? perspective;
-  const apps = OTHER_APPS.filter((app) => app.perspective === perspective && (paths[app.id] || urls[app.id]));
+  const gate = otherAppsGate(useAsgardeoGroups(), groups);
+  const apps = OTHER_APPS.filter(
+    (app) => app.perspective === perspective && (paths[app.id] || urls[app.id]) && gate.canSee(otherAppItemId(app.id)),
+  );
   const someInApp = apps.some((app) => paths[app.id]);
+
+  // Restricted apps are held back until the groups are read; saying there is
+  // nothing here before then would be a wrong answer that corrects itself.
+  if (apps.length === 0 && gate.isResolving) return <PageTitle label={label} />;
 
   if (apps.length === 0) {
     return (

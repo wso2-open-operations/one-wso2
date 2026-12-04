@@ -221,6 +221,18 @@ window.config = {
   //   "security-compliance-site": "<url>", "security-self-service-dashboard": "<url>",
   // },
 
+  // The Asgardeo groups that may see each of those apps, keyed by the same app
+  // ids. An app listed here shows (in the rail, its perspective's page and Ask
+  // Novera search) only to someone in at least one of its groups, read from the
+  // id_token's `groups` claim. Names must match exactly, so copy each one as a
+  // real token's claim holds it (a secondary user store's groups can carry a
+  // prefix, e.g. "DOMAIN/group"). An app left out shows
+  // to everyone. This only hides the link: the app itself still decides who may
+  // use it. Like the addresses, it can be set here or in public/other-apps.js.
+  // ONE_WSO2_OTHER_APP_GROUPS: {
+  //   netsuite: ["<group>", "<another-group>"],
+  // },
+
   // CSM as a microfrontend — the remoteEntry.js its own deployment serves.
   // When set, /csm loads CSM from there and renders it inside this app on the
   // same sign-in, and "CSM Portal" in Customer Success and in Ask Novera search

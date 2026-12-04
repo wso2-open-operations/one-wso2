@@ -269,6 +269,8 @@ export function rankApps(query: string, userCaps?: Set<Capability>, gate?: Scree
     if (score <= 0) continue;
     const app = appOf(entry.href);
     if (!app) {
+      // A linked app restricted to groups the person is not in.
+      if (gate?.(entry.id) === false) continue;
       others.push({ entry, score });
       continue;
     }
