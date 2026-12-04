@@ -15,7 +15,7 @@
 // under the License.
 
 import { useMemo, useState } from "react";
-import { Button, Checkbox, Chip, Divider, FormControlLabel, Paper, Stack, TextField, Typography } from "@wso2/oxygen-ui";
+import { Button, Checkbox, Chip, Divider, FormControlLabel, Paper, Stack, TextField, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { UMT_PRODUCT_TYPE } from "../../../api/umtTypes";
@@ -168,33 +168,47 @@ export default function UmtIntegrationTestsStep({ id, update }: { id: string; up
                     fullWidth
                     multiline
                   />
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={isIgnored}
+                  {/* The reason sits beside the checkbox it belongs to. A gap, not
+                      spacing, so the label keeps the negative margin that lines
+                      the checkbox up with the fields above. */}
+                  <Stack direction="row" spacing={2} useFlexGap sx={{ alignItems: "center" }}>
+                    <Tooltip
+                      title="Tick to ignore the test and you will be prompted to enter an ignore reason"
+                      describeChild
+                      placement="top"
+                      arrow
+                    >
+                      <FormControlLabel
+                        control={
+                          <Checkbox
+                            checked={isIgnored}
+                            onChange={(event) => {
+                              const checked = event.target.checked;
+                              setIgnoreDrafts((prev) => ({ ...prev, [key]: checked }));
+                              if (checked) setTestPrDrafts((prev) => ({ ...prev, [key]: "" }));
+                              if (!checked) setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
+                              setIsDirty(true);
+                            }}
+                          />
+                        }
+                        label="Ignore Test"
+                        // 5px in from MUI's -11px, to line the box up with the field edges
+                        sx={{ flexShrink: 0, ml: "-6px" }}
+                      />
+                    </Tooltip>
+                    {isIgnored && (
+                      <TextField
+                        label="Ignore Test Reason"
+                        value={reasonDrafts[key] ?? ""}
                         onChange={(event) => {
-                          const checked = event.target.checked;
-                          setIgnoreDrafts((prev) => ({ ...prev, [key]: checked }));
-                          if (checked) setTestPrDrafts((prev) => ({ ...prev, [key]: "" }));
-                          if (!checked) setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
+                          setReasonDrafts((prev) => ({ ...prev, [key]: event.target.value }));
                           setIsDirty(true);
                         }}
+                        fullWidth
+                        multiline
                       />
-                    }
-                    label="Ignore Test"
-                  />
-                  {isIgnored && (
-                    <TextField
-                      label="Ignore Test Reason"
-                      value={reasonDrafts[key] ?? ""}
-                      onChange={(event) => {
-                        setReasonDrafts((prev) => ({ ...prev, [key]: event.target.value }));
-                        setIsDirty(true);
-                      }}
-                      fullWidth
-                      multiline
-                    />
-                  )}
+                    )}
+                  </Stack>
                 </Stack>
               </Paper>
             );

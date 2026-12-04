@@ -403,7 +403,7 @@ function BranchUpdateSummary({ id, update }: { id: string; update: UmtUpdateSumm
     ["Update/Hotfix ID", id],
     ["Update Type", update.isHotfix ? "Hotfix" : "Update"],
     ["WSO2 Case ID", displayValue(update.wso2CaseId)],
-    ["ServiceNow Case ID", displayValue(update.caseId)],
+    ["Support Case ID", displayValue(update.caseId)],
     ["Internal GitHub Issue", <InternalIssueLink key="internal" value={update.internalGitIssue} />],
     ["Security Internal GitHub Issue", <InternalIssueLink key="security" value={update.securityInternalGitIssue} />],
   ];

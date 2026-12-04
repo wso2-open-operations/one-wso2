@@ -122,16 +122,16 @@ describe("umtShouldPollStagingTestResults", () => {
 });
 
 describe("umtAutomatedTestResultColor", () => {
-  it("maps each known backend value to legacy's dot color", () => {
-    expect(umtAutomatedTestResultColor("success")).toBe("success.main");
-    expect(umtAutomatedTestResultColor("failure")).toBe("error.main");
-    expect(umtAutomatedTestResultColor("building")).toBe("info.main");
+  it("maps each known backend value to its chip color", () => {
+    expect(umtAutomatedTestResultColor("success")).toBe("success");
+    expect(umtAutomatedTestResultColor("failure")).toBe("error");
+    expect(umtAutomatedTestResultColor("building")).toBe("info");
   });
 
-  it("falls back to grey for an unknown or missing value", () => {
-    expect(umtAutomatedTestResultColor("something-else")).toBe("grey.400");
-    expect(umtAutomatedTestResultColor(null)).toBe("grey.400");
-    expect(umtAutomatedTestResultColor(undefined)).toBe("grey.400");
+  it("falls back to the default chip for an unknown or missing value", () => {
+    expect(umtAutomatedTestResultColor("something-else")).toBe("default");
+    expect(umtAutomatedTestResultColor(null)).toBe("default");
+    expect(umtAutomatedTestResultColor(undefined)).toBe("default");
   });
 });
 

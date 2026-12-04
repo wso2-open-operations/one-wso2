@@ -24,7 +24,7 @@ import {
   rememberUmtUpdatesView,
 } from "./umtUpdatesFilterMemory";
 
-// The Updates list's filters, page and page size, restored on a return and
+// The Updates list's filters, search text, page and page size, restored on a return and
 // clean on any other arrival. See umtUpdatesFilterMemory for the rules.
 export function useUmtUpdatesView(defaultPageSize: number) {
   const navigate = useNavigate();
@@ -36,6 +36,10 @@ export function useUmtUpdatesView(defaultPageSize: number) {
   const [page, setPage] = useState(restored?.page ?? 0);
   const [pageSize, setPageSize] = useState(restored?.pageSize ?? defaultPageSize);
   const [filters, setFilters] = useState<UmtUpdateFilters>(restored?.filters ?? EMPTY_UMT_UPDATE_FILTERS);
+  const [searchText, setSearchText] = useState(restored?.searchText ?? "");
+  // Goes up on each reset, so the list can start its controls clean too, such
+  // as search text that was typed but not yet searched.
+  const [resetCount, setResetCount] = useState(0);
 
   // Choosing Updates in the rail while already here is a new visit to the same
   // route, so the list stays mounted and the initial values above don't apply
@@ -45,16 +49,18 @@ export function useUmtUpdatesView(defaultPageSize: number) {
     setSeenLocationKey(location.key);
     if (!isUmtUpdatesReturn(location.state)) {
       setFilters(EMPTY_UMT_UPDATE_FILTERS);
+      setSearchText("");
       setPage(0);
       setPageSize(defaultPageSize);
+      setResetCount((count) => count + 1);
     }
   }
 
   // Always what's on screen, so a fresh visit's clean view also replaces an
   // earlier visit's, and a later return can't bring that one back.
   useEffect(() => {
-    rememberUmtUpdatesView({ filters, page, pageSize });
-  }, [filters, page, pageSize]);
+    rememberUmtUpdatesView({ filters, searchText, page, pageSize });
+  }, [filters, searchText, page, pageSize]);
 
   useEffect(() => {
     if (isUmtUpdatesReturn(location.state)) return;
@@ -64,5 +70,5 @@ export function useUmtUpdatesView(defaultPageSize: number) {
     void navigate(location, { replace: true, state: { ...current, ...UMT_UPDATES_RETURN_STATE } });
   }, [location, navigate]);
 
-  return { filters, setFilters, page, setPage, pageSize, setPageSize };
+  return { filters, setFilters, searchText, setSearchText, page, setPage, pageSize, setPageSize, resetCount };
 }

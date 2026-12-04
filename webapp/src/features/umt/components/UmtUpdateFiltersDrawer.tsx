@@ -106,7 +106,7 @@ export default function UmtUpdateFiltersDrawer({
 
         <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, p: 3 }}>
           <Field label="ID" value={draft.id} onChange={(value) => set("id", value)} />
-          <Field label="ServiceNow Case ID" value={draft.serviceNowCaseId} onChange={(value) => set("serviceNowCaseId", value)} />
+          <Field label="Support Case ID" value={draft.serviceNowCaseId} onChange={(value) => set("serviceNowCaseId", value)} />
           <Field label="Jira ID" value={draft.jiraId} onChange={(value) => set("jiraId", value)} />
           <SelectField label="Type" value={draft.type} options={[["Update", "0"], ["Hotfix", "1"]]} onChange={(value) => set("type", value)} />
           <SelectField label="Issue type" value={draft.issueType} options={ISSUE_TYPE_OPTIONS} onChange={(value) => set("issueType", value)} />

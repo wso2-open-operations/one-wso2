@@ -25,7 +25,7 @@ import { toWebAddress } from "../lib/umtWebAddress";
 import type { UmtDocumentation } from "./umtTypes";
 
 // GET /update/documentation — the Update Manager documentation link configured
-// for this environment. The rail's UMT "Documentation" row opens it, so the row
+// for this environment. The rail's UMT "Docs" row opens it, so the row
 // needs it before it can be shown; openUmtDocumentation reads it back out of
 // the cache when the row is chosen.
 //

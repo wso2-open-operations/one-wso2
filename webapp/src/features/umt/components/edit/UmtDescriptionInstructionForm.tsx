@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useMemo, useState } from "react";
+import { type RefObject, useEffect, useMemo, useState } from "react";
 import {
   Autocomplete,
   Box,
@@ -38,7 +38,12 @@ import {
 import { PlusIcon, TrashIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import type { UmtBehaviorChangeRequest, UmtProductDetailsRequest, UmtUpdateProduct, UmtUpdateSummary } from "../../api/umtUpdates";
+import type {
+  UmtBehaviorChangeRequest,
+  UmtProductDescriptionRequest,
+  UmtUpdateProduct,
+  UmtUpdateSummary,
+} from "../../api/umtUpdates";
 import { useUmtSaveDescriptionInstruction } from "../../api/useUmtDescriptionInstruction";
 import { umtProductHasDescriptionInstruction } from "../../lib/umtDescriptionInstruction";
 import { GridCellContent } from "../umtViewSectionPrimitives";
@@ -61,16 +66,6 @@ interface DescriptionInstructionRow {
   instruction: string;
 }
 
-// The products/details PUT overwrites these on every product, so a description
-// save sends back whatever each product already has.
-function integrationTestFieldsOf(product: UmtUpdateProduct | undefined) {
-  return {
-    testPr: product?.testPr ?? "",
-    ignoreTestReason: product?.ignoreTestReason ?? "",
-    helmChartTag: product?.helmChartTag ?? "",
-  };
-}
-
 function toRow(product: ProductWithId): DescriptionInstructionRow {
   return {
     productId: product.productId,
@@ -81,20 +76,32 @@ function toRow(product: ProductWithId): DescriptionInstructionRow {
   };
 }
 
+// Saves the form, and resolves true once the save went through.
+export type UmtDescriptionInstructionSave = () => Promise<boolean>;
+
 // Shared by the Description and Instruction step and the Validate step: both
 // steps operate on the exact same products/description/instruction/
 // behavior-change data and the exact same two backend calls
 // (PUT /products/details, PUT /update/{id}), so both step wrappers mount
 // this one component instead of duplicating it.
+//
+// The Description and Instruction step saves the form with the step's own
+// Next instead of a Save button here. It passes saveRef, which hides the Save
+// button and receives the form's save, and onSaveBlockerChange, which receives
+// what stops a save (null when nothing does, undefined once the form is gone).
 export default function UmtDescriptionInstructionForm({
   id,
   update,
   onDirtyChange,
+  saveRef,
+  onSaveBlockerChange,
 }: {
   id: string;
   update: UmtUpdateSummary;
-  // Reports unsaved changes, so the wizard can hold Next until they're saved.
+  // Reports unsaved changes, so Validate can hold Proceed until they're saved.
   onDirtyChange?: (dirty: boolean) => void;
+  saveRef?: RefObject<UmtDescriptionInstructionSave | null>;
+  onSaveBlockerChange?: (blocker: string | null | undefined) => void;
 }) {
   const { showSuccess, showError } = useNotifications();
   const saveMutation = useUmtSaveDescriptionInstruction(id);
@@ -202,13 +209,11 @@ export default function UmtDescriptionInstructionForm({
     ? !selectedProductId || !productDescription.trim() || !productInstruction.trim()
     : !commonDescription.trim() || !commonInstruction.trim();
 
-  // ---- Verification checkboxes (not backend-persisted; reset after save) ----
-  const [isGeneralDescriptionChecked, setIsGeneralDescriptionChecked] = useState(false);
-  const [isImplementationDetailsChecked, setIsImplementationDetailsChecked] = useState(false);
-  const [isImpactChecked, setIsImpactChecked] = useState(false);
+  // ---- Verification checkbox (not backend-persisted; reset after save) ----
+  const [isDescriptionVerified, setIsDescriptionVerified] = useState(false);
 
   // ---- Behavior-change block, seeded/kept in sync from the backend ----
-  // (unlike the verification checkboxes above, these ARE backend-persisted,
+  // (unlike the verification checkbox above, these ARE backend-persisted,
   // so they must not be force-reset after a successful save.)
   const backendBehaviorChanged = update.productBehaviourChanges ?? false;
   // Not stored separately: a saved behaviour change was approved, since Save
@@ -233,9 +238,7 @@ export default function UmtDescriptionInstructionForm({
   const isSaveDisabled =
     rows.length === 0 ||
     missingProducts.length > 0 ||
-    !isGeneralDescriptionChecked ||
-    !isImplementationDetailsChecked ||
-    !isImpactChecked ||
+    !isDescriptionVerified ||
     (isBehaviorChanged === "Yes" && !isBehaviorChangeApproved);
 
   // What would be lost by leaving the step: rows added or removed, a hotfix's
@@ -251,9 +254,8 @@ export default function UmtDescriptionInstructionForm({
   }, [isDirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
-  async function handleSave() {
-    const productsPayload: UmtProductDetailsRequest[] = rows.map((row) => ({
-      ...integrationTestFieldsOf(products.find((product) => product.productId === row.productId)),
+  async function handleSave(): Promise<boolean> {
+    const productsPayload: UmtProductDescriptionRequest[] = rows.map((row) => ({
       productId: row.productId,
       description: row.description,
       instruction: row.instruction,
@@ -264,23 +266,24 @@ export default function UmtDescriptionInstructionForm({
     try {
       await saveMutation.mutateAsync({ products: productsPayload, behaviorChange });
       showSuccess("Description and instructions saved.");
-      setIsGeneralDescriptionChecked(false);
-      setIsImplementationDetailsChecked(false);
-      setIsImpactChecked(false);
+      setIsDescriptionVerified(false);
       setIsRowsDirty(false);
+      return true;
     } catch (error) {
       showError(`Failed to save description and instructions. ${describeError(error)}`);
+      return false;
     }
   }
 
   // A hotfix must have a description, and saving a blank one would overwrite
-  // the real one.
+  // the real one. It needs an instruction too: like every update, it can't
+  // leave its state while a product lacks one (isDescriptionInstructionComplete).
   const isHotfixDescriptionBlank = !hotfixDescription.trim();
+  const isHotfixInstructionBlank = !hotfixInstruction.trim();
 
-  async function handleSaveHotfix() {
-    if (isHotfixDescriptionBlank) return;
-    const productsPayload: UmtProductDetailsRequest[] = products.map((product) => ({
-      ...integrationTestFieldsOf(product),
+  async function handleSaveHotfix(): Promise<boolean> {
+    if (isHotfixDescriptionBlank || isHotfixInstructionBlank) return false;
+    const productsPayload: UmtProductDescriptionRequest[] = products.map((product) => ({
       productId: product.productId,
       description: hotfixDescription,
       instruction: hotfixInstruction,
@@ -288,10 +291,43 @@ export default function UmtDescriptionInstructionForm({
     try {
       await saveMutation.mutateAsync({ products: productsPayload, behaviorChange: null });
       showSuccess("Hotfix description and instruction saved.");
+      return true;
     } catch (error) {
       showError(`Failed to save hotfix description and instruction. ${describeError(error)}`);
+      return false;
     }
   }
+
+  // What stops a save, worded for the step's Next, which saves the form.
+  const saveBlocker = update.isHotfix
+    ? isHotfixDescriptionBlank
+      ? "Add a hotfix description before proceeding."
+      : isHotfixInstructionBlank
+        ? "Add a hotfix instruction before proceeding."
+        : null
+    : rows.length === 0 || missingProducts.length > 0
+      ? "Every product needs a description and instruction before proceeding."
+      : !isDescriptionVerified
+        ? "Tick the box to verify the descriptions before proceeding."
+        : isBehaviorChanged === "Yes" && !isBehaviorChangeApproved
+          ? "Tick the behavioral change approval before proceeding."
+          : null;
+  useEffect(() => {
+    onSaveBlockerChange?.(saveBlocker);
+  }, [saveBlocker, onSaveBlockerChange]);
+  // Gone, so nothing is left to save.
+  useEffect(() => () => onSaveBlockerChange?.(undefined), [onSaveBlockerChange]);
+
+  // Handed over after every render, so the step's Next saves the current text.
+  useEffect(() => {
+    if (saveRef) saveRef.current = update.isHotfix ? handleSaveHotfix : handleSave;
+  });
+  useEffect(
+    () => () => {
+      if (saveRef) saveRef.current = null;
+    },
+    [saveRef],
+  );
 
   if (update.isHotfix) {
     return (
@@ -311,21 +347,25 @@ export default function UmtDescriptionInstructionForm({
           label="Hotfix Instruction"
           value={hotfixInstruction}
           onChange={(event) => setHotfixInstruction(event.target.value)}
+          required
+          helperText={isHotfixInstructionBlank ? "Add a hotfix instruction." : undefined}
           fullWidth
           multiline
           minRows={4}
           maxRows={12}
         />
-        <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
-          <Button
-            variant="contained"
-            disabled={isHotfixDescriptionBlank}
-            loading={saveMutation.isPending}
-            onClick={() => void handleSaveHotfix()}
-          >
-            Save
-          </Button>
-        </Stack>
+        {!saveRef && (
+          <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+            <Button
+              variant="contained"
+              disabled={isHotfixDescriptionBlank || isHotfixInstructionBlank}
+              loading={saveMutation.isPending}
+              onClick={() => void handleSaveHotfix()}
+            >
+              Save
+            </Button>
+          </Stack>
+        )}
       </Stack>
     );
   }
@@ -436,81 +476,79 @@ export default function UmtDescriptionInstructionForm({
         )}
         {missingProducts.length > 0 && (
           <Typography variant="body2" color="text.secondary">
-            Every product needs a description and instruction before saving.
+            Every product needs a description and instruction before {saveRef ? "proceeding" : "saving"}.
           </Typography>
         )}
       </Stack>
 
       <Divider />
 
-      <Typography variant="body1">
-        Verify the following information in the descriptions. Refer for more information here:{" "}
-        <Link href={DESCRIPTION_DOC_LINK} target="_blank" rel="noopener noreferrer" underline="none">
-          Update Manager Tool documentation
-        </Link>
-        .
-      </Typography>
+      {/* Wrapped so the outer Stack's spacing doesn't reset the label's negative
+          margin, which lines the checkbox up with the text around it. */}
       <Stack>
         <FormControlLabel
+          required
           control={
-            <Checkbox
-              checked={isGeneralDescriptionChecked}
-              onChange={(event) => setIsGeneralDescriptionChecked(event.target.checked)}
-            />
+            <Checkbox checked={isDescriptionVerified} onChange={(event) => setIsDescriptionVerified(event.target.checked)} />
           }
-          label="General Description"
-        />
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={isImplementationDetailsChecked}
-              onChange={(event) => setIsImplementationDetailsChecked(event.target.checked)}
-            />
+          label={
+            <>
+              I verify that the descriptions cover the General Description, Implementation details and Impact, as the{" "}
+              <Link href={DESCRIPTION_DOC_LINK} target="_blank" rel="noopener noreferrer" underline="none">
+                Update Manager Tool documentation
+              </Link>{" "}
+              explains.
+            </>
           }
-          label="Implementation details"
-        />
-        <FormControlLabel
-          control={<Checkbox checked={isImpactChecked} onChange={(event) => setIsImpactChecked(event.target.checked)} />}
-          label="Impact"
         />
       </Stack>
 
-      <Typography variant="body1">
-        Does this update change the behavior of the product? If so, have you got this approved from the leads?{" "}
-        <Link href={BEHAVIOR_CHANGE_APPROVAL_LINK} target="_blank" rel="noopener noreferrer" underline="none">
-          Read more
-        </Link>
-        .
-      </Typography>
-      <RadioGroup
-        row
-        value={isBehaviorChanged}
-        onChange={(event) => {
-          const value = event.target.value as "Yes" | "No";
-          setIsBehaviorChanged(value);
-          if (value === "No") setIsBehaviorChangeApproved(false);
-        }}
-      >
-        <FormControlLabel value="Yes" control={<Radio />} label="Yes" />
-        <FormControlLabel value="No" control={<Radio />} label="No" />
-      </RadioGroup>
-      {isBehaviorChanged === "Yes" && (
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={isBehaviorChangeApproved}
-              onChange={(event) => setIsBehaviorChangeApproved(event.target.checked)}
+      {/* One block, so the question sits next to its answers. Wrapped for the
+          same reason as the checkbox above. */}
+      <Stack>
+        <Typography variant="body1">
+          Does this update change the behavior of the product? If so, have you got this approved from the leads?{" "}
+          <Link href={BEHAVIOR_CHANGE_APPROVAL_LINK} target="_blank" rel="noopener noreferrer" underline="none">
+            Read more
+          </Link>
+          .
+        </Typography>
+        <RadioGroup
+          row
+          value={isBehaviorChanged}
+          onChange={(event) => {
+            const value = event.target.value as "Yes" | "No";
+            setIsBehaviorChanged(value);
+            if (value === "No") setIsBehaviorChangeApproved(false);
+          }}
+        >
+          <FormControlLabel value="Yes" control={<Radio />} label="Yes" />
+          <FormControlLabel value="No" control={<Radio />} label="No" />
+        </RadioGroup>
+        {isBehaviorChanged === "Yes" && (
+          // Indented, as it follows up on the Yes answer above it
+          <Box sx={{ ml: 3 }}>
+            <FormControlLabel
+              required
+              control={
+                <Checkbox
+                  checked={isBehaviorChangeApproved}
+                  onChange={(event) => setIsBehaviorChangeApproved(event.target.checked)}
+                />
+              }
+              label="Behavioral change approved by BU CS lead and EM/Architecture Owner/Product Manager."
             />
-          }
-          label="Behavioral change approved by BU CS lead and EM/Architecture Owner/Product Manager."
-        />
+          </Box>
+        )}
+      </Stack>
+
+      {!saveRef && (
+        <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+          <Button variant="contained" disabled={isSaveDisabled} loading={saveMutation.isPending} onClick={() => void handleSave()}>
+            Save
+          </Button>
+        </Stack>
       )}
-
-      <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
-        <Button variant="contained" disabled={isSaveDisabled} loading={saveMutation.isPending} onClick={() => void handleSave()}>
-          Save
-        </Button>
-      </Stack>
 
       <Dialog open={isAddModalOpen} onClose={closeAddModal} fullWidth maxWidth="sm">
         <DialogTitle>Add Description and Instructions</DialogTitle>
