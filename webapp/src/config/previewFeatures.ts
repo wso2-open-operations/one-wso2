@@ -122,6 +122,14 @@ export type PreviewFeature =
    */
   | "swagStore"
   /**
+   * Rewards, where employees browse the activities that earn coins, send claims
+   * with evidence and follow them: its launcher tile and rail, every route
+   * under `/rewards`, and its backend calls. Held back until its first
+   * milestone, the employee side (Activities, New claim, My claims), is
+   * complete.
+   */
+  | "rewards"
+  /**
    * Procurement: Me → Procurement, where an employee raises a purchase request
    * and follows it and approves requests that name them, and the Procurement
    * perspective, where the team assigns and handles approved ones. Its rail

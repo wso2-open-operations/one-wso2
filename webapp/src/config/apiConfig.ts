@@ -3184,6 +3184,45 @@ export const swagStoreServiceUrls = {
   },
 };
 
+// Rewards — employees claim coins for activities, with evidence, and follow the
+// claims. Its own backend, configured with the version segment included and no
+// `/api` prefix after it. Unset means "not connected": Rewards' pages say so and
+// make no requests. Gated as a whole by the `rewards` preview flag as well
+// (previewFeatures.ts).
+export const rewardsBackendUrl: string = stripTrailingSlashes(
+  window.config?.ONE_WSO2_REWARDS_BACKEND_URL ?? "",
+);
+
+/** Whether the Rewards backend URL is set. */
+export function isRewardsBackendConfigured(): boolean {
+  return Boolean(rewardsBackendUrl);
+}
+
+/** Every endpoint of the Rewards backend. Path parameters are encoded here. */
+export const rewardsServiceUrls = {
+  /** The caller and what HR says about them. 403 `not_wso2` outside WSO2. */
+  me: `${rewardsBackendUrl}/users/me`,
+  /** The caller's yearly limits; `?year=` picks the year. */
+  limits: `${rewardsBackendUrl}/users/me/limits`,
+  /** The launch date, the claim window and every activity. Cached by the browser for five minutes. */
+  catalog: `${rewardsBackendUrl}/catalog`,
+  /** The caller's own wallets, default first. Never cached by the backend. */
+  wallets: `${rewardsBackendUrl}/wallets`,
+  /** Organizer search; `?q=` needs at least three characters. */
+  employees: `${rewardsBackendUrl}/employees`,
+  /** POST one evidence file as multipart/form-data. */
+  evidence: `${rewardsBackendUrl}/evidence`,
+  /** DELETE one of the caller's uploads that no claim has taken. */
+  evidenceFile: (id: string): string => `${rewardsBackendUrl}/evidence/${encodeURIComponent(id)}`,
+  /** GET lists the caller's claims; POST sends one. */
+  claims: `${rewardsBackendUrl}/claims`,
+  /** One of the caller's claims, whole, with its evidence and history. */
+  claim: (claimNo: string): string => `${rewardsBackendUrl}/claims/${encodeURIComponent(claimNo)}`,
+  /** POST withdraws a waiting claim. */
+  claimWithdrawal: (claimNo: string): string =>
+    `${rewardsBackendUrl}/claims/${encodeURIComponent(claimNo)}/withdrawal`,
+};
+
 // Novera, WSO2's digital assistant: the agent orchestrator, called directly
 // with the user's token. Independent of every One WSO2 app backend.
 export const noveraUrl: string = (window.config?.ONE_WSO2_NOVERA_URL ?? "").replace(/\/+$/, "");
