@@ -51,6 +51,7 @@ const MESSAGES: Record<string, string> = {
   MEMBER_ALREADY_LINKED: "That LinkedIn account is already linked to another employee.",
   MISSING_SCOPE: "LinkedIn didn't grant sharing permission. Try again and allow it.",
   DEPENDENCY_UNAVAILABLE: "Something went wrong, please try again.",
+  INVALID_MONTH: "Pick a month that has ended, from October 2026 on.",
 };
 
 /** A sentence a person can act on, for a failed Amplify call. */

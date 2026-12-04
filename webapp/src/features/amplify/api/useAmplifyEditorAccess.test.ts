@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import { AMPLIFY_CURRENT_POSTS_ITEM_ID, AMPLIFY_NEW_POST_ITEM_ID } from "@constants/perspectives";
-import { AMPLIFY_DASHBOARD_ITEM_IDS } from "@constants/perspectives";
+import { AMPLIFY_DASHBOARD_ITEM_IDS, AMPLIFY_PAST_LEADERBOARDS_ITEM_ID } from "@constants/perspectives";
 import type { AmplifyMe } from "./amplifyTypes";
 import { amplifyEditorVisibility, amplifyVisibility, hasAmplifyGrant } from "./useAmplifyEditorAccess";
 
@@ -94,5 +94,27 @@ describe("amplifyVisibility", () => {
     const v = amplifyVisibility(resolving, resolving);
     for (const id of AMPLIFY_DASHBOARD_ITEM_IDS) expect(v.canSee(id)).toBe(false);
     expect(v.resolving).toBe(true);
+  });
+});
+
+describe("amplifyVisibility, Past Leaderboards", () => {
+  const none = { hasAccess: false, isResolving: false, retry };
+  const yes = { hasAccess: true, isResolving: false, retry };
+
+  it("shows Past Leaderboards to an admin only", () => {
+    expect(amplifyVisibility(none, none, yes).canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(true);
+    expect(amplifyVisibility(yes, yes, none).canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(false);
+    expect(amplifyVisibility(yes, yes).canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(false);
+  });
+
+  it("fails closed while the admin check is resolving", () => {
+    const v = amplifyVisibility(none, none, { hasAccess: true, isResolving: true, retry });
+    expect(v.canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(false);
+    expect(v.resolving).toBe(true);
+  });
+
+  it("doesn't open the editor or dashboard rows to an admin without those grants", () => {
+    const v = amplifyVisibility(none, none, yes);
+    for (const id of AMPLIFY_DASHBOARD_ITEM_IDS) expect(v.canSee(id)).toBe(false);
   });
 });

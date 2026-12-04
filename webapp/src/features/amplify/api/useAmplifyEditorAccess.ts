@@ -15,7 +15,7 @@
 // under the License.
 
 import { describeError } from "@api/errors";
-import { AMPLIFY_DASHBOARD_ITEM_IDS, AMPLIFY_EDITOR_ITEM_IDS } from "@constants/perspectives";
+import { AMPLIFY_ADMIN_ITEM_IDS, AMPLIFY_DASHBOARD_ITEM_IDS, AMPLIFY_EDITOR_ITEM_IDS } from "@constants/perspectives";
 import type { VisibilityAnswer } from "@components/side-rail/visibilityFold";
 import type { AmplifyGrant, AmplifyMe } from "./amplifyTypes";
 import { isAmplifyBackendConfigured, useAmplifyMe } from "./useAmplifyData";
@@ -29,6 +29,7 @@ export interface AmplifyAccess {
 
 export type AmplifyEditorAccess = AmplifyAccess;
 export type AmplifyDashboardAccess = AmplifyAccess;
+export type AmplifyAdminAccess = AmplifyAccess;
 
 /** Whether GET /me granted the caller `grant`. No answer yet is no grant. */
 export function hasAmplifyGrant(me: AmplifyMe | undefined, grant: AmplifyGrant): boolean {
@@ -71,6 +72,13 @@ export function useAmplifyDashboardAccess(enabled = true): AmplifyDashboardAcces
   return useAmplifyGrant("CAN_DASHBOARD", enabled);
 }
 
+/** Past Leaderboards: `CAN_ADMIN`, the grant on GET /admin/leaderboard/months/{month}. */
+export function useAmplifyAdminAccess(enabled = true): AmplifyAdminAccess {
+  return useAmplifyGrant("CAN_ADMIN", enabled);
+}
+
+const NO_ACCESS: AmplifyAccess = { hasAccess: false, isResolving: false, retry: () => undefined };
+
 /**
  * The left-menu answer for Amplify's New Post and Current Posts rows. Hidden
  * while resolving (fails closed) and when /me fails; the route guard is where a
@@ -86,14 +94,20 @@ export function amplifyEditorVisibility(gate: AmplifyEditorAccess): VisibilityAn
 
 /**
  * The left-menu answer for Amplify's grant-gated rows: New Post and Current
- * Posts for `CAN_CAMPAIGN`, the Dashboarding boards for `CAN_DASHBOARD`.
+ * Posts for `CAN_CAMPAIGN`, the Dashboarding boards for `CAN_DASHBOARD`, Past
+ * Leaderboards for `CAN_ADMIN`.
  */
-export function amplifyVisibility(editor: AmplifyEditorAccess, dashboards: AmplifyDashboardAccess): VisibilityAnswer {
-  const resolving = editor.isResolving || dashboards.isResolving;
+export function amplifyVisibility(
+  editor: AmplifyEditorAccess,
+  dashboards: AmplifyDashboardAccess,
+  admin: AmplifyAdminAccess = NO_ACCESS,
+): VisibilityAnswer {
+  const resolving = editor.isResolving || dashboards.isResolving || admin.isResolving;
   return {
     canSee: (id) =>
       (AMPLIFY_EDITOR_ITEM_IDS.has(id) && editor.hasAccess && !editor.isResolving) ||
-      (AMPLIFY_DASHBOARD_ITEM_IDS.has(id) && dashboards.hasAccess && !dashboards.isResolving),
+      (AMPLIFY_DASHBOARD_ITEM_IDS.has(id) && dashboards.hasAccess && !dashboards.isResolving) ||
+      (AMPLIFY_ADMIN_ITEM_IDS.has(id) && admin.hasAccess && !admin.isResolving),
     resolving,
     retry: editor.retry,
   };

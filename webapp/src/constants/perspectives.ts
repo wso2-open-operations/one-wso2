@@ -49,6 +49,7 @@ import {
   ChartColumnIcon,
   ActivityIcon,
   GaugeIcon,
+  HistoryIcon,
   EyeIcon,
   NetworkIcon,
   RadioIcon,
@@ -618,6 +619,12 @@ export const AMPLIFY_NEW_POST_PATH = "/amplify/new-post";
 export const AMPLIFY_CURRENT_POSTS_PATH = "/amplify/current-posts";
 export const AMPLIFY_NEW_POST_ITEM_ID = "amplify-new-post";
 export const AMPLIFY_CURRENT_POSTS_ITEM_ID = "amplify-current-posts";
+// Past Leaderboards: a closed month's final company board, for the backend's
+// CAN_ADMIN grant only (GET /me) — see useAmplifyAdminAccess and
+// AmplifyAdminRoute. Everyone else neither sees the row nor opens the route.
+export const AMPLIFY_PAST_LEADERBOARDS_PATH = "/amplify/past-leaderboards";
+export const AMPLIFY_PAST_LEADERBOARDS_ITEM_ID = "amplify-past-leaderboards";
+export const AMPLIFY_ADMIN_ITEM_IDS: ReadonlySet<string> = new Set([AMPLIFY_PAST_LEADERBOARDS_ITEM_ID]);
 export const AMPLIFY_EDITOR_ITEM_IDS: ReadonlySet<string> = new Set([
   AMPLIFY_NEW_POST_ITEM_ID,
   AMPLIFY_CURRENT_POSTS_ITEM_ID,
@@ -650,6 +657,12 @@ const AMPLIFY_SECTIONS: PerspectiveSection[] = [
   { id: "amplify-celebrate", label: "Celebrate", icon: TrophyIcon, path: AMPLIFY_CELEBRATE_PATH },
   { id: AMPLIFY_NEW_POST_ITEM_ID, label: "New Post", icon: CirclePlusIcon, path: AMPLIFY_NEW_POST_PATH },
   { id: AMPLIFY_CURRENT_POSTS_ITEM_ID, label: "Current Posts", icon: Volume2Icon, path: AMPLIFY_CURRENT_POSTS_PATH },
+  {
+    id: AMPLIFY_PAST_LEADERBOARDS_ITEM_ID,
+    label: "Past Leaderboards",
+    icon: HistoryIcon,
+    path: AMPLIFY_PAST_LEADERBOARDS_PATH,
+  },
   {
     id: AMPLIFY_DASHBOARDING_GROUP_ID,
     label: "Dashboarding",

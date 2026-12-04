@@ -17,6 +17,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AMPLIFY_CURRENT_POSTS_ITEM_ID,
+  AMPLIFY_ADMIN_ITEM_IDS,
   AMPLIFY_DASHBOARD_ITEM_IDS,
   AMPLIFY_EDITOR_ITEM_IDS,
   AMPLIFY_NEW_POST_ITEM_ID,
@@ -164,7 +165,7 @@ describe("foldVisibility", () => {
   it("claims the Amplify editor and dashboard rows, only on the Amplify perspective", () => {
     const claim = claimOf("amplify");
     expect(claim.kind).toBe("sections");
-    for (const id of [...AMPLIFY_EDITOR_ITEM_IDS, ...AMPLIFY_DASHBOARD_ITEM_IDS]) {
+    for (const id of [...AMPLIFY_EDITOR_ITEM_IDS, ...AMPLIFY_DASHBOARD_ITEM_IDS, ...AMPLIFY_ADMIN_ITEM_IDS]) {
       expect(claim.kind === "sections" && claim.ids.has(id)).toBe(true);
     }
     expect(claimsForPerspective("amplify")).toContain("amplify");

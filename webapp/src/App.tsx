@@ -135,9 +135,11 @@ import PerspectiveLanding from "@components/perspective-landing/PerspectiveLandi
 import SriLankaRoute from "@components/route-guards/SriLankaRoute";
 import AmplifyEditorRoute from "@components/route-guards/AmplifyEditorRoute";
 import AmplifyDashboardRoute from "@components/route-guards/AmplifyDashboardRoute";
+import AmplifyAdminRoute from "@components/route-guards/AmplifyAdminRoute";
 import CelebratePage from "@features/amplify/pages/CelebratePage";
 import NewPostPage from "@features/amplify/pages/NewPostPage";
 import CurrentPostsPage from "@features/amplify/pages/CurrentPostsPage";
+import PastLeaderboardPage from "@features/amplify/pages/PastLeaderboardPage";
 import LinkedInCallbackPage from "@features/amplify/pages/LinkedInCallbackPage";
 import GlancePage from "@features/amplify/pages/dashboards/GlanceBoard";
 import OperationsPage from "@features/amplify/pages/dashboards/OperationsBoard";
@@ -1307,6 +1309,16 @@ export default function App() {
                   <AmplifyEditorRoute>
                     <CurrentPostsPage />
                   </AmplifyEditorRoute>
+                }
+              />
+              {/* Past Leaderboards: CAN_ADMIN only (GET /me).
+                  AmplifyAdminRoute sends everyone else to Celebrate. */}
+              <Route
+                path="amplify/past-leaderboards"
+                element={
+                  <AmplifyAdminRoute>
+                    <PastLeaderboardPage />
+                  </AmplifyAdminRoute>
                 }
               />
               {/* Dashboarding: CAN_DASHBOARD only (GET /me).

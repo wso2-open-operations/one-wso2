@@ -409,3 +409,24 @@ export interface GroupBoard {
   entries: GroupBoardEntry[];
   unassigned: { participants: number; points: number };
 }
+
+/** One person on a closed month's final board (GET /admin/leaderboard/months/{month}). */
+export interface PastLeaderboardEntry {
+  rank: number;
+  displayName: string;
+  email: string | null;
+  points: number;
+  /** When they reached their points (ISO time); ties are listed by who got there first. */
+  reachedAt: string | null;
+}
+
+/** A closed month's final company board, CAN_ADMIN only. */
+export interface PastLeaderboard {
+  /** `YYYY-MM`. */
+  month: string;
+  monthStart: string;
+  monthEnd: string;
+  generatedAt: string;
+  people: number;
+  entries: PastLeaderboardEntry[];
+}
