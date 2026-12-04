@@ -71,6 +71,10 @@ declare global {
       // Optional — when absent (and the `swagStore` preview flag is on) the
       // store's pages show a not-connected state and make no requests.
       ONE_WSO2_SWAG_STORE_BACKEND_URL?: string;
+      // Base URL for the Rewards backend, version segment included. Optional —
+      // when absent (and the `rewards` preview flag is on) Rewards' pages show
+      // a not-connected state and make no requests.
+      ONE_WSO2_REWARDS_BACKEND_URL?: string;
       // Base URL for the Engagement App Backend (Finance → Engagement App and
       // the Engagement App pages under Me), version segment included. Optional —
       // when absent the Engagement App is hidden: no rail entries, no routes

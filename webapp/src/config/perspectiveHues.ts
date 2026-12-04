@@ -218,6 +218,18 @@ export const PERSPECTIVE_HUES: Record<string, PerspectiveHue> = {
     dark: { bg: "#252131", fg: "#7B6DE3" },
   },
 
+  // Rewards. Past this file's cap, like Knowledge, Amplify, Swag Store and
+  // Procurement, and for the same reason: without an entry the launcher tile is
+  // unreadable in dark mode. Violet at 274 degrees, in the widest opening left on
+  // the wheel (between procurement's indigo at 247 and sales' orchid at 301), 27
+  // degrees from each. Measured 4.62:1 light and 3.98:1 dark. Still owes the
+  // "different encoding" conversation the cap asks for.
+  rewards: {
+    hue: "#A662DA",
+    light: { bg: "#F3E9FA", fg: "#923FD2" },
+    dark: { bg: "#29212F", fg: "#A662DA" },
+  },
+
   // A warm brown, the one family no other perspective uses.
   "customer-success": {
     hue: "#C47A50",

@@ -32,6 +32,7 @@ import {
   CheckCheckIcon,
   ClipboardCheckIcon,
   DatabaseIcon,
+  ListIcon,
   UserPlusIcon,
   FileSignatureIcon,
   HouseIcon,
@@ -92,6 +93,7 @@ import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
 import { ECHO_STATS_PATH } from "@features/sales/util/salesPaths";
+import { rewardsPaths } from "@features/rewards/rewardsPaths";
 import { swagStorePaths } from "@features/swag-store/swagStorePaths";
 import { SWAG_STORE_ADMIN_GROUP_ID, SWAG_STORE_ADMIN_SCREENS } from "@features/swag-store/admin/swagStoreAdminItems";
 import {
@@ -669,6 +671,15 @@ const SWAG_STORE_SHOP_SECTIONS: PerspectiveSection[] = [
   { id: "swag-store-alerts", label: "Alerts", icon: BellIcon, path: swagStorePaths.alerts },
 ];
 
+// Rewards' rows: flat leaves, open to every employee. The claim form sits under
+// My claims' path, and the rail marks the deepest row that owns the URL, so New
+// claim is selected on /rewards/claims/new and My claims on every other claim URL.
+const REWARDS_SECTIONS: PerspectiveSection[] = [
+  { id: "rewards-activities", label: "Activities", icon: ListIcon, path: rewardsPaths.activities },
+  { id: "rewards-new-claim", label: "New claim", icon: CirclePlusIcon, path: rewardsPaths.newClaim() },
+  { id: "rewards-claims", label: "My claims", icon: ClipboardCheckIcon, path: rewardsPaths.claims() },
+];
+
 // Knowledge's one item so far. Its own perspective (not nested under Me)
 // since "a company-wide learnings feed" is a destination in its own right,
 // not a personal-portal item — see `knowledge` in PERSPECTIVES below.
@@ -1045,6 +1056,21 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
           path: swagStorePaths.shop,
           forwardsToFirstItem: true,
           sections: SWAG_STORE_SHOP_SECTIONS,
+        },
+      ]
+    : []),
+  // Rewards, held behind its preview flag until its first milestone is done.
+  // Its landing forwards to Activities, the first row.
+  ...(isPreviewEnabled("rewards")
+    ? [
+        {
+          key: "rewards",
+          label: "Rewards",
+          icon: AwardIcon,
+          access: true,
+          path: rewardsPaths.root,
+          forwardsToFirstItem: true,
+          sections: REWARDS_SECTIONS,
         },
       ]
     : []),
