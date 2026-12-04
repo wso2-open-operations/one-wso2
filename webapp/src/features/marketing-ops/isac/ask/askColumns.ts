@@ -171,6 +171,26 @@ export function filledBy(it: Item, key?: string): string | null {
   return p ? (PROVIDER_NAMES[p] ?? p) : null;
 }
 
+export const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
+
+function detailValue(key: string, v: unknown): string {
+  if (Array.isArray(v)) return v.join(", ");
+  if (typeof v === "number") return /revenue|funding/i.test(key) ? money.format(v) : /year/i.test(key) ? String(v) : v.toLocaleString();
+  if (typeof v === "object") return "—";
+  return String(v);
+}
+
+/** Every field of an enriched row with a value, and who filled it. The table shows a few; this shows them all. */
+export function rowDetails(it: Item): { title: string; fields: { key: string; label: string; value: string; by: string | null }[] } {
+  const name = [it.first_name, it.last_name].filter(Boolean).join(" ");
+  const title =
+    [it.Company, it.company, it.canonical_name, name, it.email].map((v) => (typeof v === "string" ? v.trim() : "")).find(Boolean) ?? "Row details";
+  const fields = Object.entries(it)
+    .filter(([k, v]) => !k.startsWith("_") && v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => ({ key: k, label: humanize(k), value: detailValue(k, v), by: filledBy(it, k) }));
+  return { title, fields };
+}
+
 /** Adds the ISAC page addresses to each row, for the CSV. */
 export function withPageLinks(items: Item[], kind?: string): Item[] {
   const origin = typeof window === "undefined" ? "" : window.location.origin;

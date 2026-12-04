@@ -324,7 +324,13 @@ function Landscape({ alerts, trends }: { alerts: CompetitiveAlert[]; trends: Ret
           ) : (
             <ResponsiveContainer width="100%" height={trends.data.by_product.length * 52 + 40}>
               <BarChart
-                data={trends.data.by_product.map((p) => ({ ...p, name: shortProduct(p.product).replace(" Platform", "") }))}
+                data={trends.data.by_product.map((p) => ({
+                  ...p,
+                  name: shortProduct(p.product).replace(" Platform", ""),
+                  total: p.comparison_views + p.competitor_views,
+                  // Recharts drops a zero-width bar and its label, so with no competitor views the total goes on the comparison bar.
+                  comparisonTotal: p.competitor_views ? 0 : p.comparison_views,
+                }))}
                 layout="vertical"
                 margin={{ right: 50 }}
               >
@@ -333,9 +339,12 @@ function Landscape({ alerts, trends }: { alerts: CompetitiveAlert[]; trends: Ret
                 <YAxis type="category" dataKey="name" width={90} {...axis} />
                 <ChartTooltip />
                 <Legend />
-                <Bar dataKey="comparison_views" stackId="a" fill={orange} name="Comparison views" />
+                <Bar dataKey="comparison_views" stackId="a" fill={orange} name="Comparison views">
+                  <LabelList dataKey="comparisonTotal" {...barValue} />
+                </Bar>
                 <Bar dataKey="competitor_views" stackId="a" fill={red} name="Competitor views">
-                  <LabelList dataKey="competitor_views" {...barValue} />
+                  {/* The whole bar's length, as ISAC writes it. */}
+                  <LabelList dataKey="total" {...barValue} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

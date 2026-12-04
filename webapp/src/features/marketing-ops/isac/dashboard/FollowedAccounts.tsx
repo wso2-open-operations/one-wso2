@@ -14,11 +14,12 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { Link as RouterLink } from "react-router";
 import { Box, CircularProgress, Link, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useIsacFollows } from "../api/useIsac";
 import { isacErrorMessage } from "../lib/isacError";
-import { isacPageUrl } from "../lib/isacLinks";
+import { COMPANIES_PATH } from "../companies/companyFilters";
 import { formatDate } from "../lib/leadFormat";
 import { CompanyName, CompanyStageChip, Empty, Section } from "./DashboardParts";
 import { COMPANY_STAGES, HEAT_COLOR, intentColor, movedUp, timeAgo } from "./dashboardFormat";
@@ -26,7 +27,6 @@ import { COMPANY_STAGES, HEAT_COLOR, intentColor, movedUp, timeAgo } from "./das
 export default function FollowedAccounts() {
   const follows = useIsacFollows();
   const rows = follows.data ?? [];
-  const companiesUrl = isacPageUrl("/companies");
 
   return (
     <Section title={`Accounts you follow${rows.length ? ` · ${rows.length}` : ""}`}>
@@ -38,16 +38,11 @@ export default function FollowedAccounts() {
         </ErrorNotice>
       ) : rows.length === 0 ? (
         <Empty>
-          You aren't following any accounts yet. Open one in ISAC and click Follow to see it here and get an email
-          when its stage moves up.
-          {companiesUrl && (
-            <>
-              {" "}
-              <Link href={companiesUrl} target="_blank" rel="noopener noreferrer">
-                Browse companies
-              </Link>
-            </>
-          )}
+          You aren't following any accounts yet. Open one and click Follow to see it here and get an email when its
+          stage moves up.{" "}
+          <Link component={RouterLink} to={COMPANIES_PATH}>
+            Browse companies
+          </Link>
         </Empty>
       ) : (
         <TableContainer>

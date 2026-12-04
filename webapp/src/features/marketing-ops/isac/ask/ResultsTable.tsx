@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState } from "react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Link as RouterLink } from "react-router";
 import {
   Alert,
@@ -22,7 +22,9 @@ import {
   Button,
   Chip,
   CircularProgress,
+  IconButton,
   Link,
+  Paper,
   Table,
   TableBody,
   TableCell,
@@ -32,19 +34,18 @@ import {
   Tooltip,
   Typography,
 } from "@wso2/oxygen-ui";
-import { Download } from "@wso2/oxygen-ui-icons-react";
+import { Download, X } from "@wso2/oxygen-ui-icons-react";
 import { saveBlob } from "../../events/lib/download";
 import { useIsacAskApi } from "../api/useIsac";
 import { isacErrorMessage } from "../lib/isacError";
 import { httpUrl } from "../lib/leadFormat";
-import { type CellType, type LinkValue, blockKind, columnsFor, filledBy, kindLabel, toCsv, withPageLinks } from "./askColumns";
+import { type CellType, type LinkValue, blockKind, columnsFor, filledBy, kindLabel, money, rowDetails, toCsv, withPageLinks } from "./askColumns";
 import type { RowsBlock } from "./askTypes";
 
 // A big account can hold thousands of people; the CSV always has them all.
 const MAX_ROWS = 200;
 const RESOLVE_CAP = 1000;
 const TAG_LIMIT = 3;
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
 
 function download(name: string, items: Record<string, unknown>[], kind?: string) {
   saveBlob(new Blob([toCsv(withPageLinks(items, kind))], { type: "text/csv;charset=utf-8" }), name);
@@ -58,7 +59,10 @@ export default function ResultsTable({ block }: { block: RowsBlock }) {
   const api = useIsacAskApi();
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  // Enriched uploads: a row opens to show every field, the filled ones marked.
+  const [openRow, setOpenRow] = useState<number | null>(null);
   const label = kindLabel(block);
+  const enriched = blockKind(block).startsWith("enriched_");
 
   if (!block.items.length) {
     return (
@@ -128,7 +132,25 @@ export default function ResultsTable({ block }: { block: RowsBlock }) {
           </TableHead>
           <TableBody>
             {block.items.slice(0, MAX_ROWS).map((it, ri) => (
-              <TableRow key={ri} hover>
+              <TableRow
+                key={ri}
+                hover
+                {...(enriched && {
+                  selected: openRow === ri,
+                  tabIndex: 0,
+                  "aria-expanded": openRow === ri,
+                  sx: { cursor: "pointer" },
+                  onClick: (e: MouseEvent) => {
+                    if (!(e.target as HTMLElement).closest("a")) setOpenRow(openRow === ri ? null : ri);
+                  },
+                  onKeyDown: (e: KeyboardEvent) => {
+                    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                      e.preventDefault();
+                      setOpenRow(openRow === ri ? null : ri);
+                    }
+                  },
+                })}
+              >
                 {columns.map((c) => {
                   const by = filledBy(it, c.key);
                   const cell = <Cell type={c.type} value={c.get(it)} />;
@@ -149,7 +171,36 @@ export default function ResultsTable({ block }: { block: RowsBlock }) {
           </TableBody>
         </Table>
       </TableContainer>
+      {enriched && openRow !== null && block.items[openRow] && <RowDetails item={block.items[openRow]} onClose={() => setOpenRow(null)} />}
     </Box>
+  );
+}
+
+/** Below the table, not in it: a detail row would span the table's scroll width and push fields off-screen. */
+function RowDetails({ item, onClose }: { item: Record<string, unknown>; onClose: () => void }) {
+  const { title, fields } = rowDetails(item);
+  return (
+    <Paper variant="outlined" sx={{ mt: 1, p: 1.5 }} role="region" aria-label={`${title} details`}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+        <Typography variant="subtitle2">{title}</Typography>
+        <IconButton size="small" aria-label="Close details" onClick={onClose}>
+          <X size={16} />
+        </IconButton>
+      </Box>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, columnGap: 3, rowGap: 0.75 }}>
+        {fields.map((f) => (
+          <Box key={f.key} sx={{ display: "flex", gap: 1, minWidth: 0, alignItems: "baseline" }}>
+            <Typography variant="caption" color="text.secondary" noWrap sx={{ flex: "0 0 132px" }}>
+              {f.label}
+            </Typography>
+            <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+              {f.value}
+              {f.by && <Chip size="small" variant="outlined" color="primary" label={f.by} sx={{ ml: 0.75, height: 18 }} />}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+    </Paper>
   );
 }
 
@@ -164,8 +215,8 @@ export function Cell({ type, value }: { type: CellType; value: unknown }) {
     const { text, href } = value as LinkValue;
     if (text === null || text === undefined || text === "") return DASH;
     if (!href) return <>{String(text)}</>;
-    // Lead pages are in One (a route); company pages open in ISAC. Both in a new tab
-    // so the conversation stays where it is.
+    // Lead and company pages are routes in One; links elsewhere are external. Both open
+    // in a new tab so the conversation stays where it is.
     return href.startsWith("/") ? (
       <Link component={RouterLink} to={href} target="_blank" underline="hover">
         {String(text)}

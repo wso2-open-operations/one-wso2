@@ -57,7 +57,6 @@ vi.mock("../api/useIsac", async (importOriginal) => ({
   useIsacSyncRun: (runId: string | null) => (runId ? m.syncRun : { data: undefined, isError: false }),
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock("../lib/isacLinks", () => ({ isacCompanyUrl: (id: number) => `https://isac.example/companies/${id}` }));
 vi.mock("../leads/LeadHistory", () => ({
   RecordHistory: ({ entity, id }: { entity: string; id: number }) => <div>{`${entity} history ${id}`}</div>,
 }));

@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { blockKind, columnsFor, companyUrl, leadUrl, toCsv, withPageLinks } from "./askColumns";
+import { blockKind, columnsFor, companyUrl, leadUrl, rowDetails, toCsv, withPageLinks } from "./askColumns";
 
 describe("columnsFor", () => {
   it("uses the backend's columns when it sends them", () => {
@@ -87,5 +87,30 @@ describe("toCsv", () => {
     expect(toCsv([{ name: 'Acme, "Inc"', tags: ["a", "b"], note: "=SUM(A1)", _filled: { x: 1 } }])).toBe(
       'name,tags,note\n"Acme, ""Inc""",a; b,\'=SUM(A1)',
     );
+  });
+
+  it("lists every filled-in field of an enriched row, formatted, with who filled it", () => {
+    const d = rowDetails({
+      company: "WSO2",
+      annual_revenue: 2500000,
+      founded_year: 2005,
+      employees: 1200,
+      tags: ["api", "iam"],
+      phone: "",
+      keywords: [],
+      _filled: { employees: "zoominfo" },
+    });
+    expect(d.title).toBe("WSO2");
+    expect(d.fields.map((f) => [f.label, f.value, f.by])).toEqual([
+      ["Company", "WSO2", null],
+      ["Annual Revenue", "$2.5M", null],
+      ["Founded Year", "2005", null],
+      ["Employees", "1,200", "ZoomInfo"],
+      ["Tags", "api, iam", null],
+    ]);
+    expect(rowDetails({ first_name: "Kim", last_name: "Lee" }).title).toBe("Kim Lee");
+    expect(rowDetails({ company: " ", first_name: "Kim", last_name: "Lee" }).title).toBe("Kim Lee");
+    expect(rowDetails({ company: "", email: "a@x.com" }).title).toBe("a@x.com");
+    expect(rowDetails({ phone: "1" }).title).toBe("Row details");
   });
 });

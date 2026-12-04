@@ -61,7 +61,10 @@ vi.mock("./useIntel", () => ({
   useCompetitiveTrends: () => ({
     data: {
       days: 30,
-      by_product: [{ product: "WSO2 API Platform", competitor_views: 1273, comparison_views: 40, signals: 5, companies: 9 }],
+      by_product: [
+        { product: "WSO2 API Platform", competitor_views: 1273, comparison_views: 40, signals: 5, companies: 9 },
+        { product: "WSO2 Identity Platform", competitor_views: 0, comparison_views: 37, signals: 0, companies: 2 },
+      ],
       monthly_trend: [],
       competitor_vs_wso2: { both_viewing: 223, competitor_only: 2919, total: 3142 },
     },
@@ -159,7 +162,11 @@ describe("G2 Intelligence", () => {
     await waitFor(
       () => {
         const labels = [...container.querySelectorAll(".recharts-label-list text")].map((t) => t.textContent);
-        expect(labels).toContain("1,273");
+        // Comparison plus competitor views: the whole stacked bar.
+        expect(labels).toContain("1,313");
+        expect(labels).not.toContain("1,273");
+        // No competitor views: the comparison bar alone still carries the total.
+        expect(labels).toContain("37");
         expect(labels).toContain("5");
       },
       { timeout: 4000 },

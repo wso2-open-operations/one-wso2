@@ -107,11 +107,13 @@ describe("ISAC dashboard", () => {
     expect(screen.getByText("2 (50%)")).toBeInTheDocument();
     expect(screen.getByText("Globex")).toBeInTheDocument();
     expect(screen.getByText(/12 this week/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View all" })).toHaveAttribute("href", "/marketing-ops/isac/companies");
   });
 
   it("invites you to follow accounts when you follow none", () => {
     render(<IsacDashboardPage />);
     expect(screen.getByText(/You aren't following any accounts yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Browse companies" })).toHaveAttribute("href", "/marketing-ops/isac/companies");
   });
 
   it("shows a followed account's last stage move", () => {

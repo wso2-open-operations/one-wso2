@@ -243,7 +243,7 @@ describe("ISAC Ask AI", () => {
     m.upload.mockResolvedValue({
       kind: "enriched_people",
       total: 1,
-      items: [{ email: "a@x.com", job_title: "CTO", _filled: { job_title: "apollo" } }],
+      items: [{ email: "a@x.com", job_title: "CTO", country: "Spain", _filled: { job_title: "apollo" } }],
       columns: [
         { key: "email", label: "Email" },
         { key: "job_title", label: "Title" },
@@ -262,6 +262,15 @@ describe("ISAC Ask AI", () => {
     await userEvent.hover(await screen.findByText("CTO"));
     expect(screen.getByText(/Highlighted cells are the ones enrichment filled/)).toBeInTheDocument();
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Filled by Apollo");
+
+    // A row opens to every field, not only the table's columns, naming who filled each.
+    await userEvent.click(screen.getByText("CTO"));
+    const details = screen.getByRole("region", { name: "a@x.com details" });
+    expect(within(details).getByText("Spain")).toBeInTheDocument();
+    expect(within(details).getByText("Apollo")).toBeInTheDocument();
+    expect(within(details).queryByText(/_filled/)).not.toBeInTheDocument();
+    await userEvent.click(within(details).getByRole("button", { name: "Close details" }));
+    expect(screen.queryByRole("region", { name: "a@x.com details" })).not.toBeInTheDocument();
   });
 
   it("finds who ISAC holds at an account list straight away, then searches for more only when asked", async () => {

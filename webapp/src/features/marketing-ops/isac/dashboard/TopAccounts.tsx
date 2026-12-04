@@ -15,8 +15,9 @@
 // under the License.
 
 import { Box, Link, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography } from "@wso2/oxygen-ui";
+import { Link as RouterLink } from "react-router";
 import type { IsacTopAccount } from "../api/isacTypes";
-import { isacPageUrl } from "../lib/isacLinks";
+import { COMPANIES_PATH } from "../companies/companyFilters";
 import { BuyingStageChip, CompanyName, Empty, Section } from "./DashboardParts";
 import { HEAT_COLOR, intentColor } from "./dashboardFormat";
 
@@ -29,16 +30,13 @@ const SOURCES: { key: keyof IsacTopAccount; short: string; name: string }[] = [
 ];
 
 export default function TopAccounts({ accounts }: { accounts: IsacTopAccount[] }) {
-  const companiesUrl = isacPageUrl("/companies");
   return (
     <Section
       title="Act now · top 10 by intent"
       action={
-        companiesUrl && (
-          <Link href={companiesUrl} target="_blank" rel="noopener noreferrer" variant="body2">
-            View all
-          </Link>
-        )
+        <Link component={RouterLink} to={COMPANIES_PATH} variant="body2">
+          View all
+        </Link>
       }
     >
       {accounts.length === 0 ? (
