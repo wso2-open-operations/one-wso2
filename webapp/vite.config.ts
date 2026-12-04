@@ -81,6 +81,21 @@ const viteConfig = defineConfig({
           });
         },
       },
+      // Dev-only proxy for a Rewards backend on localhost:8080 (the same port
+      // as the Swag Store's, so run one at a time). It reads the caller from
+      // x-jwt-assertion, as above. In production, set
+      // ONE_WSO2_REWARDS_BACKEND_URL to the gateway URL.
+      "/rewards-backend": {
+        target: "http://localhost:8080",
+        rewrite: (path) => path.replace(/^\/rewards-backend/, ""),
+        changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on("proxyReq", (proxyReq, req) => {
+            const auth = req.headers.authorization;
+            if (auth?.startsWith("Bearer ")) proxyReq.setHeader("x-jwt-assertion", auth.slice("Bearer ".length));
+          });
+        },
+      },
     },
   },
 });

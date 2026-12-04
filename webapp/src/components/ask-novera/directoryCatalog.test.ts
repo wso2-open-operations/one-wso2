@@ -17,7 +17,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Capability } from "@constants/appMenu";
 import { OTHER_APPS } from "@constants/otherApps";
-import { DIRECTORY_CATALOG, otherAppDirectoryEntries, searchDirectories } from "./directoryCatalog";
+import {
+  DIRECTORY_CATALOG,
+  isDirectoryEntryPermitted,
+  otherAppDirectoryEntries,
+  searchDirectories,
+} from "./directoryCatalog";
 
 /** Every capability some catalog entry asks for, so a search sees every entry. */
 const ALL_CAPS = new Set<Capability>([
@@ -119,6 +124,47 @@ describe("searchDirectories", () => {
     ["Infra Portal", "infra-portal"],
   ])("finds the One WSO2 screen for the marketplace app %s", (name, id) => {
     expect(searchDirectories(name, ALL_CAPS)[0]?.id).toBe(id);
+  });
+});
+
+// Rewards' three screens, held back until its flag is on, as the Swag Store's are.
+describe("Rewards' search entries", () => {
+  const rewards = () => DIRECTORY_CATALOG.filter((entry) => entry.category === "Rewards");
+
+  it("has one entry for each screen, behind the rewards flag", () => {
+    expect(rewards().map((entry) => [entry.id, entry.href])).toEqual([
+      ["rewards-activities", "/rewards/activities"],
+      ["rewards-new-claim", "/rewards/claims/new"],
+      ["rewards-claims", "/rewards/claims"],
+    ]);
+    for (const entry of rewards()) {
+      expect(entry).toMatchObject({ previewFlag: "rewards", hasWebApp: true });
+      expect(entry.isExternal).toBeFalsy();
+      expect(entry.tags.length).toBeGreaterThan(0);
+      expect(entry.keywords.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("is not offered while the flag is off", () => {
+    window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: {} } as Window["config"];
+    expect(rewards()).toHaveLength(3);
+    expect(rewards().some((entry) => isDirectoryEntryPermitted(entry))).toBe(false);
+    expect(searchDirectories("rewards", ALL_CAPS).map((entry) => entry.category)).not.toContain("Rewards");
+  });
+
+  it("is offered to every employee once the flag is on", () => {
+    window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
+    expect(rewards()).toHaveLength(3);
+    expect(rewards().every((entry) => isDirectoryEntryPermitted(entry))).toBe(true);
+  });
+
+  it.each([
+    ["what earns coins", "rewards-activities"],
+    ["claim coins", "rewards-new-claim"],
+    ["my claims", "rewards-claims"],
+  ])("finds %s", (query, id) => {
+    window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { rewards: true } } as Window["config"];
+    expect(searchDirectories(query, ALL_CAPS)[0]?.id).toBe(id);
   });
 });
 

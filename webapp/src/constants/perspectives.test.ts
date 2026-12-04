@@ -520,3 +520,43 @@ describe("the Swag Store perspective", () => {
     expect(perspectives.findPerspectiveByPath("/store/cart/checkout")?.key).toBe("store");
   });
 });
+
+describe("the Rewards perspective", () => {
+  async function loadWithRewards(on: boolean): Promise<Perspectives> {
+    vi.resetModules();
+    window.config = {
+      ...(window.config ?? {}),
+      ONE_WSO2_PREVIEW_FEATURES: on ? { rewards: true } : {},
+    } as Window["config"];
+    return import("./perspectives");
+  }
+
+  it("is absent while its preview flag is off, so /rewards opens no rail", async () => {
+    const perspectives = await loadWithRewards(false);
+    expect(perspectives.findPerspectiveByKey("rewards")).toBeUndefined();
+    expect(perspectives.findPerspectiveByPath("/rewards")).toBeUndefined();
+  });
+
+  it("is reachable at /rewards, and forwards to its first row, once the flag is on", async () => {
+    const perspectives = await loadWithRewards(true);
+    const rewards = perspectives.findPerspectiveByKey("rewards");
+    expect(rewards).toMatchObject({ label: "Rewards", path: "/rewards", access: true, forwardsToFirstItem: true });
+    expect(perspectives.reachablePerspectives().map((p) => p.key)).toContain("rewards");
+  });
+
+  it("lists Activities, New claim and My claims as flat rows", async () => {
+    const perspectives = await loadWithRewards(true);
+    const rows = perspectives.findPerspectiveByKey("rewards")?.sections ?? [];
+    expect(rows.map((r) => [r.id, r.label, r.path])).toEqual([
+      ["rewards-activities", "Activities", "/rewards/activities"],
+      ["rewards-new-claim", "New claim", "/rewards/claims/new"],
+      ["rewards-claims", "My claims", "/rewards/claims"],
+    ]);
+    expect(rows.every((r) => !r.children)).toBe(true);
+  });
+
+  it("owns every Rewards page, so a claim opened by number keeps the Rewards rail", async () => {
+    const perspectives = await loadWithRewards(true);
+    expect(perspectives.findPerspectiveByPath("/rewards/claims/RW-0012")?.key).toBe("rewards");
+  });
+});

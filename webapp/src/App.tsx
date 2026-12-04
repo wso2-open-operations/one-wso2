@@ -263,6 +263,7 @@ import { adminRoutes } from "@features/security/grc/modules/admin/routes";
 import { evidenceRoutes } from "@features/security/evidence-portal/routes";
 import { cado2Routes } from "@features/sales/cado2/routes";
 import { swagStoreAdminRoutes, swagStoreShopRoutes } from "@features/swag-store/routes";
+import { rewardsRoutes } from "@features/rewards/routes";
 import { engagementRoutes, myEngagementRoutes } from "@features/finance/engagement-app/routes";
 import { procurementRoutes } from "@features/procurement/routes";
 import { procurementWorkspaceRoutes } from "@features/procurement/workspace/routes";
@@ -1336,6 +1337,9 @@ export default function App() {
           {/* Swag Store's shop, behind its preview flag like the rail entry and
               the top-bar button. SwagStoreShell resolves access for every page. */}
           {isPreviewEnabled("swagStore") && swagStoreShopRoutes}
+          {/* Rewards, behind its preview flag like its rail entry. RewardsShell
+              resolves access for every page. */}
+          {isPreviewEnabled("rewards") && rewardsRoutes}
           {/* Legal perspective — currently just a second entry point into Due
               Diligence, alongside Finance (see the finance/ routes below and
               DUE_DILIGENCE_APPS). */}
