@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { emptyDraftForm, fromVersion, type DraftFormValues } from "./draftForm";
+import { emptyDraftForm, fromVersion, legalEntityAccount, type DraftFormValues } from "./draftForm";
 import { nextHint, reachableStep, stepChecks } from "./stepRules";
 import { fullPartnerQuote } from "@features/sales/cado2/quotes/testing/fixtures";
 
@@ -80,6 +80,22 @@ describe("stepChecks", () => {
     expect(stepChecks(direct)[2]).toEqual([]);
     expect(stepChecks({ ...direct, shipToSameAsBillTo: false })[2].map((c) => c.field)).toEqual(["shipTo"]);
     expect(stepChecks({ ...complete(), shipTo: emptyDraftForm().shipTo })[2].map((c) => c.field)).toEqual(["shipTo"]);
+  });
+
+  // D186: the legal entity is Salesforce's; a missing one blocks only submit.
+  it("doesn't stop the wizard when Salesforce has no legal entity", () => {
+    const v = complete();
+    const noName = { ...v, billTo: { ...v.billTo, companyName: "" }, shipTo: { ...v.shipTo, companyName: "" } };
+    expect(stepChecks(noName)[2]).toEqual([]);
+  });
+
+  // Lives in draftForm; tested here with the other D186 rule.
+  it("names whose legal entity an address prints (D186)", () => {
+    const v = { dealType: "PARTNER" as const, accountName: "Contoso", partner: { id: "001P", name: "Northbridge", role: null, billingAddress: null } };
+    expect(legalEntityAccount(v, "billTo")).toBe("Northbridge, the partner,");
+    expect(legalEntityAccount(v, "shipTo")).toBe("Contoso, the customer,");
+    expect(legalEntityAccount({ ...v, dealType: "DIRECT" }, "billTo")).toBe("Contoso, the customer,");
+    expect(legalEntityAccount({ ...v, partner: null }, "billTo")).toBe("the partner's account");
   });
 
   // The Legal step wants the special terms' text when on,
