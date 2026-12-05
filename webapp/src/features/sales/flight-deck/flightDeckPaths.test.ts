@@ -22,6 +22,9 @@ describe("the coming-soon page address", () => {
   it("carries the page name, encoded", () => {
     expect(flightDeckSoonPath("Sales journeys")).toBe("/sales/flight-deck/soon?page=Sales%20journeys");
     expect(flightDeckSoonPath("A&B=C")).toBe("/sales/flight-deck/soon?page=A%26B%3DC");
+    // A name cut in the middle of an emoji still gives an address.
+    expect(() => flightDeckSoonPath("a".repeat(59) + "😀")).not.toThrow();
+    expect(flightDeckSoonPath("a".repeat(59) + "😀")).toBe(`/sales/flight-deck/soon?page=${"a".repeat(59)}`);
   });
 
   it("caps a very long name", () => {

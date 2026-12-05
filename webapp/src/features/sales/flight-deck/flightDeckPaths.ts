@@ -15,6 +15,8 @@
 // under the License.
 
 
+import { clipText } from "./util/clipText";
+
 export const SALES_FLIGHT_DECK_HOME_PATH = "/sales/flight-deck";
 
 export const SALES_FLIGHT_DECK_SEARCH_PATH = "/sales/flight-deck/search";
@@ -43,7 +45,7 @@ export const SALES_FLIGHT_DECK_SOON_PATH = "/sales/flight-deck/soon";
 const SOON_NAME_MAX_LENGTH = 60;
 
 export function flightDeckSoonPath(page: string): string {
-  return `${SALES_FLIGHT_DECK_SOON_PATH}?page=${encodeURIComponent(page.slice(0, SOON_NAME_MAX_LENGTH))}`;
+  return `${SALES_FLIGHT_DECK_SOON_PATH}?page=${encodeURIComponent(clipText(page, SOON_NAME_MAX_LENGTH))}`;
 }
 
 export function soonPageName(raw: string | null): string | null {
