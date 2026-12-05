@@ -286,7 +286,7 @@ function FilterChips({
 
   const chips: { key: keyof Filters; label: string }[] = [];
   const org: [keyof Filters, string, OrgOption[]][] = [
-    ["businessUnitId", "Business unit", lists.businessUnits],
+    ["businessUnitId", "Product group", lists.businessUnits],
     ["teamId", "Team", lists.teams],
     ["subTeamId", "Sub team", lists.subTeams],
     ["unitId", "Unit", lists.units],

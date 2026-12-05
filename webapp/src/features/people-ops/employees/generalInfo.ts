@@ -478,7 +478,7 @@ export function generalProblems(before: GeneralDraft, after: GeneralDraft, ctx: 
   if (!(after.companyId > 0)) p.companyId = "Company is required";
   if (!after.workLocation.trim()) p.workLocation = "Work location is required";
   if (!ctx.houseAssigned && !(after.houseId > 0)) p.houseId = "House is required";
-  if (!(after.businessUnitId > 0)) p.businessUnitId = "Business unit is required";
+  if (!(after.businessUnitId > 0)) p.businessUnitId = "Product group is required";
   if (!(after.teamId > 0)) p.teamId = "Team is required";
   if (before.subTeamId > 0 && after.subTeamId === 0) {
     p.subTeamId =
@@ -547,7 +547,7 @@ export const FIELD_LABELS: Record<keyof JobInfoChanges, string> = {
   officeId: "Office",
   teamId: "Team",
   subTeamId: "Sub team",
-  businessUnitId: "Business unit",
+  businessUnitId: "Product group",
   unitId: "Unit",
   houseId: "House",
   leadershipGroupIds: "Leadership attributes",

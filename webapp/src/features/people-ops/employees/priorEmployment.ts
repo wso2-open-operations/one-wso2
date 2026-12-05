@@ -48,7 +48,7 @@ export function priorEmploymentFields(record: ServiceRecord): [string, string][]
     ["Start date", formatProfileDate(record.startDate, "")],
     ["Lead", record.managerEmail],
     ["Additional leads", additionalLeads],
-    ["Business unit", record.businessUnit],
+    ["Product group", record.businessUnit],
     ["Team", record.team],
     ["Sub team", record.subTeam],
     ["Unit", record.unit],

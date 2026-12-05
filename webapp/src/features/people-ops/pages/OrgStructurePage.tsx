@@ -70,7 +70,7 @@ export default function OrgStructurePage() {
   return (
     <PeopleOpsShell
       title="Org Structure"
-      subtitle="The business units, teams, sub teams and units employees are assigned to. Changes here affect every filter and assignment list across the app."
+      subtitle="The product groups, teams, sub teams and units employees are assigned to. Changes here affect every filter and assignment list across the app."
     >
       <Box
         role="tablist"

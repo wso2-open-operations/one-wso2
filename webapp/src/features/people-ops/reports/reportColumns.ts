@@ -64,7 +64,7 @@ export const EMPLOYEE_COLUMNS: ColumnDef[] = [
   { key: "employeeStatus", label: "Employee Status", group: "Job & Career" },
   { key: "office", label: "Office", group: "Job & Career" },
   // Organisation
-  { key: "businessUnit", label: "Business Unit", group: "Organisation" },
+  { key: "businessUnit", label: "Product Group", group: "Organisation" },
   { key: "team", label: "Team", group: "Organisation" },
   { key: "subTeam", label: "Sub Team", group: "Organisation" },
   { key: "unit", label: "Unit", group: "Organisation" },

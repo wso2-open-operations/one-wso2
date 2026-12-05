@@ -25,7 +25,20 @@ vi.mock("@api/http", async (importOriginal) => ({
   authedPost: vi.fn(async () => 5),
 }));
 
-const { useCreateOrgChartEntity } = await import("./useOrgChartEntities");
+const { useCreateOrgChartEntity, ORG_ENTITY_CONFIG } = await import("./useOrgChartEntities");
+
+// HR renamed "Business Unit" to "Product Group"; the Org Structure tab, its dialog and its
+// head column use HR's name. The kind key stays businessUnit, like the API.
+describe("the business unit entity's labels", () => {
+  it("call it a product group", () => {
+    expect(ORG_ENTITY_CONFIG.businessUnit).toMatchObject({
+      label: "product group",
+      pluralLabel: "Product groups",
+      headEmailLabel: "Product group head email",
+      headColumnLabel: "Product group head",
+    });
+  });
+});
 
 describe("saving an org entity", () => {
   // My Team's and the reports' filters read the same entities from the

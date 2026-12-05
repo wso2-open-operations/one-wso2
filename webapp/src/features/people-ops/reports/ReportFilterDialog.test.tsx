@@ -145,7 +145,7 @@ describe("ReportFilterDialog org filters", () => {
     const onApply = vi.fn();
     show({ onApply });
     const user = userEvent.setup();
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
     await choose(user, "Sub team", "Sales");
     expect(lists.selections.at(-1)).toMatchObject({ businessUnitId: 1, teamId: null, subTeamId: 30 });
     await user.click(screen.getByRole("button", { name: "Apply" }));
@@ -157,7 +157,7 @@ describe("ReportFilterDialog org filters", () => {
   it("narrows the teams to the business unit chosen", async () => {
     show();
     const user = userEvent.setup();
-    await choose(user, "Business unit", "Sales");
+    await choose(user, "Product group", "Sales");
     expect(lists.selections.at(-1)).toMatchObject({ businessUnitId: 2 });
     await user.click(screen.getByRole("combobox", { name: "Team" }));
     const teams = (await screen.findAllByRole("option")).map((o) => o.textContent);
@@ -168,7 +168,7 @@ describe("ReportFilterDialog org filters", () => {
     const onApply = vi.fn();
     show({ onApply, applied: { employeeStatus: EmployeeStatus.Active, businessUnitId: 1, teamId: 10 } });
     const user = userEvent.setup();
-    await choose(user, "Business unit", "Sales");
+    await choose(user, "Product group", "Sales");
     await user.click(screen.getByRole("button", { name: "Apply" }));
     const applied = onApply.mock.calls[0][0] as Record<string, unknown>;
     expect(applied.businessUnitId).toBe(2);

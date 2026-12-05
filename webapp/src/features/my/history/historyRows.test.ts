@@ -69,6 +69,7 @@ describe("fieldLabel", () => {
     expect(fieldLabel("designation_id")).toBe("Designation");
     expect(fieldLabel("manager_email")).toBe("Reporting to");
     expect(fieldLabel("final_day_in_office")).toBe("Last Day in Office");
+    expect(fieldLabel("business_unit_id")).toBe("Product Group");
   });
 
   it("turns a column it does not know into words rather than showing it raw", () => {

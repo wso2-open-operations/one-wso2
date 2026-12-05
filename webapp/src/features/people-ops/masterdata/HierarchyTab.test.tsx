@@ -96,7 +96,7 @@ describe("HierarchyTab and deactivated entities", () => {
     await userEvent.setup().hover(screen.getByText("Old BU"));
     expect(
       await screen.findByText(
-        "This business unit is deactivated. To make changes, reactivate it on the Business units tab first.",
+        "This product group is deactivated. To make changes, reactivate it on the Product groups tab first.",
       ),
     ).toBeInTheDocument();
   });
@@ -120,7 +120,7 @@ describe("HierarchyTab and deactivated entities", () => {
 describe("HierarchyTab frame", () => {
   it("is on white, not the page's grey", () => {
     show();
-    let frame: HTMLElement | null = screen.getByText("Business units");
+    let frame: HTMLElement | null = screen.getByText("Product groups");
     while (frame && getComputedStyle(frame).display !== "grid") frame = frame.parentElement;
     expect(getComputedStyle(frame!).backgroundColor).toBe("rgb(255, 255, 255)");
   });

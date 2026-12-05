@@ -49,7 +49,7 @@ const COLUMN_LABELS: Record<string, string> = {
   office_id: "Office",
   team_id: "Team",
   sub_team_id: "Sub team",
-  business_unit_id: "Business unit",
+  business_unit_id: "Product group",
   unit_id: "Unit",
   house_id: "House",
   additional_manager_emails: "Additional leads",

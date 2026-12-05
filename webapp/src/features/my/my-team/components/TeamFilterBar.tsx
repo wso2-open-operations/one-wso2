@@ -55,7 +55,7 @@ function describeChips(filters: AppliedFilters, reference: OrgReference): {
   const add = (key: keyof AppliedFilters, label: string) => chips.push({ key, label });
 
   if (filters.businessUnitId !== null)
-    add("businessUnitId", `Business unit: ${byId(reference.businessUnits, filters.businessUnitId)}`);
+    add("businessUnitId", `Product group: ${byId(reference.businessUnits, filters.businessUnitId)}`);
   if (filters.teamId !== null) add("teamId", `Team: ${byId(reference.teams, filters.teamId)}`);
   if (filters.subTeamId !== null)
     add("subTeamId", `Sub team: ${byId(reference.subTeams, filters.subTeamId)}`);

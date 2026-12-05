@@ -148,7 +148,7 @@ async function fillJob(user: ReturnType<typeof userEvent.setup>) {
   await pick("Company", "WSO2 - Sri Lanka");
   await user.click(screen.getByRole("combobox", { name: "Work location" }));
   await user.click(screen.getByRole("option", { name: "Sri Lanka" }));
-  await pick("Business unit", "Engineering");
+  await pick("Product group", "Engineering");
   await pick("Team", "Platform");
   await pick("Career function", "Software");
   await pick("Designation", "Software Engineer (JB 7)");

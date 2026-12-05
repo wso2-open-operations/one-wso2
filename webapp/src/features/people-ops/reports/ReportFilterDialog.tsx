@@ -251,7 +251,7 @@ function ReportFilterDialogBody({
               Organisation
             </Typography>
             <OrgSelect
-              label="Business unit"
+              label="Product group"
               options={lists.businessUnits}
               value={draft.businessUnitId}
               loading={lists.isLoading}

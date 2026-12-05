@@ -82,7 +82,7 @@ export default function ReviewStep({
     { label: "Company", value: name("companyId", job.companyId) },
     { label: "Office", value: name("officeId", job.officeId) },
     { label: "Work location", value: show(job.workLocation) },
-    { label: "Business unit", value: name("businessUnitId", job.businessUnitId) },
+    { label: "Product group", value: name("businessUnitId", job.businessUnitId) },
     { label: "Team", value: name("teamId", job.teamId) },
     { label: "Sub team", value: name("subTeamId", job.subTeamId) },
     { label: "Unit", value: name("unitId", job.unitId) },

@@ -65,8 +65,8 @@ const ORG_FILTERS: readonly {
   /** Shown in the help text when the parent narrows this list. */
   narrowedBy?: string;
 }[] = [
-  { key: "businessUnitId", label: "Business unit", options: (r) => r.businessUnits },
-  { key: "teamId", label: "Team", options: (r) => r.teams, narrowedBy: "Business unit" },
+  { key: "businessUnitId", label: "Product group", options: (r) => r.businessUnits },
+  { key: "teamId", label: "Team", options: (r) => r.teams, narrowedBy: "Product group" },
   { key: "subTeamId", label: "Sub team", options: (r) => r.subTeams, narrowedBy: "Team" },
   { key: "unitId", label: "Unit", options: (r) => r.units, narrowedBy: "Sub team" },
   { key: "careerFunctionId", label: "Career function", options: (r) => r.careerFunctions },

@@ -37,7 +37,7 @@ const AUDIT_FIELDS: Record<string, string | readonly string[]> = {
   EPF: "epf",
   Designation: ["designation_id", "secondary_job_title", "job_role"],
   "External designation": "external_designation",
-  "Business unit": "business_unit_id",
+  "Product group": "business_unit_id",
   Team: "team_id",
   "Sub team": "sub_team_id",
   Unit: "unit_id",
@@ -106,7 +106,7 @@ export default function GeneralInfo({
       value: display(employee.externalDesignation),
     }),
     { label: "Job band", value: display(employee.jobBand) },
-    { label: "Business unit", value: display(employee.businessUnit) },
+    { label: "Product group", value: display(employee.businessUnit) },
     { label: "Team", value: display(employee.team) },
     { label: "Sub team", value: display(employee.subTeam) },
     // "N/A" rather than "—", as the People App had it:

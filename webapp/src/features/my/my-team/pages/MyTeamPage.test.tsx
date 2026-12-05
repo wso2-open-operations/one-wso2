@@ -162,7 +162,7 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
 
     expect(currentSelection().businessUnitId).toBe(1);
   });
@@ -171,7 +171,7 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     // Previously this stayed at 1: reopening then showed an empty Business unit
@@ -184,7 +184,7 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
     await user.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(currentSelection().businessUnitId).toBe(1);
@@ -194,7 +194,7 @@ describe("cancelling the filter dialog", () => {
     renderPage();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filters" }));
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
     await user.click(screen.getByRole("button", { name: "Apply" }));
     expect(currentSelection().businessUnitId).toBe(1);
 
@@ -230,7 +230,7 @@ describe("the search debounce firing while the dialog is open", () => {
     fireEvent.change(screen.getByLabelText("Search your team"), { target: { value: "ann" } });
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
-    const field = screen.getByRole("combobox", { name: "Business unit" });
+    const field = screen.getByRole("combobox", { name: "Product group" });
     fireEvent.click(within(field.closest(".MuiAutocomplete-root") as HTMLElement).getByRole(
       "button",
       { name: "Open" },
@@ -244,7 +244,7 @@ describe("the search debounce firing while the dialog is open", () => {
       vi.advanceTimersByTime(300);
     });
 
-    expect(screen.getByRole("combobox", { name: "Business unit" })).toHaveValue("Engineering");
+    expect(screen.getByRole("combobox", { name: "Product group" })).toHaveValue("Engineering");
     expect(currentSelection().businessUnitId).toBe(1);
   });
 });

@@ -71,7 +71,7 @@ describe("TeamFilterDialog", () => {
     const { onApply, onClose } = renderDialog();
     const user = userEvent.setup();
 
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
 
     // Nothing has been applied yet.
     expect(onApply).not.toHaveBeenCalled();
@@ -85,7 +85,7 @@ describe("TeamFilterDialog", () => {
     const { onApply } = renderDialog();
     const user = userEvent.setup();
 
-    await choose(user, "Business unit", "Sales");
+    await choose(user, "Product group", "Sales");
     await user.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(onApply).toHaveBeenCalledTimes(1);
@@ -96,10 +96,10 @@ describe("TeamFilterDialog", () => {
     const { onApply } = renderDialog();
     const user = userEvent.setup();
 
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
     await choose(user, "Team", "Platform");
     // Switching the parent invalidates the team beneath it.
-    await choose(user, "Business unit", "Sales");
+    await choose(user, "Product group", "Sales");
     await user.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(onApply.mock.calls[0][0]).toMatchObject({ businessUnitId: 2, teamId: null });
@@ -107,7 +107,7 @@ describe("TeamFilterDialog", () => {
 
   it("tells the parent what changed, so dependent lists can narrow", async () => {
     const { onSelectionChange } = renderDialog();
-    await choose(userEvent.setup(), "Business unit", "Engineering");
+    await choose(userEvent.setup(), "Product group", "Engineering");
     expect(onSelectionChange).toHaveBeenCalledWith(
       expect.objectContaining({ businessUnitId: 1 }),
     );
@@ -117,7 +117,7 @@ describe("TeamFilterDialog", () => {
     const { onApply, onSelectionChange } = renderDialog();
     const user = userEvent.setup();
 
-    await choose(user, "Business unit", "Engineering");
+    await choose(user, "Product group", "Engineering");
     await user.click(screen.getByRole("button", { name: "Clear all" }));
 
     expect(onApply).not.toHaveBeenCalled();

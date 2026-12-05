@@ -598,7 +598,7 @@ export default function GeneralInfoFields({
       <FieldGroup title="Organisation">
         {select(
           "businessUnitId",
-          "Business unit",
+          "Product group",
           options.businessUnits,
           draft.businessUnitId,
           (id) => onChange(setBusinessUnit(draft, id)),

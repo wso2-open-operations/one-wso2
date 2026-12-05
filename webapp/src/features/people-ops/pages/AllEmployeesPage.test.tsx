@@ -293,7 +293,7 @@ describe("All Employees", () => {
 
   it("shows a filter as a chip that can be removed", () => {
     show("/people-ops/employees?bu=3");
-    const chip = screen.getByText("Business unit: Engineering");
+    const chip = screen.getByText("Product group: Engineering");
     expect(lastPayload().filters.businessUnitId).toBe(3);
     fireEvent.click(within(chip.closest(".MuiChip-root") as HTMLElement).getByTestId("CancelIcon"));
     expect(lastPayload().filters.businessUnitId).toBeUndefined();

@@ -94,7 +94,7 @@ export function sortBusinessUnits<T extends { isActive: boolean }>(
  */
 export function lockedReason(
   node: { isActive: boolean },
-  label: "business unit" | "team" | "sub team" | "unit",
+  label: "product group" | "team" | "sub team" | "unit",
   tabLabel: string,
 ): string | null {
   if (node.isActive) return null;

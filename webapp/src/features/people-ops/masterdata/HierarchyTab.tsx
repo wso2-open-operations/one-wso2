@@ -214,9 +214,9 @@ export default function HierarchyTab() {
         }}
       >
         <Column
-          title="Business units"
+          title="Product groups"
           loading={hierarchy.isPending}
-          empty={businessUnits.length === 0 ? "No business units yet" : null}
+          empty={businessUnits.length === 0 ? "No product groups yet" : null}
         >
           {businessUnits.map((bu) => (
             <Row
@@ -227,7 +227,7 @@ export default function HierarchyTab() {
               dimmed={!bu.isActive}
               statusNote={bu.isActive ? null : "Deactivated"}
               hasChildren={bu.teams.length > 0}
-              lockedReason={lockedReason(bu, "business unit", "Business units")}
+              lockedReason={lockedReason(bu, "product group", "Product groups")}
               onClick={() => selectBu(bu.id)}
             />
           ))}
@@ -237,10 +237,10 @@ export default function HierarchyTab() {
           title="Teams"
           loading={hierarchy.isPending}
           onAssign={selectedBu ? () => setAssignLevel("team") : undefined}
-          assignHint={selectedBu ? undefined : "Select a business unit first"}
+          assignHint={selectedBu ? undefined : "Select a product group first"}
           empty={
             !selectedBu
-              ? "Select a business unit"
+              ? "Select a product group"
               : teamNodes.length === 0
                 ? "No teams here yet"
                 : null

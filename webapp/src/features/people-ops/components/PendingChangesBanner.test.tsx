@@ -71,6 +71,12 @@ describe("PendingChangesBanner", () => {
   });
 
   // Not left looking like nothing is scheduled.
+  it("names a product group change the way HR does", () => {
+    pending.changes = [change({ changes: { business_unit_id: 3 } })];
+    show(false);
+    expect(screen.getByText("Product group changes on 1 Dec 2026")).toBeInTheDocument();
+  });
+
   it("says when it couldn't check, and asks again", async () => {
     pending.fails = true;
     show(false);

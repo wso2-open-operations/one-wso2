@@ -70,10 +70,10 @@ export const ORG_ENTITY_CONFIG: Record<OrgEntityKind, OrgEntityConfig> = {
   businessUnit: {
     collectionUrl: peopleServiceUrls.businessUnits,
     itemUrl: peopleServiceUrls.businessUnit,
-    label: "business unit",
-    pluralLabel: "Business units",
-    headEmailLabel: "Business unit head email",
-    headColumnLabel: "Business unit head",
+    label: "product group",
+    pluralLabel: "Product groups",
+    headEmailLabel: "Product group head email",
+    headColumnLabel: "Product group head",
   },
   team: {
     collectionUrl: peopleServiceUrls.teams(),

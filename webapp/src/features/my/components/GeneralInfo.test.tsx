@@ -103,6 +103,7 @@ describe("GeneralInfo field history", () => {
     );
     expect(screen.getByText("history for Team")).toBeInTheDocument();
     expect(screen.getByText("history for Lead")).toBeInTheDocument();
+    expect(asked.find((a) => a.label === "Product group")?.field).toBe("business_unit_id");
     expect(asked.find((a) => a.label === "Designation")?.field).toEqual([
       "designation_id",
       "secondary_job_title",

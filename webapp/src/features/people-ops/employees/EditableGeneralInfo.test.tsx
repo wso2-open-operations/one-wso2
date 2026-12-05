@@ -475,7 +475,7 @@ describe("EditableGeneralInfo", () => {
         ["Start date", "2 Jan 2018"],
         ["Lead", "old-lead@example.com"],
         ["Additional leads", "a@example.com, b@example.com"],
-        ["Business unit", "Engineering"],
+        ["Product group", "Engineering"],
         ["Team", "Platform"],
       ]);
 

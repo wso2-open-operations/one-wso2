@@ -31,7 +31,7 @@ import { DASH, formatProfileDate } from "../api/derive";
 const FIELD_LABELS: Record<string, string> = {
   employee_id: "Employee ID",
   work_email: "Work Email",
-  business_unit_id: "Business Unit",
+  business_unit_id: "Product Group",
   team_id: "Team",
   sub_team_id: "Sub-team",
   unit_id: "Unit",
