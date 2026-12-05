@@ -26,7 +26,8 @@ import OverviewStep from "./OverviewStep";
 const renewal: Opportunity = {
   id: "006A", name: "API Platform 2027", stageName: "Negotiation", closeDate: "2026-11-30", createdDate: "2026-09-01",
   currencyIsoCode: "USD", isWon: false, isClosed: false, directChannel: "Partner", dealType: "PARTNER",
-  partner: { id: "001P", name: "Acme Reseller", role: "Reseller", recordType: null, billingAddress: null },
+  partner: { id: "001P", name: "Acme Reseller", legalName: "Acme Reseller Ltd", role: "Reseller", recordType: null, billingAddress: null },
+  customerLegalName: "Northwind Logistics, Inc.",
   recordTypeName: "Renewal", dealKind: "RENEWAL", arr: 34000,
   pricebook: { id: "01sUSD00000000001A", name: "USD Price Book (Current)" },
 };
@@ -101,6 +102,12 @@ function Previous() {
   return <p>previous: {ids.join(", ") || "none"}</p>;
 }
 
+/** The legal entities the form holds (D186). */
+function Parties() {
+  const [billTo, shipTo] = useWatch<DraftFormValues, ["billTo", "shipTo"]>({ name: ["billTo", "shipTo"] });
+  return <p>parties: {`${billTo.companyName || "none"} → ${shipTo.companyName || "none"}`}</p>;
+}
+
 function Harness({ values, locked = false }: { values: Partial<DraftFormValues>; locked?: boolean }) {
   const form = useForm<DraftFormValues>({ defaultValues: { ...emptyDraftForm(), ...values } });
   return (
@@ -112,6 +119,7 @@ function Harness({ values, locked = false }: { values: Partial<DraftFormValues>;
         <Term />
         <Lines />
         <Previous />
+        <Parties />
       </FormProvider>
     </DatePickers.LocalizationProvider>
   );
@@ -247,6 +255,34 @@ describe("OverviewStep — Salesforce first (2026-09-28)", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("option", { name: "API Platform 2027" }, { timeout: 3000 }));
     expect(screen.getByText("pricing: USD · USD Price Book (Current)")).toBeInTheDocument();
+  });
+
+  // D186: Salesforce's Invoiced to Legal Name, not the account name.
+  it("pre-fills the legal entities from Salesforce: the partner bills, the customer ships", async () => {
+    render(<Harness values={account} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("option", { name: "API Platform 2027" }, { timeout: 3000 }));
+    expect(screen.getByText("parties: Acme Reseller Ltd → Northwind Logistics, Inc.")).toBeInTheDocument();
+  });
+
+  it("shows the legal entities in the deal's findings, and warns when Salesforce has none", async () => {
+    const parties = {
+      billTo: { ...emptyDraftForm().billTo, companyName: "Acme Reseller Ltd" },
+      shipTo: { ...emptyDraftForm().shipTo, companyName: "" },
+    };
+    render(<Harness values={{ ...deal, ...parties }} locked />);
+    const found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(within(found).getByText("Acme Reseller Ltd")).toBeInTheDocument();
+    // Named, so the AM knows which of the deal's two accounts to fix.
+    expect(found).toHaveTextContent('Not set. Set "Invoiced to Legal Name" on Northwind, the customer, in Salesforce before submitting.');
+  });
+
+  it("asks for no partner legal entity when the partner deal has no partner", async () => {
+    render(<Harness values={{ ...deal, partner: null }} locked />);
+    const found = screen.getByLabelText("What Salesforce Says About This Deal");
+    expect(found).toHaveTextContent("Partner deal, but no primary partner in Salesforce.");
+    expect(within(found).queryByText("Bill-to legal entity")).toBeNull();
+    expect(within(found).getByText("Ship-to legal entity")).toBeInTheDocument();
   });
 
   // D110: the tool is the source of truth for the opportunity's products, so

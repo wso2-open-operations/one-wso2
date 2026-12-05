@@ -67,6 +67,8 @@ export interface Account {
 export interface Partner {
   readonly id: string | null;
   readonly name: string | null;
+  /** The partner's Invoiced to Legal Name in Salesforce: a partner deal's bill-to legal entity (D186). */
+  readonly legalName?: string | null;
   readonly role: string | null;
   readonly recordType: string | null;
   readonly billingAddress: Address | null;
@@ -85,6 +87,8 @@ export interface Opportunity {
   readonly directChannel: string | null;
   readonly dealType: DealType | null;
   readonly partner: Partner | null;
+  /** The account's Invoiced to Legal Name in Salesforce: the customer's legal entity on the order form (D186). */
+  readonly customerLegalName?: string | null;
   /** Salesforce RecordType.Name, e.g. "Renewal". */
   readonly recordTypeName: string | null;
   /** What the record type means for the quote and its approvals. */

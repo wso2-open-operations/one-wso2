@@ -15,9 +15,14 @@
 // under the License.
 
 import type { JSX } from "react";
-import { Controller, useFormContext } from "react-hook-form";
-import { Box, TextField } from "@wso2/oxygen-ui";
-import type { AddressValue, DraftFormValues } from "@features/sales/cado2/quotes/form/draftForm";
+import { Controller, useFormContext, useWatch } from "react-hook-form";
+import { Box, InputAdornment, TextField } from "@wso2/oxygen-ui";
+import { LockIcon } from "@wso2/oxygen-ui-icons-react";
+import {
+  legalEntityAccount,
+  type AddressValue,
+  type DraftFormValues,
+} from "@features/sales/cado2/quotes/form/draftForm";
 import { useFieldIssue } from "./fieldIssues";
 
 interface AddressFieldsProps {
@@ -30,8 +35,10 @@ const FIELDS: readonly {
   label: string;
   wide?: boolean;
   required?: boolean;
+  /** From Salesforce, not editable (D186). */
+  locked?: boolean;
 }[] = [
-  { key: "companyName", label: "Company name", wide: true, required: true },
+  { key: "companyName", label: "Legal entity", wide: true, required: true, locked: true },
   { key: "addressLine1", label: "Address line 1", wide: true, required: true },
   { key: "addressLine2", label: "Address line 2", wide: true },
   { key: "city", label: "City", required: true },
@@ -52,6 +59,7 @@ function AddressField({
 }) {
   const { control } = useFormContext<DraftFormValues>();
   const issue = useFieldIssue(`${name}.${field.key}`);
+  if (field.locked) return <LockedField name={name} field={field} issue={issue} />;
   return (
     <Box sx={{ gridColumn: field.wide ? "1 / -1" : undefined }}>
       <Controller
@@ -75,8 +83,57 @@ function AddressField({
 }
 
 /**
- * An editable address, pre-filled from Salesforce where possible. Salesforce
- * holds no tax ID field, so the tax ID is always typed in.
+ * The legal entity: Salesforce's Invoiced to Legal Name (D186), shown
+ * read-only. Without one, it says where to fix it; the draft still saves.
+ */
+function LockedField({
+  name,
+  field,
+  issue,
+}: {
+  name: "billTo" | "shipTo";
+  field: (typeof FIELDS)[number];
+  issue: string | undefined;
+}) {
+  const value = useWatch<DraftFormValues>({ name: `${name}.${field.key}` }) as string;
+  const [dealType, accountName, partner] = useWatch<DraftFormValues, ["dealType", "accountName", "partner"]>({
+    name: ["dealType", "accountName", "partner"],
+  });
+  const missing = !value.trim();
+  return (
+    <Box sx={{ gridColumn: field.wide ? "1 / -1" : undefined }}>
+      <TextField
+        label={field.label}
+        value={missing ? "Not set in Salesforce" : value}
+        required={field.required}
+        error={Boolean(issue) || missing}
+        helperText={
+          issue ||
+          (missing
+            ? `Set "Invoiced to Legal Name" on ${legalEntityAccount({ dealType, accountName, partner }, name)} in Salesforce. Then save the draft and use Actions → Refresh from Salesforce`
+            : "From Salesforce (Invoiced to Legal Name)")
+        }
+        size="small"
+        fullWidth
+        slotProps={{
+          input: {
+            readOnly: true,
+            endAdornment: (
+              <InputAdornment position="end">
+                <LockIcon size={14} />
+              </InputAdornment>
+            ),
+          },
+        }}
+      />
+    </Box>
+  );
+}
+
+/**
+ * An address, pre-filled from Salesforce where possible: its legal entity
+ * is locked (D186), the rest editable. Salesforce holds no tax ID field, so
+ * the tax ID is always typed in.
  */
 export default function AddressFields({ name, disabled }: AddressFieldsProps): JSX.Element {
   return (

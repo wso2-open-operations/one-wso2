@@ -561,6 +561,22 @@ export function splitStreet(street: string | null | undefined): [string, string]
   return [lines[0] ?? "", lines.slice(1).join(", ")];
 }
 
+/**
+ * Whose legal entity an address prints (D186), named so the AM knows which
+ * account to fix in Salesforce: a partner deal's bill-to is the partner,
+ * anything else the customer. E.g. "Northbridge Solutions, the partner,"
+ * or, without a name, "the partner's account".
+ */
+export function legalEntityAccount(
+  v: Pick<DraftFormValues, "dealType" | "accountName" | "partner">,
+  address: "billTo" | "shipTo",
+): string {
+  const partner = address === "billTo" && v.dealType === "PARTNER";
+  const role = partner ? "the partner" : "the customer";
+  const name = (partner ? v.partner?.name : v.accountName)?.trim();
+  return name ? `${name}, ${role},` : `${role}'s account`;
+}
+
 /** Pre-fills an address from a Salesforce account (the rep can edit it). */
 export function addressFrom(sfAccountId: string, companyName: string, a: Address | null): AddressValue {
   const [line1, line2] = splitStreet(a?.street);

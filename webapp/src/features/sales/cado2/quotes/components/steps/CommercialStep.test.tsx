@@ -105,3 +105,30 @@ describe("CommercialStep — Commercials", () => {
     expect(screen.queryByText(/Billing says See Special Terms/)).toBeNull();
   });
 });
+
+// D186: the legal entity is Salesforce's Invoiced to Legal Name, locked.
+describe("CommercialStep — legal entity", () => {
+  it("shows the bill-to legal entity read-only, from Salesforce", () => {
+    const billTo = { ...emptyDraftForm().billTo, companyName: "Northwind Logistics, Inc." };
+    render(<Harness lines={[line("0")]} values={{ dealType: "DIRECT", billTo }} />);
+    const field = within(screen.getByRole("region", { name: "Bill To" })).getByRole("textbox", { name: /^Legal entity/ });
+    expect(field).toHaveValue("Northwind Logistics, Inc.");
+    expect(field).toHaveAttribute("readonly");
+    expect(screen.getByText("From Salesforce (Invoiced to Legal Name)")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /Company name/ })).toBeNull();
+  });
+
+  it("names the account to fix when Salesforce has no legal entity", () => {
+    const partner = { id: "001P", name: "Northbridge Solutions", role: "Reseller", billingAddress: null };
+    render(<Harness lines={[line("0")]} values={{ dealType: "PARTNER", accountName: "Contoso Pharmaceuticals", partner }} />);
+    const billTo = within(screen.getByRole("region", { name: "Bill To" }));
+    expect(billTo.getByRole("textbox", { name: /^Legal entity/ })).toHaveValue("Not set in Salesforce");
+    expect(
+      billTo.getByText(
+        'Set "Invoiced to Legal Name" on Northbridge Solutions, the partner, in Salesforce. Then save the draft and use Actions → Refresh from Salesforce',
+      ),
+    ).toBeInTheDocument();
+    const shipTo = within(screen.getByRole("region", { name: "Ship To" }));
+    expect(shipTo.getByText(/on Contoso Pharmaceuticals, the customer, in Salesforce/)).toBeInTheDocument();
+  });
+});
