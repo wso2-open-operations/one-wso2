@@ -232,6 +232,20 @@ describe("the Procurement backend adapter", () => {
     expect(authedPut).toHaveBeenCalledWith("/settings/reference-data/3", "token", { label: "Worldwide", isActive: true });
   });
 
+  it("reads the business units of the HR entity into the form, and says which were added", async () => {
+    authedPost.mockResolvedValue({
+      added: [{ id: 31, type: "BUSINESS_UNIT", code: "AI_BU", label: "AI BU", isActive: false }],
+      alreadyListed: 5,
+    });
+    expect(await api().syncBusinessUnits()).toEqual({ added: ["AI BU"], alreadyListed: 5 });
+    expect(authedPost).toHaveBeenCalledWith("/settings/business-units/sync", "token", {});
+  });
+
+  it("says so when the answer to reading the business units is empty", async () => {
+    authedPost.mockResolvedValue(null);
+    await expect(api().syncBusinessUnits()).rejects.toThrow(/could not be read/);
+  });
+
   it("lists the Procurement team's members as people, for the assignee dropdown", async () => {
     expect(await api().listTeamMembers()).toEqual([
       { id: "sam.lee@example.com", name: "Sam Lee", email: "sam.lee@example.com" },

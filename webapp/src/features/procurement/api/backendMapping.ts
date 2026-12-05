@@ -25,6 +25,7 @@ import type {
   BudgetApproverSetting,
   BudgetChange,
   BudgetDetails,
+  BusinessUnitSyncResult,
   Choice,
   EventDetails,
   EventType,
@@ -46,6 +47,7 @@ import type {
   YesNo,
 } from "../types";
 import type {
+  BackendBusinessUnitSyncResult,
   BackendApprovalItem,
   BackendAttachment,
   BackendBudgetApproverSetting,
@@ -116,6 +118,12 @@ export const toBudgetApproverSettings = (items: BackendBudgetApproverSetting[]):
 /** The options Settings shows, each with the list it belongs to. */
 export const toReferenceSettings = (items: BackendReferenceSetting[]): ReferenceSetting[] =>
   items.map(({ id, type, code, label, isActive }) => ({ id: String(id), kind: type, code, label, isActive }));
+
+/** What reading the business units from the HR entity added, as the names of the units. */
+export const toBusinessUnitSyncResult = ({ added, alreadyListed }: BackendBusinessUnitSyncResult): BusinessUnitSyncResult => ({
+  added: added.map((unit) => unit.label),
+  alreadyListed,
+});
 
 /** The business units and regions a budget approver covers, as the backend takes them. */
 export const toBackendScopes = ({ businessUnits, regions }: BudgetApproverScopes): BackendBudgetScope[] => [

@@ -242,6 +242,18 @@ describe("the Procurement sample data", () => {
     expect((await api.listReferenceSettings()).find((o) => o.id === region.id)).toMatchObject({ isActive: false });
   });
 
+  it("reads the business units of the HR entity as switched-off options, once", async () => {
+    const api = createMockProcurementApi(user);
+    const first = await api.syncBusinessUnits();
+    expect(first.added).toContain("AI BU");
+    const listed = (await api.listReferenceSettings()).filter((o) => o.kind === "BUSINESS_UNIT");
+    expect(listed.find((o) => o.label === "AI BU")).toMatchObject({ code: "AI_BU", isActive: false });
+    expect((await api.getLookups()).businessUnits.map((c) => c.label)).not.toContain("AI BU");
+    const second = await api.syncBusinessUnits();
+    expect(second.added).toEqual([]);
+    expect(second.alreadyListed).toBe(first.added.length + first.alreadyListed);
+  });
+
   it("refuses an option with a blank or repeated code, or a blank label, and one that is not there", async () => {
     const api = createMockProcurementApi(user);
     const first = (await api.listReferenceSettings())[0];

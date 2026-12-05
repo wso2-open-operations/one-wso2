@@ -23,6 +23,7 @@ import { useAsgardeoUser } from "@hooks/useAsgardeoUser";
 import { saveBlob } from "@utils/saveFile";
 import { MIN_DIRECTORY_QUERY } from "../request-form/requestFormModel";
 import type {
+  BusinessUnitSyncResult,
   ApprovalDecisionInput,
   Attachment,
   BudgetApproverChange,
@@ -77,8 +78,8 @@ type ProcurementApiClient = NonNullable<ReturnType<typeof useProcurementContext>
  * @param run - Makes the change
  * @param affected - The query keys to refresh once the change has gone through, given the signed-in user's id
  */
-function useProcurementChange<V>(
-  run: (api: ProcurementApiClient, variables: V) => Promise<unknown>,
+function useProcurementChange<V, R = unknown>(
+  run: (api: ProcurementApiClient, variables: V) => Promise<R>,
   affected: (userId: string | undefined) => readonly (readonly unknown[])[],
 ) {
   const { api, userId } = useProcurementContext();
@@ -355,6 +356,10 @@ export const useChangeReferenceOption = () =>
     (api, { id, change }) => api.changeReferenceOption(id, change),
     referenceOptionQueries,
   );
+
+/** Read the business units from the HR entity into the form's list, switched off. */
+export const useSyncBusinessUnits = () =>
+  useProcurementChange<void, BusinessUnitSyncResult>((api) => api.syncBusinessUnits(), referenceOptionQueries);
 
 /** Run a handling action on a request, then refresh that request and the queue. */
 function useHandlingAction<V>(requestId: string, run: (api: ProcurementApiClient, variables: V) => Promise<unknown>) {

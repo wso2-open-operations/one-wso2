@@ -81,6 +81,14 @@ export interface BackendReferenceItemChange {
   isActive: boolean;
 }
 
+/** What reading the business units from the HR entity added to the request form. */
+export interface BackendBusinessUnitSyncResult {
+  /** The business units that were added, switched off. */
+  added: BackendReferenceSetting[];
+  /** How many business units of the HR entity the form listed already. */
+  alreadyListed: number;
+}
+
 /** A business unit or region that a budget approver covers. */
 export interface BackendBudgetScope {
   /** Whether `code` is a business unit or a region. */

@@ -416,6 +416,8 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
     products: offered("PRODUCT"),
     regions: offered("REGION"),
   });
+  /** The business units that the HR entity would list, for the sample data. */
+  const hrBusinessUnits = [...MOCK_LOOKUPS.businessUnits.map((c) => c.label), "AI BU", "API Platform BU"];
   /** Refuses a blank label, or one over the backend's limit. */
   const assertLabel = (label: string): void => {
     if (label.trim() === "" || label.trim().length > MAX_OPTION_LABEL_LENGTH) throw new Error("Invalid label.");
@@ -728,6 +730,21 @@ function buildMockProcurementApi(user: Person): ProcurementApi {
         throw new Error("That code is in the list already.");
       }
       options.push({ id: String((optionCounter += 1)), kind, code: trimmed, label: label.trim(), isActive: true });
+    },
+    syncBusinessUnits: async () => {
+      assertAdmin();
+      const listed = new Set(options.filter((o) => o.kind === "BUSINESS_UNIT").map((o) => o.label.toLowerCase()));
+      const added = hrBusinessUnits.filter((name) => !listed.has(name.toLowerCase()));
+      added.forEach((label) =>
+        options.push({
+          id: String((optionCounter += 1)),
+          kind: "BUSINESS_UNIT",
+          code: label.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, ""),
+          label,
+          isActive: false,
+        }),
+      );
+      return { added, alreadyListed: hrBusinessUnits.length - added.length };
     },
     changeReferenceOption: async (id: string, { label, isActive }: ReferenceOptionChange) => {
       assertAdmin();

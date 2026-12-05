@@ -45,11 +45,17 @@ import {
 import { SearchIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { useAddReferenceOption, useChangeReferenceOption, useReferenceSettings } from "../../api/useProcurement";
+import {
+  useAddReferenceOption,
+  useChangeReferenceOption,
+  useReferenceSettings,
+  useSyncBusinessUnits,
+} from "../../api/useProcurement";
 import { useUrlViewState, type UrlViewCodec } from "@hooks/useUrlViewState";
 import {
   MAX_OPTION_CODE_LENGTH,
   MAX_OPTION_LABEL_LENGTH,
+  type BusinessUnitSyncResult,
   type ReferenceKind,
   type ReferenceSetting,
 } from "../../types";
@@ -70,6 +76,13 @@ const listInAddress: UrlViewCodec<ReferenceKind> = {
   parse: (search) => (LISTS.find((l) => l.slug === new URLSearchParams(search).get("list")) ?? DEFAULT_LIST).value,
   serialize: (kind) => (kind === DEFAULT_LIST.value ? "" : `list=${LISTS.find((l) => l.value === kind)?.slug ?? ""}`),
 };
+
+/** What an admin is told once the business units have been read from the HR entity. */
+const syncMessage = ({ added, alreadyListed }: BusinessUnitSyncResult): string =>
+  added.length === 0
+    ? `No new business units. The form lists all ${alreadyListed} of the HR entity.`
+    : `${added.length} business unit${added.length === 1 ? "" : "s"} added from the HR entity, switched off: ` +
+      `${added.join(", ")}. Switch on the ones that should be offered.`;
 
 /**
  * The pop-up for adding an option or changing one, which cannot be dismissed while a save runs. The code is set when
@@ -191,6 +204,7 @@ function OptionForm({
 export default function ReferenceOptionsSettings() {
   const settings = useReferenceSettings();
   const switchOffered = useChangeReferenceOption();
+  const sync = useSyncBusinessUnits();
   const { showSuccess } = useNotifications();
   const { view: kind, setView: setKind } = useUrlViewState(listInAddress);
   const [search, setSearch] = useState("");
@@ -220,7 +234,12 @@ export default function ReferenceOptionsSettings() {
   );
   const openDialog = (target: ReferenceSetting | "new") => {
     switchOffered.reset();
+    if (!sync.isPending) sync.reset();
     setEditing(target);
+  };
+  const syncFromHr = () => {
+    if (!switchOffered.isPending) switchOffered.reset();
+    sync.mutate(undefined, { onSuccess: (result) => showSuccess(syncMessage(result)) });
   };
   const saveOffered = (option: ReferenceSetting, isActive: boolean) =>
     switchOffered.mutate(
@@ -233,6 +252,11 @@ export default function ReferenceOptionsSettings() {
       {switchOffered.isError && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {describeError(switchOffered.error)}
+        </Alert>
+      )}
+      {sync.isError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {describeError(sync.error)}
         </Alert>
       )}
       <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="flex-start">
@@ -278,6 +302,11 @@ export default function ReferenceOptionsSettings() {
               }}
             />
             <Box sx={{ flex: 1 }} />
+            {kind === "BUSINESS_UNIT" && (
+              <Button variant="outlined" disabled={sync.isPending} onClick={syncFromHr}>
+                {sync.isPending ? "Syncing…" : "Sync from HR"}
+              </Button>
+            )}
             <Button variant="contained" onClick={() => openDialog("new")}>
               Add option
             </Button>

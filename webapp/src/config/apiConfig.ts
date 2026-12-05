@@ -2479,6 +2479,8 @@ export const procurementServiceUrls = {
   settingsBudgetApprovers: `${procurementBackendUrl}/settings/budget-approvers`,
   /** GET lists the options of every list of the form, offered or not; POST adds one. Procurement admins only. */
   settingsReferenceData: `${procurementBackendUrl}/settings/reference-data`,
+  /** POST reads the business units from the HR entity and adds the ones the form does not list yet. Procurement admins only. */
+  settingsBusinessUnitsSync: `${procurementBackendUrl}/settings/business-units/sync`,
   /** PUT changes the label of an option and whether it is offered. */
   settingsReferenceItem: (id: string): string =>
     `${procurementBackendUrl}/settings/reference-data/${encodeSegment(id)}`,

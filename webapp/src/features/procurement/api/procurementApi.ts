@@ -28,6 +28,7 @@ import type {
   Attachment,
   BudgetApproverChange,
   BudgetApproverOption,
+  BusinessUnitSyncResult,
   BudgetApproverScopes,
   BudgetApproverSetting,
   BudgetChange,
@@ -62,6 +63,7 @@ import type {
   BackendUpdatedRequest,
   BackendDirectoryUser,
   BackendEngagementOption,
+  BackendBusinessUnitSyncResult,
   BackendReferenceItem,
   BackendRequestDetail,
   BackendRequestSummary,
@@ -70,6 +72,7 @@ import type {
 } from "./backendTypes";
 import {
   toApprovalItem,
+  toBusinessUnitSyncResult,
   toAttachment,
   toBackendBudgetChange,
   toBackendScopes,
@@ -153,6 +156,8 @@ export interface ProcurementApi {
   addReferenceOption: (option: NewReferenceOption) => Promise<void>;
   /** Change an option's label and whether it is offered. Its code cannot change. */
   changeReferenceOption: (id: string, change: ReferenceOptionChange) => Promise<void>;
+  /** Read the business units from the HR entity and add the ones the form does not list yet, switched off. */
+  syncBusinessUnits: () => Promise<BusinessUnitSyncResult>;
 }
 
 /** Whether a dev build should serve sample data in place of the missing backend. */
@@ -369,6 +374,15 @@ function createHttpProcurementApi(getAccessToken: () => Promise<string>, user: P
     changeReferenceOption: async (id, change) => {
       const body: BackendReferenceItemChange = change;
       await authedPut(urls.settingsReferenceItem(id), await getAccessToken(), body);
+    },
+    syncBusinessUnits: async () => {
+      const synced = await authedPost<BackendBusinessUnitSyncResult>(
+        urls.settingsBusinessUnitsSync,
+        await getAccessToken(),
+        {},
+      );
+      if (!synced) throw new Error("The business units could not be read from the HR entity.");
+      return toBusinessUnitSyncResult(synced);
     },
   };
 }

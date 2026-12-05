@@ -393,6 +393,14 @@ export interface ReferenceOptionChange {
   isActive: boolean;
 }
 
+/** What reading the business units from the HR entity added to the form. */
+export interface BusinessUnitSyncResult {
+  /** The names of the business units that were added, switched off. */
+  added: string[];
+  /** How many business units of the HR entity the form listed already. */
+  alreadyListed: number;
+}
+
 /** The business units and regions a budget approver covers, by code. */
 export interface BudgetApproverScopes {
   /** The codes of the business units. */
