@@ -136,8 +136,8 @@ import PerspectiveLanding from "@components/perspective-landing/PerspectiveLandi
 import SriLankaRoute from "@components/route-guards/SriLankaRoute";
 import AmplifyEditorRoute from "@components/route-guards/AmplifyEditorRoute";
 import AmplifyDashboardRoute from "@components/route-guards/AmplifyDashboardRoute";
-import AmplifyAdminRoute from "@components/route-guards/AmplifyAdminRoute";
 import CelebratePage from "@features/amplify/pages/CelebratePage";
+import MyPointsPage from "@features/amplify/pages/MyPointsPage";
 import NewPostPage from "@features/amplify/pages/NewPostPage";
 import CurrentPostsPage from "@features/amplify/pages/CurrentPostsPage";
 import PastLeaderboardPage from "@features/amplify/pages/PastLeaderboardPage";
@@ -147,6 +147,16 @@ import OperationsPage from "@features/amplify/pages/dashboards/OperationsBoard";
 import PostPerformancePage from "@features/amplify/pages/dashboards/PostPerformanceBoard";
 import ParticipationPage from "@features/amplify/pages/dashboards/ParticipationBoard";
 import ScorecardPage from "@features/amplify/pages/dashboards/ScorecardBoard";
+import {
+  AmplifyAdminRoute,
+  AmplifyCanAdminRoute,
+  AmplifyPointsRoute,
+  AmplifyReviewRoute,
+} from "@components/route-guards/AmplifyGrantRoute";
+import ReviewOwnPostsPage, { ReviewIndexRedirect, ReviewTab } from "@features/amplify/pages/ReviewOwnPostsPage";
+import { REVIEW_TABS } from "@features/amplify/util/ownPosts";
+import PointsCorrectionsPage from "@features/amplify/pages/PointsCorrectionsPage";
+import AmplifyAdminPage from "@features/amplify/pages/AmplifyAdminPage";
 import MasterDataRoute from "@components/route-guards/MasterDataRoute";
 import AdCampaignsAnalyticsPage from "@features/marketing-ops/ad-campaigns/pages/AdCampaignsAnalyticsPage";
 import CampaignTrackerPage from "@features/marketing-ops/ad-campaigns/pages/CampaignTrackerPage";
@@ -1383,6 +1393,8 @@ export default function App() {
             <>
               <Route path="amplify" element={<PerspectiveLanding />} />
               <Route path="amplify/celebrate" element={<CelebratePage />} />
+              {/* My points & Coins: every employee's own points, like Celebrate. */}
+              <Route path="amplify/my-points" element={<MyPointsPage />} />
               <Route
                 path="amplify/new-post"
                 element={
@@ -1400,13 +1412,13 @@ export default function App() {
                 }
               />
               {/* Past Leaderboards: CAN_ADMIN only (GET /me).
-                  AmplifyAdminRoute sends everyone else to Celebrate. */}
+                  AmplifyCanAdminRoute sends everyone else to Celebrate. */}
               <Route
                 path="amplify/past-leaderboards"
                 element={
-                  <AmplifyAdminRoute>
+                  <AmplifyCanAdminRoute>
                     <PastLeaderboardPage />
-                  </AmplifyAdminRoute>
+                  </AmplifyCanAdminRoute>
                 }
               />
               {/* Dashboarding: CAN_DASHBOARD only (GET /me).
@@ -1431,6 +1443,41 @@ export default function App() {
                   }
                 />
               ))}
+              {/* The PO team's screens, each on its own grant (GET /me):
+                  Review own posts CAN_REVIEW_SHARES (its tabs are routes),
+                  Points & corrections CAN_ADJUST_POINTS, Amplify Admin
+                  CAN_POINT_RULES or CAN_ADMIN. Each guard sends everyone else
+                  to Celebrate. */}
+              <Route
+                path="amplify/review"
+                element={
+                  <AmplifyReviewRoute>
+                    <ReviewOwnPostsPage />
+                  </AmplifyReviewRoute>
+                }
+              >
+                <Route index element={<ReviewIndexRedirect />} />
+                {REVIEW_TABS.map((t) => (
+                  // Keyed by tab, so switching tabs starts the list on its first page.
+                  <Route key={t.segment} path={t.segment} element={<ReviewTab key={t.segment} status={t.status} />} />
+                ))}
+              </Route>
+              <Route
+                path="amplify/points"
+                element={
+                  <AmplifyPointsRoute>
+                    <PointsCorrectionsPage />
+                  </AmplifyPointsRoute>
+                }
+              />
+              <Route
+                path="amplify/admin"
+                element={
+                  <AmplifyAdminRoute>
+                    <AmplifyAdminPage />
+                  </AmplifyAdminRoute>
+                }
+              />
               <Route path="amplify/connect/callback" element={<LinkedInCallbackPage />} />
             </>
           )}
