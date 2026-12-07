@@ -30,10 +30,9 @@ import {
 } from "@wso2/oxygen-ui";
 import { useNavigate } from "react-router";
 import type { JSX, ReactNode } from "react";
-// Shared table furniture, currently living in the CRM Upload feature. Hoisting
-// it to src/components/ is a separate mechanical change — seven files consume it.
-import { Empty, Panel } from "@features/marketing-ops/crm-upload/components/CrmUi";
-import { NUMERIC, TH } from "@features/marketing-ops/crm-upload/components/crmStyles";
+// Shared empty state, currently living in the CRM Upload feature. Hoisting it
+// to src/components/ is a separate mechanical change — several files consume it.
+import { Empty } from "@features/marketing-ops/crm-upload/components/CrmUi";
 import type { Employee, EmployeeSort } from "../../api/types";
 import { employeeStatusMeta } from "../util/employeeStatus";
 import { cameThrough, isAdditionalReport, viaLabel } from "../util/reportingLine";
@@ -67,7 +66,7 @@ const COLUMNS: readonly Column[] = [
     label: "Employee ID",
     sortField: "employeeId",
     width: 110,
-    render: (e) => <Typography sx={{ fontSize: 12.5, ...NUMERIC }}>{e.employeeId}</Typography>,
+    render: (e) => e.employeeId,
   },
   {
     key: "employee",
@@ -76,7 +75,7 @@ const COLUMNS: readonly Column[] = [
     sortField: "fullName",
     render: (e, viewerEmail) => (
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
-        <EmployeeAvatar employee={e} />
+        <EmployeeAvatar employee={e} size={28} />
         {/* Deliberately a real <button> with NO handler of its own. It exists to
             give the row a focusable, named target — a bare onClick on the row
             would be unreachable by keyboard and invisible to a screen reader.
@@ -90,7 +89,7 @@ const COLUMNS: readonly Column[] = [
             bgcolor: "transparent",
             cursor: "pointer",
             fontFamily: "inherit",
-            fontSize: 13,
+            fontSize: "inherit",
             fontWeight: 600,
             color: "text.primary",
             textAlign: "left",
@@ -148,7 +147,7 @@ const COLUMNS: readonly Column[] = [
     key: "employmentType",
     label: "Employment type",
     sortField: "employmentType",
-    render: (e) => <Typography sx={{ fontSize: 12.5 }}>{naText(e.employmentType)}</Typography>,
+    render: (e) => naText(e.employmentType),
   },
   {
     key: "startDate",
@@ -157,9 +156,7 @@ const COLUMNS: readonly Column[] = [
     width: 120,
     // A missing start date reads "-" while a missing designation reads "N/A".
     // Faithful to the source; the asymmetry is deliberate.
-    render: (e) => (
-      <Typography sx={{ fontSize: 12.5, ...NUMERIC }}>{formatStartDate(e.startDate)}</Typography>
-    ),
+    render: (e) => formatStartDate(e.startDate),
   },
   {
     key: "employeeStatus",
@@ -212,17 +209,12 @@ function ViaChip({ employee, viewerEmail }: { employee: Employee; viewerEmail: s
 function Ellipsis({ text }: { text: string }) {
   return (
     <Tooltip title={text} enterDelay={600}>
-      <Typography
-        sx={{
-          fontSize: 12.5,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-          maxWidth: 240,
-        }}
+      <Box
+        component="span"
+        sx={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 240 }}
       >
         {text}
-      </Typography>
+      </Box>
     </Tooltip>
   );
 }
@@ -278,7 +270,8 @@ export default function MyTeamTable({
 
   return (
     <>
-      <Panel>
+      {/* The same white card as the All Employees table. */}
+      <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, bgcolor: "background.paper", overflow: "hidden" }}>
         {/* Kept rather than replaced by a skeleton: the rows stay put while the
             next page loads, so nothing jumps. */}
         <Box sx={{ height: 2 }}>{isFetching && <LinearProgress sx={{ height: 2 }} />}</Box>
@@ -300,7 +293,7 @@ export default function MyTeamTable({
                       <TableCell
                         key={col.key}
                         align={col.align}
-                        sx={{ ...TH, ...(col.width ? { width: col.width } : {}) }}
+                        sx={{ fontWeight: 700, ...(col.width ? { width: col.width } : {}) }}
                         // Gives aria-sort for free. A non-sortable column gets
                         // `false`, which is the honest answer.
                         sortDirection={active ? direction : false}
@@ -368,8 +361,8 @@ export default function MyTeamTable({
               <Empty>No reports found.</Empty>
             ))}
 
-          </Box>
-      </Panel>
+        </Box>
+      </Box>
 
       {/* All Employees' pager, so the two employee lists page alike: rows a
           page (10 / 25 / 50), "1–10 of N", previous and next. It counts pages

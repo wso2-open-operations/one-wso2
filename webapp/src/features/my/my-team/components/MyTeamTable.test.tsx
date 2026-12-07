@@ -314,3 +314,22 @@ describe("MyTeamTable empty states", () => {
     expect(onPageSizeChange).toHaveBeenCalledWith(25);
   });
 });
+
+describe("MyTeamTable card", () => {
+  // The nearest box around the table that paints a background. Without one,
+  // the rows sit straight on the page's grey.
+  function backgroundBehindTable(): string | undefined {
+    let node = screen.getByRole("table").parentElement;
+    while (node && node !== document.body) {
+      const color = getComputedStyle(node).backgroundColor;
+      if (color && color !== "transparent" && color !== "rgba(0, 0, 0, 0)") return color;
+      node = node.parentElement;
+    }
+    return undefined;
+  }
+
+  it("puts the table on a white card, as All Employees does", () => {
+    renderTable();
+    expect(backgroundBehindTable()).toBe("rgb(255, 255, 255)");
+  });
+});
