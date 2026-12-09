@@ -14,17 +14,29 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import type { RefObject } from "react";
 import type { UmtUpdateSummary } from "../../../api/umtUpdates";
-import UmtDescriptionInstructionForm from "../UmtDescriptionInstructionForm";
+import UmtDescriptionInstructionForm, { type UmtDescriptionInstructionSave } from "../UmtDescriptionInstructionForm";
 
+// The edit tab passes saveRef and onSaveBlockerChange, so this step's Next
+// saves the form, and the form shows no Save button of its own.
 export default function UmtDescriptionInstructionStep({
   id,
   update,
-  onDirtyChange,
+  saveRef,
+  onSaveBlockerChange,
 }: {
   id: string;
   update: UmtUpdateSummary;
-  onDirtyChange?: (dirty: boolean) => void;
+  saveRef?: RefObject<UmtDescriptionInstructionSave | null>;
+  onSaveBlockerChange?: (blocker: string | null | undefined) => void;
 }) {
-  return <UmtDescriptionInstructionForm id={id} update={update} onDirtyChange={onDirtyChange} />;
+  return (
+    <UmtDescriptionInstructionForm
+      id={id}
+      update={update}
+      saveRef={saveRef}
+      onSaveBlockerChange={onSaveBlockerChange}
+    />
+  );
 }

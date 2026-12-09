@@ -100,8 +100,11 @@ export default function UmtReleaseChunkBuildInfoDialog({
         <Stack direction="row" spacing={2} sx={{ alignItems: "center", justifyContent: "space-between" }}>
           <span>Build Information</span>
           <Button
-            variant="contained"
+            variant="text"
             size="small"
+            // 5px more each side than a small text button's 5px, like the
+            // Testing step's Retrigger
+            sx={{ px: "10px" }}
             startIcon={<RotateCwIcon size={14} />}
             loading={retriggerBusy}
             disabled={chunkId === null || retriggerBusy}

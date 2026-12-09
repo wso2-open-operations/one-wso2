@@ -415,7 +415,7 @@ describe("UMT inside Engineering", () => {
       ["Products", "/engineering/umt/products"],
       ["Release Chunks", "/engineering/umt/release-chunks"],
       ["Statistics", "/engineering/umt/statistics"],
-      ["Documentation", undefined],
+      ["Docs", undefined],
     ]);
     // Documentation leaves the app, so the rail marks it as opening a new tab.
     expect(group?.children?.find((c) => c.id === "umt-documentation")?.opensInNewTab).toBe(true);

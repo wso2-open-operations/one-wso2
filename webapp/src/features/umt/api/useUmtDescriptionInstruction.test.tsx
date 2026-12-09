@@ -13,9 +13,27 @@ import type { ReactNode } from "react";
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
 
 const authedPut = vi.fn(() => Promise.resolve(null));
+// The update as the backend has it now: its Test PR, ignore reason and Helm
+// Chart Tag are what the save sends back.
+const STORED_UPDATE = {
+  id: 42,
+  products: [
+    {
+      productId: 1,
+      testPr: "https://github.com/wso2/product-apim/pull/2",
+      ignoreTestReason: "",
+      helmChartTag: "4.2.0-16",
+    },
+  ],
+};
+const authedGet = vi.fn<(...args: unknown[]) => Promise<typeof STORED_UPDATE>>(() => Promise.resolve(STORED_UPDATE));
 vi.mock("@api/http", async () => {
   const actual = await vi.importActual<typeof import("@api/http")>("@api/http");
-  return { ...actual, authedPut: (...args: unknown[]) => authedPut(...(args as [])) };
+  return {
+    ...actual,
+    authedPut: (...args: unknown[]) => authedPut(...(args as [])),
+    authedGet: (...args: unknown[]) => authedGet(...args),
+  };
 });
 
 // `@config/apiConfig` reads `window.config` once at module-load time (jsdom
@@ -36,7 +54,18 @@ function wrapper(client: QueryClient) {
 
 beforeEach(() => {
   authedPut.mockClear();
+  authedGet.mockClear();
 });
+
+// What the form sends for product 1, and the PUT body once the stored fields
+// are added.
+const DESCRIBED = { productId: 1, description: "Does a thing", instruction: "Do the thing" };
+const DESCRIBED_DETAILS = {
+  ...DESCRIBED,
+  testPr: "https://github.com/wso2/product-apim/pull/2",
+  ignoreTestReason: "",
+  helmChartTag: "4.2.0-16",
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -48,23 +77,13 @@ describe("useUmtSaveDescriptionInstruction", () => {
     const invalidateQueries = vi.spyOn(client, "invalidateQueries");
     const { result } = renderHook(() => useUmtSaveDescriptionInstruction("42"), { wrapper: wrapper(client) });
 
-    const products = [
-      {
-        productId: 1,
-        description: "Does a thing",
-        instruction: "Do the thing",
-        testPr: "https://github.com/wso2/product-apim/pull/1",
-        ignoreTestReason: "",
-        helmChartTag: "",
-      },
-    ];
     const behaviorChange = { productBehaviourChanges: true };
 
     await act(async () => {
-      await result.current.mutateAsync({ products, behaviorChange });
+      await result.current.mutateAsync({ products: [DESCRIBED], behaviorChange });
     });
 
-    expect(authedPut).toHaveBeenNthCalledWith(1, umtServiceUrls.updateProductsDetails("42"), "token", products);
+    expect(authedPut).toHaveBeenNthCalledWith(1, umtServiceUrls.updateProductsDetails("42"), "token", [DESCRIBED_DETAILS]);
     expect(authedPut).toHaveBeenNthCalledWith(2, umtServiceUrls.update("42"), "token", behaviorChange);
 
     const invalidatedKeys = invalidateQueries.mock.calls.map((call) => call[0]?.queryKey?.[0]);
@@ -75,22 +94,37 @@ describe("useUmtSaveDescriptionInstruction", () => {
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     const { result } = renderHook(() => useUmtSaveDescriptionInstruction("42"), { wrapper: wrapper(client) });
 
-    const products = [
-      {
-        productId: 1,
-        description: "Hotfix description",
-        instruction: "Hotfix instruction",
-        testPr: "",
-        ignoreTestReason: "",
-        helmChartTag: "",
-      },
-    ];
-
     await act(async () => {
-      await result.current.mutateAsync({ products, behaviorChange: null });
+      await result.current.mutateAsync({ products: [DESCRIBED], behaviorChange: null });
     });
 
     expect(authedPut).toHaveBeenCalledTimes(1);
-    expect(authedPut).toHaveBeenNthCalledWith(1, umtServiceUrls.updateProductsDetails("42"), "token", products);
+    expect(authedPut).toHaveBeenNthCalledWith(1, umtServiceUrls.updateProductsDetails("42"), "token", [DESCRIBED_DETAILS]);
+  });
+
+  it("reads the update first, and sends each product's stored Test PR, ignore reason and Helm Chart Tag", async () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const { result } = renderHook(() => useUmtSaveDescriptionInstruction("42"), { wrapper: wrapper(client) });
+
+    await act(async () => {
+      await result.current.mutateAsync({ products: [DESCRIBED], behaviorChange: null });
+    });
+
+    expect(authedGet).toHaveBeenCalledWith(umtServiceUrls.update("42"), "token");
+    expect(authedPut).toHaveBeenCalledWith(umtServiceUrls.updateProductsDetails("42"), "token", [DESCRIBED_DETAILS]);
+  });
+
+  it("sends blank fields for a product the update no longer has", async () => {
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const { result } = renderHook(() => useUmtSaveDescriptionInstruction("42"), { wrapper: wrapper(client) });
+    const gone = { productId: 9, description: "Gone", instruction: "Gone" };
+
+    await act(async () => {
+      await result.current.mutateAsync({ products: [gone], behaviorChange: null });
+    });
+
+    expect(authedPut).toHaveBeenCalledWith(umtServiceUrls.updateProductsDetails("42"), "token", [
+      { ...gone, testPr: "", ignoreTestReason: "", helmChartTag: "" },
+    ]);
   });
 });

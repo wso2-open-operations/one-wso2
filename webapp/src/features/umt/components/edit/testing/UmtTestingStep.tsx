@@ -17,16 +17,14 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
-  Box,
   Button,
+  Chip,
+  CircularProgress,
   Divider,
-  FormControl,
-  FormControlLabel,
-  FormLabel,
   Link,
+  MenuItem,
   Paper,
-  Radio,
-  RadioGroup,
+  Select,
   Stack,
   TextField,
   Typography,
@@ -57,7 +55,11 @@ interface Draft {
   comment: string;
 }
 
-function emptyStateMessage(lifecycleState: UmtLifecycleState | undefined): { severity: "info" | "error"; text: string } {
+// `inProgress` marks a message about work that is still running, which shows a
+// spinner in place of the info icon.
+function emptyStateMessage(
+  lifecycleState: UmtLifecycleState | undefined,
+): { severity: "info" | "error"; text: string; inProgress?: boolean } {
   switch (lifecycleState) {
     case "TestingEnvironmentRequested":
       return { severity: "info", text: "Provisioning the testing environment…" };
@@ -66,7 +68,9 @@ function emptyStateMessage(lifecycleState: UmtLifecycleState | undefined): { sev
     case "TestingEnvironmentFailed":
       return { severity: "error", text: "The testing environment failed to provision." };
     case "StagingRequested":
-      return { severity: "info", text: "Processing test request…" };
+      return { severity: "info", text: "Setting up the staging environment for this update." +
+            " This happens automatically and can take a while. Integration tests will start once it's ready.",
+        inProgress: true };
     default:
       return { severity: "info", text: "No products to review yet." };
   }
@@ -120,8 +124,12 @@ export default function UmtTestingStep({ id, update }: { id: string; update: Umt
   const rows = stagingTestResults.data ?? [];
 
   if (rows.length === 0) {
-    const { severity, text } = emptyStateMessage(lifecycleState);
-    return <Alert severity={severity}>{text}</Alert>;
+    const { severity, text, inProgress } = emptyStateMessage(lifecycleState);
+    return (
+      <Alert severity={severity} icon={inProgress ? <CircularProgress size={18} color="inherit" aria-hidden /> : undefined}>
+        {text}
+      </Alert>
+    );
   }
 
   function updateDraft(row: UmtStagingTestResultRecord, patch: Partial<Draft>) {
@@ -212,7 +220,6 @@ export default function UmtTestingStep({ id, update }: { id: string; update: Umt
           const draft = drafts[key];
           const currentResult = draft?.result ?? row.manualTestResult ?? "";
           const currentComment = draft?.comment ?? row.manualTestComment ?? "";
-          const groupLabelId = `manual-test-result-${key}`;
           const productLabel = `${row.productName ?? "N/A"} - ${row.baseVersion ?? "N/A"}`;
           const buildUrl = toWebAddress(row.buildUrlWithBuildId);
           return (
@@ -237,19 +244,18 @@ export default function UmtTestingStep({ id, update }: { id: string; update: Umt
                   <Typography variant="body2" color="text.secondary">
                     Automated Test Result:
                   </Typography>
-                  <Box
-                    sx={{
-                      width: 10,
-                      height: 10,
-                      borderRadius: "50%",
-                      bgcolor: umtAutomatedTestResultColor(row.automatedTestResult),
-                    }}
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={umtAutomatedTestResultLabel(row.automatedTestResult)}
+                    color={umtAutomatedTestResultColor(row.automatedTestResult)}
                   />
-                  <Typography variant="body2">{umtAutomatedTestResultLabel(row.automatedTestResult)}</Typography>
                   {lifecycleState === "Staging" && umtCanRetriggerStagingRow(row, retriggeredAt[key], now) && (
                     <Button
                       size="small"
-                      variant="outlined"
+                      variant="text"
+                      // 5px more each side than a small text button's 5px
+                      sx={{ px: "10px" }}
                       aria-label={`Retrigger automated tests for ${row.productName ?? "this product"} ${row.baseVersion ?? ""}`.trim()}
                       loading={
                         retriggerMutation.isPending &&
@@ -263,36 +269,43 @@ export default function UmtTestingStep({ id, update }: { id: string; update: Umt
                     </Button>
                   )}
                 </Stack>
-                <FormControl>
-                  <FormLabel id={groupLabelId}>Manual Test Result</FormLabel>
-                  <RadioGroup
-                    row
-                    // A multi-product update renders one of these per product,
-                    // so a static name would leave several identically-named
-                    // groups; the product heading disambiguates them.
-                    aria-labelledby={groupLabelId}
-                    aria-label={`Manual test result for ${row.productName ?? "this product"}`}
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Typography variant="body2" color="text.secondary">
+                    Manual Test Result:
+                  </Typography>
+                  <Select
+                    size="small"
+                    displayEmpty
                     value={currentResult}
                     onChange={(event) => updateDraft(row, { result: event.target.value })}
+                    renderValue={(value) =>
+                      UMT_TESTING_RESULT_OPTIONS.find((option) => option.value === value)?.label ?? (
+                        <Typography component="span" variant="body2" color="text.secondary">
+                          Select a result
+                        </Typography>
+                      )
+                    }
+                    // A multi-product update renders one of these per product,
+                    // so the name carries the product to tell them apart.
+                    SelectDisplayProps={{ "aria-label": `Manual test result for ${row.productName ?? "this product"}` }}
+                    // The label's body2 text size, with the padding cut to match
+                    sx={{ minWidth: 140, typography: "body2", "& .MuiSelect-select": { py: 0.25 } }}
                   >
                     {UMT_TESTING_RESULT_OPTIONS.map((option) => (
-                      <FormControlLabel
-                        key={option.value}
-                        value={option.value}
-                        control={<Radio size="small" />}
-                        label={option.label}
-                      />
+                      <MenuItem key={option.value} value={option.value} dense>
+                        {option.label}
+                      </MenuItem>
                     ))}
-                  </RadioGroup>
-                </FormControl>
+                  </Select>
+                </Stack>
                 {umtTestingResultRequiresComment(currentResult) && (
                   <TextField
                     label="Comment"
+                    required
                     value={currentComment}
                     onChange={(event) => updateDraft(row, { comment: event.target.value })}
                     fullWidth
                     multiline
-                    rows={1}
                   />
                 )}
               </Stack>

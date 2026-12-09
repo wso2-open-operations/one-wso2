@@ -214,6 +214,10 @@ export interface UmtProductDetailsRequest {
   helmChartTag: string;
 }
 
+// What the Description and Instruction form saves for one product. The save
+// adds the rest of UmtProductDetailsRequest from the update as stored.
+export type UmtProductDescriptionRequest = Pick<UmtProductDetailsRequest, "productId" | "description" | "instruction">;
+
 // Body for the behaviour-change PUT /update/{id}. The approval checkbox isn't
 // sent: it only gates Save.
 export interface UmtBehaviorChangeRequest {
@@ -391,7 +395,9 @@ export interface UmtUpdatesResponse {
 export interface UmtUpdateSearchRequest {
   page: number;
   pageSize: number;
-  filters: UmtUpdateFilters;
+  // searchText is the search bar's text. The backend matches it against
+  // several fields at once and combines that match with the other filters.
+  filters: UmtUpdateFilters & { searchText?: string };
 }
 
 const FILTER_KEYS: (keyof UmtUpdateFilters)[] = [
@@ -454,10 +460,16 @@ export interface UmtUpdatesByLifecycleStateResponse {
 
 // The UI page is zero-based. The backend computes its SQL offset with
 // `(page - 1) * pageSize`, so its contract is one-based.
+//
+// The search text is trimmed and sent only when something is left, so text
+// that differs only in leading or trailing spaces makes the same request and
+// the same query key.
 export function createUmtUpdateSearchRequest(
   uiPage: number,
   pageSize: number,
   filters: UmtUpdateFilters,
+  searchText = "",
 ): UmtUpdateSearchRequest {
-  return { page: uiPage + 1, pageSize, filters };
+  const text = searchText.trim();
+  return { page: uiPage + 1, pageSize, filters: text ? { ...filters, searchText: text } : filters };
 }

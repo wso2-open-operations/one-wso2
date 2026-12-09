@@ -77,20 +77,21 @@ export function isTestingComplete(
   return umtTestingBlocker(records, isAdmin) === null;
 }
 
-// Color for the Automated Test Result indicator: green while success, red
-// on failure, blue while the Jenkins build is still running, grey
-// otherwise/unknown. Returned as an MUI theme color path (ready for an sx
-// `bgcolor`), not a bare palette key.
-export function umtAutomatedTestResultColor(value: string | null | undefined): string {
+// Color for the Automated Test Result chip: green while success, red on
+// failure, blue while the Jenkins build is still running, grey
+// otherwise/unknown.
+export function umtAutomatedTestResultColor(
+  value: string | null | undefined,
+): "success" | "error" | "info" | "default" {
   switch ((value ?? "").toLowerCase()) {
     case "success":
-      return "success.main";
+      return "success";
     case "failure":
-      return "error.main";
+      return "error";
     case "building":
-      return "info.main";
+      return "info";
     default:
-      return "grey.400";
+      return "default";
   }
 }
 

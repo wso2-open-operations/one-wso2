@@ -27,9 +27,15 @@ import type { UmtUpdateProduct, UmtUpdateSummary } from "../api/umtUpdates";
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
 
 const authedPut = vi.fn<(...args: unknown[]) => Promise<unknown>>(() => Promise.resolve(null));
+// The update as the backend has it now. The save reads it before it PUTs.
+let storedUpdate: unknown = null;
 vi.mock("@api/http", async () => {
   const actual = await vi.importActual<typeof import("@api/http")>("@api/http");
-  return { ...actual, authedPut: (...args: unknown[]) => authedPut(...args) };
+  return {
+    ...actual,
+    authedPut: (...args: unknown[]) => authedPut(...args),
+    authedGet: () => Promise.resolve(storedUpdate),
+  };
 });
 
 vi.mock("@context/notifications/NotificationsContext", () => ({
@@ -65,7 +71,9 @@ function makeUpdate(overrides: Partial<UmtUpdateSummary> = {}): UmtUpdateSummary
   return { id: 42, lifecycleState: "ProductAnalyzed", products: [DESCRIBED], ...overrides };
 }
 
+// The backend holds what the page loaded, unless a test changes it after.
 function renderForm(update: UmtUpdateSummary, onDirtyChange?: (dirty: boolean) => void) {
+  storedUpdate = update;
   const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -74,10 +82,8 @@ function renderForm(update: UmtUpdateSummary, onDirtyChange?: (dirty: boolean) =
   );
 }
 
-async function tickVerificationBoxes() {
-  await userEvent.click(screen.getByRole("checkbox", { name: "General Description" }));
-  await userEvent.click(screen.getByRole("checkbox", { name: "Implementation details" }));
-  await userEvent.click(screen.getByRole("checkbox", { name: "Impact" }));
+async function tickVerificationBox() {
+  await userEvent.click(screen.getByRole("checkbox", { name: /^I verify that the descriptions cover/ }));
 }
 
 const saveButton = () => screen.getByRole("button", { name: "Save" });
@@ -91,17 +97,17 @@ beforeEach(() => {
 });
 
 describe("Description and Instruction save", () => {
-  it("holds Save until the three verification boxes are ticked", async () => {
+  it("holds Save until the verification box is ticked", async () => {
     renderForm(makeUpdate());
 
     expect(saveButton()).toBeDisabled();
-    await tickVerificationBoxes();
+    await tickVerificationBox();
     expect(saveButton()).toBeEnabled();
   });
 
   it("holds Save while a behaviour change is declared but not approved", async () => {
     renderForm(makeUpdate());
-    await tickVerificationBoxes();
+    await tickVerificationBox();
 
     await userEvent.click(screen.getByRole("radio", { name: "Yes" }));
 
@@ -110,7 +116,7 @@ describe("Description and Instruction save", () => {
 
   it("PUTs each product's description and instruction", async () => {
     renderForm(makeUpdate());
-    await tickVerificationBoxes();
+    await tickVerificationBox();
 
     await userEvent.click(saveButton());
 
@@ -125,7 +131,7 @@ describe("Description and Instruction save", () => {
   // erase the Test PRs Staging → UATStaging requires.
   it("keeps each product's Test PR, ignore reason and Helm Chart Tag", async () => {
     renderForm(makeUpdate());
-    await tickVerificationBoxes();
+    await tickVerificationBox();
 
     await userEvent.click(saveButton());
 
@@ -139,11 +145,32 @@ describe("Description and Instruction save", () => {
     ]);
   });
 
+  // Saved on Integration Tests (in another tab, or by someone else) after this
+  // page loaded: the save sends the stored values, not the ones it loaded.
+  it("keeps a Test PR, ignore reason and Helm Chart Tag saved elsewhere since the page loaded", async () => {
+    renderForm(makeUpdate());
+    const savedElsewhere = { ...DESCRIBED, testPr: "", ignoreTestReason: "Covered by unit tests.", helmChartTag: "4.2.0-16" };
+    storedUpdate = makeUpdate({ products: [savedElsewhere] });
+    await tickVerificationBox();
+
+    await userEvent.click(saveButton());
+
+    await waitFor(() => expect(bodySentTo(umtServiceUrls.updateProductsDetails("42"))).toBeDefined());
+    expect(bodySentTo(umtServiceUrls.updateProductsDetails("42"))).toEqual([
+      expect.objectContaining({
+        description: DESCRIBED.description,
+        testPr: "",
+        ignoreTestReason: "Covered by unit tests.",
+        helmChartTag: "4.2.0-16",
+      }),
+    ]);
+  });
+
   // The flag is sent as `productBehaviourChanges`; it drives the
   // behaviour-change release email.
   it("saves a declared behaviour change as productBehaviourChanges", async () => {
     renderForm(makeUpdate());
-    await tickVerificationBoxes();
+    await tickVerificationBox();
     await userEvent.click(screen.getByRole("radio", { name: "Yes" }));
     await userEvent.click(screen.getByRole("checkbox", { name: /Behavioral change approved/ }));
 
@@ -161,7 +188,7 @@ describe("Description and Instruction save", () => {
 
   it("holds Save while a product is left without a description, and says so", async () => {
     renderForm(makeUpdate({ products: [DESCRIBED, UNDESCRIBED] }));
-    await tickVerificationBoxes();
+    await tickVerificationBox();
 
     expect(saveButton()).toBeDisabled();
     expect(screen.getByText("Every product needs a description and instruction before saving.")).toBeInTheDocument();
@@ -169,7 +196,7 @@ describe("Description and Instruction save", () => {
 
   it("holds Save after the row for a product is deleted", async () => {
     renderForm(makeUpdate({ products: [DESCRIBED, { ...UNDESCRIBED, description: "Fixes login.", instruction: "None." }] }));
-    await tickVerificationBoxes();
+    await tickVerificationBox();
     expect(saveButton()).toBeEnabled();
 
     await userEvent.click(screen.getAllByRole("button", { name: "Delete row" })[0]);
@@ -179,7 +206,7 @@ describe("Description and Instruction save", () => {
 
   it("saves every product once the missing one has been given a description", async () => {
     renderForm(makeUpdate({ products: [DESCRIBED, UNDESCRIBED] }));
-    await tickVerificationBoxes();
+    await tickVerificationBox();
 
     await userEvent.click(screen.getByRole("button", { name: "Description and Instructions" }));
     const dialog = await screen.findByRole("dialog");
@@ -203,7 +230,7 @@ describe("Description and Instruction save", () => {
   });
 });
 
-// What the step reports to the wizard, which holds Next while anything is
+// What the form reports to Validate, which holds Proceed while anything is
 // unsaved: leaving would discard it.
 describe("unsaved changes", () => {
   const lastReport = (onDirtyChange: ReturnType<typeof vi.fn>) => onDirtyChange.mock.calls.at(-1)?.[0];
@@ -267,6 +294,15 @@ describe("hotfix description", () => {
 
     expect(saveButton()).toBeDisabled();
     expect(screen.getByText("Add a hotfix description.")).toBeInTheDocument();
+  });
+
+  // Every update needs an instruction before it can leave its state, so the
+  // form asks for it here, where the field is.
+  it("holds Save while the hotfix instruction is blank", () => {
+    renderForm(makeUpdate({ isHotfix: true, products: [{ ...DESCRIBED, instruction: "  " }] }));
+
+    expect(saveButton()).toBeDisabled();
+    expect(screen.getByText("Add a hotfix instruction.")).toBeInTheDocument();
   });
 
   it("treats a whitespace-only hotfix description as blank", async () => {
