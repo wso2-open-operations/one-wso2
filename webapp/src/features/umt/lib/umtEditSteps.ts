@@ -263,6 +263,71 @@ export function resolveUmtEditActiveIndex(
   return overrideIndex;
 }
 
+// What clicking an earlier step in the stepper does:
+// - "move": the step is in the current state's run, so the step pointer moves back to it.
+// - "edit": the step opens for editing and the update stays in its state.
+// - "demote": the step needs an earlier state, so the user is asked to demote.
+//   From UATStaging every earlier step needs Staging first.
+// - "none": the step can't be opened.
+export type UmtStepNavigation = "move" | "edit" | "demote" | "none";
+
+// The earlier steps that can be opened for editing in each state past
+// ProductAnalyzed. In Staging the descriptions, instructions, advisories and
+// Test PRs can all change; once a hotfix's testing environment exists, only
+// its Test PRs can. Nothing changes while staging or a testing environment is
+// being set up.
+const STEPS_EDITABLE_IN_STATE: Record<string, readonly UmtEditStepId[]> = {
+  Staging: ["description-instruction", "security-advisory", "integration-tests"],
+  TestingEnvironmentCreated: ["integration-tests"],
+  TestingEnvironmentFailed: ["integration-tests"],
+};
+
+// The states from which Files Analysis is reached by demoting.
+const FILES_ANALYSIS_DEMOTE_STATES: readonly string[] = [
+  "ProductAnalyzed",
+  "Staging",
+  "TestingEnvironmentCreated",
+  "TestingEnvironmentFailed",
+];
+
+export function umtStepEditableInState(stepId: UmtEditStepId, lifecycleState: string | null | undefined): boolean {
+  return Boolean(lifecycleState && STEPS_EDITABLE_IN_STATE[lifecycleState]?.includes(stepId));
+}
+
+// Why an earlier step that can't be opened in this state stays shut.
+export function umtShutStepReason(
+  stepId: UmtEditStepId,
+  lifecycleState: string | null | undefined,
+): string | undefined {
+  if (lifecycleState === "StagingRequested") return "Earlier steps can't be changed while staging is being set up.";
+  if (lifecycleState === "TestingEnvironmentRequested") {
+    return "Earlier steps can't be changed while the testing environment is being created.";
+  }
+  if (
+    stepId === "description-instruction" &&
+    (lifecycleState === "TestingEnvironmentCreated" || lifecycleState === "TestingEnvironmentFailed")
+  ) {
+    return "Descriptions and instructions can't be changed once the testing environment is requested.";
+  }
+  return undefined;
+}
+
+export function umtStepNavigation(
+  steps: UmtEditStepDefinition[],
+  stepIndex: number,
+  activeIndex: number,
+  lifecycleState: string | null | undefined,
+): UmtStepNavigation {
+  const step = steps[stepIndex];
+  if (!step || !lifecycleState || stepIndex >= activeIndex) return "none";
+  if (steps.some((s) => s.id === "cloud-development")) return "none";
+  if (LIFECYCLE_STATE_RUNS[lifecycleState]?.includes(step.id)) return "move";
+  if (lifecycleState === "UATStaging") return "demote";
+  if (umtStepEditableInState(step.id, lifecycleState)) return "edit";
+  if (step.id === "files-analysis" && FILES_ANALYSIS_DEMOTE_STATES.includes(lifecycleState)) return "demote";
+  return "none";
+}
+
 // Whether a step's Proceed needs every product to have a description and
 // instruction. Not only the Description and Instruction step itself: a
 // product can be added, or lose its description, after that step was passed,

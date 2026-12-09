@@ -21,7 +21,7 @@
 // Step bodies are stubbed: only the shell's gating is under test.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UmtUpdateProduct, UmtUpdateSummary } from "../../api/umtUpdates";
 
@@ -107,10 +107,14 @@ vi.mock("./security-advisory/UmtSecurityAdvisoryStep", () => ({
   default: () => <div data-testid="step-security-advisory" />,
 }));
 vi.mock("./integration-tests/UmtIntegrationTestsStep", () => ({
-  default: () => <div data-testid="step-integration-tests" />,
+  default: (props: DirtyReporter) => (
+    <div data-testid="step-integration-tests">{unsavedButton(props, "Leave test PRs unsaved")}</div>
+  ),
 }));
 vi.mock("./testing/UmtTestingStep", () => ({
-  default: () => <div data-testid="step-testing" />,
+  default: (props: DirtyReporter) => (
+    <div data-testid="step-testing">{unsavedButton(props, "Leave results unsaved")}</div>
+  ),
 }));
 vi.mock("./validate/UmtValidateStep", () => ({
   default: (props: DirtyReporter) => (
@@ -517,5 +521,300 @@ describe("the Testing step's demote while it waits", () => {
     renderTab(makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"] }));
 
     expect(demoteButton()).toBeInTheDocument();
+  });
+});
+
+describe("clicking an earlier step in the stepper", () => {
+  const staging = (overrides: Partial<UmtUpdateSummary> = {}) =>
+    makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"], ...overrides });
+  const stepButton = (name: string) => screen.queryByRole("button", { name });
+
+  it("opens Description and Instruction for editing in Staging, without a lifecycle change", async () => {
+    renderTab(staging());
+
+    await userEvent.click(stepButton("Description and Instruction")!);
+
+    expect(screen.getByTestId("step-description-instruction")).toBeInTheDocument();
+    expect(screen.queryByTestId("step-testing")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Next|Proceed)$/ })).not.toBeInTheDocument();
+    expect(state.transition).not.toHaveBeenCalled();
+  });
+
+  it("returns to the update's step from Back", async () => {
+    renderTab(staging());
+    await userEvent.click(stepButton("Description and Instruction")!);
+
+    await userEvent.click(screen.getByRole("button", { name: "Back to Testing" }));
+
+    expect(screen.getByTestId("step-testing")).toBeInTheDocument();
+    expect(forwardButton()).toBeInTheDocument();
+  });
+
+  it("opens Security Advisory for editing in Staging", async () => {
+    renderTab(staging({ lifecycle: "SecurityUpdateLifecycle" }));
+
+    await userEvent.click(stepButton("Security Advisory")!);
+
+    expect(screen.getByTestId("step-security-advisory")).toBeInTheDocument();
+  });
+
+  it("shuts every earlier step while staging is being set up, and says why", async () => {
+    renderTab(makeUpdate({ lifecycle: "SecurityUpdateLifecycle", lifecycleState: "StagingRequested", promoteStages: [] }));
+
+    for (const name of ["Files Analysis", "Description and Instruction", "Security Advisory", "Integration Tests"]) {
+      expect(stepButton(name)).not.toBeInTheDocument();
+    }
+    await userEvent.hover(screen.getByText("Integration Tests"));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Earlier steps can't be changed while staging is being set up.",
+    );
+  });
+
+  it("asks before leaving an opened step with unsaved changes", async () => {
+    renderTab(staging());
+    await userEvent.click(stepButton("Integration Tests")!);
+    await userEvent.click(screen.getByRole("button", { name: "Leave test PRs unsaved" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Back to Testing" }));
+    const dialog = await screen.findByRole("dialog", { name: "Unsaved Changes" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByTestId("step-integration-tests")).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Back to Testing" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Unsaved Changes" })).getByRole("button", {
+        name: "Discard Changes",
+      }),
+    );
+    expect(screen.getByTestId("step-testing")).toBeInTheDocument();
+  });
+
+  it("asks before leaving Testing with unsaved test results", async () => {
+    renderTab(staging());
+    await userEvent.click(screen.getByRole("button", { name: "Leave results unsaved" }));
+
+    await userEvent.click(stepButton("Description and Instruction")!);
+
+    expect(await screen.findByRole("dialog", { name: "Unsaved Changes" })).toBeInTheDocument();
+    expect(screen.getByTestId("step-testing")).toBeInTheDocument();
+  });
+
+  it("asks about unsaved changes before offering the demotion", async () => {
+    renderTab(staging());
+    await userEvent.click(stepButton("Description and Instruction")!);
+    await userEvent.click(screen.getByRole("button", { name: "Leave rows unsaved" }));
+
+    await userEvent.click(stepButton("Files Analysis")!);
+    const unsaved = await screen.findByRole("dialog", { name: "Unsaved Changes" });
+    expect(screen.queryByRole("dialog", { name: "Demote to Development?" })).not.toBeInTheDocument();
+    await userEvent.click(within(unsaved).getByRole("button", { name: "Discard Changes" }));
+
+    expect(await screen.findByRole("dialog", { name: "Demote to Development?" })).toBeInTheDocument();
+    expect(state.transition).not.toHaveBeenCalled();
+  });
+
+  it("drops an open demotion when the update moves elsewhere, so it doesn't come back", async () => {
+    const { rerender } = renderTab(makeUpdate());
+    await userEvent.click(stepButton("Files Analysis")!);
+    await screen.findByRole("dialog", { name: "Demote to PRAnalyzed?" });
+
+    rerender(<UmtUpdateEditTab id="42" update={makeUpdate({ lifecycleState: "StagingRequested", promoteStages: [] })} />);
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    rerender(<UmtUpdateEditTab id="42" update={staging()} />);
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("moves back within the run of steps the state spans", async () => {
+    persistStep("validate", "Staging");
+    renderTab(staging());
+
+    await userEvent.click(stepButton("Testing")!);
+
+    expect(screen.getByTestId("step-testing")).toBeInTheDocument();
+    expect(state.transition).not.toHaveBeenCalled();
+  });
+
+  it("asks before demoting a Staging update through DemoteStagingRequested to reach Files Analysis", async () => {
+    renderTab(staging());
+
+    await userEvent.click(stepButton("Files Analysis")!);
+    const dialog = await screen.findByRole("dialog", { name: "Demote to Development?" });
+    expect(state.transition).not.toHaveBeenCalled();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Demote to Development" }));
+
+    await vi.waitFor(() => expect(state.transition).toHaveBeenCalledWith("DemoteStagingRequested"));
+  });
+
+  it("asks before demoting a ProductAnalyzed update to PRAnalyzed to reach Files Analysis", async () => {
+    renderTab(makeUpdate());
+
+    await userEvent.click(stepButton("Files Analysis")!);
+    const dialog = await screen.findByRole("dialog", { name: "Demote to PRAnalyzed?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Demote to PRAnalyzed" }));
+
+    await vi.waitFor(() => expect(state.transition).toHaveBeenCalledWith("PRAnalyzed"));
+  });
+
+  it("never opens a later step, and says how to reach it", async () => {
+    renderTab(staging());
+
+    expect(stepButton("Validate")).not.toBeInTheDocument();
+    expect(stepButton("Verifying")).not.toBeInTheDocument();
+    await userEvent.hover(screen.getByText("Verifying"));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Complete the steps before this one to reach it.");
+  });
+
+  it("opens nothing while the update is locked mid-demotion", () => {
+    renderTab(makeUpdate({ lifecycleState: "DemoteStagingRequested", promoteStages: [] }));
+
+    expect(stepButton("Files Analysis")).not.toBeInTheDocument();
+    expect(stepButton("Description and Instruction")).not.toBeInTheDocument();
+  });
+
+  it("opens nothing in UAT", () => {
+    state.isAdmin = true;
+    renderTab(makeUpdate({ lifecycleState: "UAT", promoteStages: [] }));
+
+    expect(stepButton("Description and Instruction")).not.toBeInTheDocument();
+    expect(stepButton("Testing")).not.toBeInTheDocument();
+  });
+});
+
+// Moving an update out of UATStaging is an admin's move, and the only way
+// back is to Staging.
+describe("clicking an earlier step in UATStaging", () => {
+  const uatStaging = () => makeUpdate({ lifecycleState: "UATStaging", promoteStages: [] });
+  const stepButton = (name: string) => screen.queryByRole("button", { name });
+
+  it("tells anyone but an admin why the steps can't be opened", async () => {
+    renderTab(uatStaging());
+
+    expect(stepButton("Description and Instruction")).not.toBeInTheDocument();
+    await userEvent.hover(screen.getByText("Description and Instruction"));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Only an admin can move this update back to Staging.");
+  });
+
+  it("asks an admin, demotes to Staging, then opens the clicked step for editing", async () => {
+    state.isAdmin = true;
+    const { rerender } = renderTab(uatStaging());
+
+    await userEvent.click(stepButton("Integration Tests")!);
+    const dialog = await screen.findByRole("dialog", { name: "Demote to Testing?" });
+    expect(dialog).toHaveTextContent("Integration Tests then opens for editing.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Demote to Testing" }));
+    await vi.waitFor(() => expect(state.transition).toHaveBeenCalledWith("Staging"));
+
+    rerender(<UmtUpdateEditTab id="42" update={makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"] })} />);
+
+    expect(await screen.findByTestId("step-integration-tests")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back to Testing" })).toBeInTheDocument();
+  });
+
+  it("opens the clicked step as soon as Staging shows, before the demotion finishes", async () => {
+    state.isAdmin = true;
+    state.transition.mockImplementationOnce(() => new Promise(() => {}));
+    const { rerender } = renderTab(uatStaging());
+    await userEvent.click(stepButton("Integration Tests")!);
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Demote to Testing?" })).getByRole("button", {
+        name: "Demote to Testing",
+      }),
+    );
+
+    rerender(<UmtUpdateEditTab id="42" update={makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"] })} />);
+
+    expect(await screen.findByTestId("step-integration-tests")).toBeInTheDocument();
+  });
+
+  it("lands an admin on Testing after demoting to reach Validate", async () => {
+    state.isAdmin = true;
+    const { rerender } = renderTab(uatStaging());
+
+    await userEvent.click(stepButton("Validate")!);
+    const dialog = await screen.findByRole("dialog", { name: "Demote to Testing?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Demote to Testing" }));
+    await vi.waitFor(() => expect(state.transition).toHaveBeenCalledWith("Staging"));
+
+    rerender(<UmtUpdateEditTab id="42" update={makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"] })} />);
+
+    expect(await screen.findByTestId("step-testing")).toBeInTheDocument();
+  });
+
+  it("demotes nothing when the admin cancels", async () => {
+    state.isAdmin = true;
+    renderTab(uatStaging());
+
+    await userEvent.click(stepButton("Description and Instruction")!);
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Demote to Testing?" })).getByRole("button", { name: "Cancel" }),
+    );
+
+    expect(state.transition).not.toHaveBeenCalled();
+  });
+});
+
+// Once a hotfix's testing environment exists, only its Test PRs can change and
+// Files Analysis is reached by demoting. Nothing changes while the environment
+// is being created.
+describe("clicking an earlier step on a hotfix", () => {
+  const hotfix = (lifecycleState: UmtUpdateSummary["lifecycleState"]) =>
+    makeUpdate({ isHotfix: true, lifecycle: "HotFixLifecycle", lifecycleState, promoteStages: [] });
+  const stepButton = (name: string) => screen.queryByRole("button", { name });
+
+  it("opens Integration Tests for editing once the testing environment is up, without a lifecycle change", async () => {
+    renderTab(hotfix("TestingEnvironmentCreated"));
+
+    await userEvent.click(stepButton("Integration Tests")!);
+    expect(screen.getByTestId("step-integration-tests")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back to Testing" }));
+
+    expect(screen.getByTestId("step-hotfix-release")).toBeInTheDocument();
+    expect(state.transition).not.toHaveBeenCalled();
+  });
+
+  it("does the same when the testing environment failed", async () => {
+    renderTab(hotfix("TestingEnvironmentFailed"));
+
+    await userEvent.click(stepButton("Integration Tests")!);
+
+    expect(screen.getByTestId("step-integration-tests")).toBeInTheDocument();
+  });
+
+  it("keeps Description and Instruction shut once the testing environment is requested, and says why", async () => {
+    renderTab(hotfix("TestingEnvironmentCreated"));
+
+    expect(stepButton("Description and Instruction")).not.toBeInTheDocument();
+    await userEvent.hover(screen.getByText("Description and Instruction"));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Descriptions and instructions can't be changed once the testing environment is requested.",
+    );
+  });
+
+  it("demotes to Development to reach Files Analysis", async () => {
+    renderTab(hotfix("TestingEnvironmentCreated"));
+
+    await userEvent.click(stepButton("Files Analysis")!);
+    const dialog = await screen.findByRole("dialog", { name: "Demote to Development?" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Demote to Development" }));
+
+    await vi.waitFor(() => expect(state.transition).toHaveBeenCalledWith("Development"));
+  });
+
+  it("shuts every earlier step while the testing environment is being created, and says why", async () => {
+    renderTab(hotfix("TestingEnvironmentRequested"));
+
+    for (const name of ["Files Analysis", "Description and Instruction", "Integration Tests"]) {
+      expect(stepButton(name)).not.toBeInTheDocument();
+    }
+    await userEvent.hover(screen.getByText("Description and Instruction"));
+
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      "Earlier steps can't be changed while the testing environment is being created.",
+    );
   });
 });

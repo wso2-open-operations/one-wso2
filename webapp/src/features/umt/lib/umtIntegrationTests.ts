@@ -31,18 +31,22 @@ export function umtProductHasIntegrationTestInfo(product: UmtUpdateProduct): boo
   return Boolean(product.testPr?.trim()) || Boolean(product.ignoreTestReason?.trim());
 }
 
+export function umtProductHasHelmChartTag(product: UmtUpdateProduct): boolean {
+  return Boolean(product.helmChartTag?.trim());
+}
+
 // True when Integration Tests is complete enough to proceed: for a
-// containerized update, a non-blank Helm Chart Tag (read from the first
-// product, since the backend repeats one shared value across every row);
-// otherwise every product must satisfy umtProductHasIntegrationTestInfo.
-// Vacuously true for an empty/absent product list in both branches, since
-// the Helm Chart Tag is never evaluated when there are no products yet.
+// containerized update, every product has a non-blank Helm Chart Tag, as the
+// backend checks on Staging → UATStaging (a product added on the way into
+// Staging has none); otherwise every product must satisfy
+// umtProductHasIntegrationTestInfo. Vacuously true for an empty/absent
+// product list.
 export function isIntegrationTestsComplete(
   products: UmtUpdateProduct[] | null | undefined,
   isContainerizedUpdate: boolean,
 ): boolean {
   if (!products || products.length === 0) return true;
-  if (isContainerizedUpdate) return Boolean(products[0]?.helmChartTag?.trim());
+  if (isContainerizedUpdate) return products.every(umtProductHasHelmChartTag);
   return products.every(umtProductHasIntegrationTestInfo);
 }
 
@@ -61,20 +65,20 @@ export interface UmtIntegrationTestDraftRow {
   testPr: string;
   isIgnored: boolean;
   ignoreReason: string;
+  helmChartTag: string;
 }
 
-// Submit is blocked while there are no unsaved edits, or (containerized) the
-// Helm Chart Tag draft is blank, or (non-containerized) any row is neither a
+// Submit is blocked while there are no unsaved edits, or (containerized) any
+// row's Helm Chart Tag is blank, or (non-containerized) any row is neither a
 // valid Test PR nor an ignored row with a non-blank reason.
 export function isIntegrationTestsSaveDisabled(params: {
   isDirty: boolean;
   isContainerizedUpdate: boolean;
-  helmChartTag: string;
   rows: UmtIntegrationTestDraftRow[];
 }): boolean {
-  const { isDirty, isContainerizedUpdate, helmChartTag, rows } = params;
+  const { isDirty, isContainerizedUpdate, rows } = params;
   if (!isDirty) return true;
-  if (isContainerizedUpdate) return !helmChartTag.trim();
+  if (isContainerizedUpdate) return rows.some((row) => !row.helmChartTag.trim());
   return rows.some((row) =>
     row.isIgnored ? !row.ignoreReason.trim() : !row.testPr.trim() || Boolean(umtTestPrError(row.testPr)),
   );

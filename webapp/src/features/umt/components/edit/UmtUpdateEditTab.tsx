@@ -15,7 +15,7 @@
 // under the License.
 
 import { useEffect, useState } from "react";
-import { Alert, Box, Stack, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Stack, Typography } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { UmtLifecycleState } from "../../api/umtTypes";
@@ -31,8 +31,12 @@ import {
   resolveUmtEditActiveIndex,
   umtActiveStepIndex,
   umtHasAdditionalFileOperations,
+  umtShutStepReason,
+  umtStepEditableInState,
+  umtStepNavigation,
   umtStepRequiresDescriptions,
   type UmtEditStepId,
+  type UmtStepNavigation,
 } from "../../lib/umtEditSteps";
 import { computeUmtDemoteActions } from "../../lib/umtDemoteActions";
 import { umtLifecycle, umtLifecycleState } from "../../lib/umtLifecycleState";
@@ -49,6 +53,7 @@ import UmtEditStepActions from "./UmtEditStepActions";
 import UmtEditStepPlaceholder from "./UmtEditStepPlaceholder";
 import UmtEditStepper from "./UmtEditStepper";
 import UmtIgnoredFilesDialog from "./UmtIgnoredFilesDialog";
+import UmtStepConfirmDialog from "./UmtStepConfirmDialog";
 import UmtUnanalyzedChangesDialog from "./UmtUnanalyzedChangesDialog";
 import UmtDescriptionInstructionStep from "./description-instruction/UmtDescriptionInstructionStep";
 import UmtFileApprovalStep from "./file-approval/UmtFileApprovalStep";
@@ -144,7 +149,92 @@ export default function UmtUpdateEditTab({
   const [isUnanalyzedConfirmOpen, setIsUnanalyzedConfirmOpen] = useState(false);
   const [isIgnoredFilesConfirmOpen, setIsIgnoredFilesConfirmOpen] = useState(false);
   const [descriptionDirty, setDescriptionDirty] = useState(false);
+  const [integrationTestsDirty, setIntegrationTestsDirty] = useState(false);
+  const [testingDirty, setTestingDirty] = useState(false);
   const [isHotfixReasonOpen, setIsHotfixReasonOpen] = useState(false);
+
+  // An earlier step that needs an earlier state is reached by the demotion
+  // offered on the step the backend has the update on. Where that demotion is
+  // admin-only, other users can't open the step.
+  const stepDemote = computeUmtDemoteActions(steps[backendActiveIndex].id, lifecycleState, gate.isAdmin)[0];
+  const isAdminOnlyDemote = lifecycleState === "UATStaging" && !stepDemote;
+  const navigationFor = (index: number): UmtStepNavigation => {
+    if (umtIsUpdateLocked(update.lifecycleState)) return "none";
+    const navigation = umtStepNavigation(steps, index, activeIndex, update.lifecycleState);
+    return navigation === "demote" && !stepDemote ? "none" : navigation;
+  };
+  const stepTooltip = (index: number) => {
+    if (index > activeIndex) return "Complete the steps before this one to reach it.";
+    if (isAdminOnlyDemote && umtStepNavigation(steps, index, activeIndex, update.lifecycleState) === "demote") {
+      return "Only an admin can move this update back to Staging.";
+    }
+    return navigationFor(index) === "none" ? umtShutStepReason(steps[index].id, update.lifecycleState) : undefined;
+  };
+
+  // A step opened from the stepper for editing while the update stays on
+  // currentStep. Closed once the update leaves the states that allow it.
+  const [reopenedStepId, setReopenedStepId] = useState<UmtEditStepId | null>(null);
+  // The step to open once a demotion from UATStaging reaches Staging.
+  const [openAfterDemote, setOpenAfterDemote] = useState<UmtEditStepId | null>(null);
+  if (openAfterDemote && lifecycleState === "Staging") {
+    setOpenAfterDemote(null);
+    setReopenedStepId(openAfterDemote);
+  }
+  const reopenedIndex = reopenedStepId ? steps.findIndex((step) => step.id === reopenedStepId) : -1;
+  const isReopened = reopenedIndex !== -1 && navigationFor(reopenedIndex) === "edit";
+  if (reopenedStepId && !isReopened) setReopenedStepId(null);
+  const shownStep = isReopened ? steps[reopenedIndex] : currentStep;
+
+  const isShownStepDirty =
+    ((shownStep.id === "description-instruction" || shownStep.id === "validate") && descriptionDirty) ||
+    (shownStep.id === "security-advisory" && securityAdvisoryDirty) ||
+    (shownStep.id === "integration-tests" && integrationTestsDirty) ||
+    (shownStep.id === "testing" && testingDirty);
+  // Where the user goes once they agree to drop unsaved changes: a step they
+  // clicked, or a demotion from the action bar.
+  const [pendingStepIndex, setPendingStepIndex] = useState<number | null>(null);
+  const [pendingDemoteTarget, setPendingDemoteTarget] = useState<UmtLifecycleState | null>(null);
+  const [stepDemoteRequest, setStepDemoteRequest] = useState<{
+    index: number;
+    lifecycleState: typeof lifecycleState;
+  } | null>(null);
+  const stepDemoteIndex = stepDemoteRequest?.index ?? null;
+  // Closed if the update moves to another state while it is open, so it never
+  // confirms a demotion the user wasn't asked about.
+  if (
+    stepDemoteRequest &&
+    (stepDemoteRequest.lifecycleState !== lifecycleState || navigationFor(stepDemoteRequest.index) !== "demote")
+  ) {
+    setStepDemoteRequest(null);
+  }
+
+  // While a step is open for editing, the step the update is on takes the
+  // user back to it.
+  const isStepClickable = (index: number) =>
+    (isReopened && index === activeIndex) || (index !== reopenedIndex && navigationFor(index) !== "none");
+
+  const goToStep = (index: number) => {
+    setPendingStepIndex(null);
+    const navigation = navigationFor(index);
+    if (index === activeIndex) {
+      setReopenedStepId(null);
+    } else if (navigation === "demote") {
+      setStepDemoteRequest({ index, lifecycleState });
+    } else if (navigation === "move") {
+      setReopenedStepId(null);
+      setLocalStepOverride(steps[index].id);
+    } else if (navigation === "edit") {
+      setReopenedStepId(steps[index].id);
+    }
+  };
+
+  const handleStepClick = (index: number) => {
+    if (isShownStepDirty) {
+      setPendingStepIndex(index);
+    } else {
+      goToStep(index);
+    }
+  };
 
   const isFileApproval = currentStep.id === "file-approval";
   const isCloudDevelopment = currentStep.id === "cloud-development";
@@ -164,6 +254,7 @@ export default function UmtUpdateEditTab({
   const isIntegrationTests = currentStep.id === "integration-tests";
   const isSecurityAdvisory = currentStep.id === "security-advisory";
   const isTesting = currentStep.id === "testing";
+  const isValidate = currentStep.id === "validate";
   const isVerifying = currentStep.id === "verifying";
   const isReleasedVerifying = isVerifying && lifecycleState === "Released";
   const isTerminal = currentStep.id === "completed" || currentStep.id === "cloud-released";
@@ -177,6 +268,9 @@ export default function UmtUpdateEditTab({
   const isHotfixTesting = isTesting && Boolean(update.isHotfix);
   const isHotfixRelease = isHotfixTesting && update.lifecycleState === "TestingEnvironmentCreated";
   const advancesLocally = Boolean(currentStep.advancesLocallyToNextStep) && !isHotfixTesting;
+  // The step whose Proceed sends Staging → UATStaging, where the backend
+  // checks Test PRs and security advisories.
+  const movesToUatStaging = lifecycleState === "Staging" && !advancesLocally && (isValidate || isFileApproval);
   const hotfixTestsPassed = hotfixTestStatus.isSuccess && umtHotfixTestsPassed(hotfixTestStatus.data ?? null);
   // Only WaitingFileApproval is the approval itself. At Staging, File
   // Approval's Proceed is the developer's hand-off: with manual files it sends
@@ -203,22 +297,20 @@ export default function UmtUpdateEditTab({
   // reads what was saved.
   const descriptionsSaved =
     !(currentStep.id === "description-instruction" || currentStep.id === "validate") || !descriptionDirty;
-  // Proceed is disabled here until every product already has a Test PR or
-  // an ignore reason (or, for a containerized update, a non-blank Helm
-  // Chart Tag). Checks only persisted state, not a sibling component's
-  // in-progress local edits — the same simplification productAnalysisReady
-  // above already makes.
+  // Proceed out of Integration Tests, and into UATStaging, is disabled until
+  // every product already has a Test PR or an ignore reason (or, for a
+  // containerized update, a non-blank Helm Chart Tag). Checks only persisted
+  // state, not a sibling component's in-progress local edits — the same
+  // simplification productAnalysisReady above already makes.
   const integrationTestsReady =
-    !isIntegrationTests || isIntegrationTestsComplete(update.products, update.isContainerizedUpdate ?? false);
-  // A security update needs a saved advisory before ProductAnalyzed →
-  // StagingRequested. Checked on Security Advisory's own Next and again on
-  // Integration Tests' Proceed — the step that fires that transition, and
-  // one a persisted step pointer can land on directly. Security Advisory's
-  // Next also waits for any unsaved changes, which leaving the step would
-  // discard.
+    !(isIntegrationTests || movesToUatStaging) ||
+    isIntegrationTestsComplete(update.products, update.isContainerizedUpdate ?? false);
+  // A security update needs a saved advisory before Staging → UATStaging.
+  // Security Advisory's Next waits for unsaved changes, which leaving the
+  // step would discard.
   const securityAdvisoryReady =
     (update.lifecycle !== "SecurityUpdateLifecycle" ||
-      !(isSecurityAdvisory || isIntegrationTests) ||
+      !movesToUatStaging ||
       umtHasSecurityAdvisory(update.securityAdvisories)) &&
     !(isSecurityAdvisory && securityAdvisoryDirty);
   // Proceed here requires a two-part gate: the environment must have reached
@@ -257,7 +349,6 @@ export default function UmtUpdateEditTab({
   // value this shell invents.
   const nextLifecycleState = isCloudDevelopment ? "Released" : umtLifecycleState(update.promoteStages?.[0]);
 
-  const isValidate = currentStep.id === "validate";
   // Back is a plain, backend-call-free control shown only on Integration
   // Tests, Security Advisory, Validate, and File Approval — not a general
   // go-back-a-step control. Reuses the same localStepOverride pointer every
@@ -270,14 +361,49 @@ export default function UmtUpdateEditTab({
   };
 
   const demoteActions = computeUmtDemoteActions(currentStep.id, lifecycleState, gate.isAdmin);
-  const handleDemote = async (target: UmtLifecycleState) => {
-    if (isLocked) return;
+  const handleDemote = async (target: UmtLifecycleState): Promise<boolean> => {
+    if (isLocked) return false;
     try {
       await transition.mutateAsync(target);
       showSuccess(`Update ${id} demoted to ${target}`);
+      return true;
     } catch (error) {
       showError(`Demote failed. ${describeError(error)}`);
+      return false;
     }
+  };
+
+  // Demotes to reach the clicked step. From UATStaging the update lands in
+  // Staging, where a step editable there then opens.
+  const handleStepDemote = async (index: number) => {
+    if (!stepDemote) return;
+    const stepId = steps[index].id;
+    // Queued before the demotion, so the step opens on the first render that
+    // shows Staging and the Testing step is never shown in between.
+    const opensAfter = stepDemote.targetLifecycleState === "Staging" && umtStepEditableInState(stepId, "Staging");
+    if (opensAfter) setOpenAfterDemote(stepId);
+    const demoted = await handleDemote(stepDemote.targetLifecycleState);
+    setStepDemoteRequest(null);
+    if (!demoted && opensAfter) setOpenAfterDemote(null);
+  };
+  const stepDemoteMessage = (index: number) => {
+    const stepId = steps[index]?.id;
+    if (lifecycleState === "UATStaging") {
+      const then =
+        stepId === "files-analysis"
+          ? "Reaching Files Analysis from Staging then needs a further demotion, which tears staging down."
+          : umtStepEditableInState(stepId, "Staging")
+            ? `${steps[index].label} then opens for editing.`
+            : "The update then starts again at the Testing step.";
+      return `Earlier steps can only be changed in Staging. This demotes the update from UAT Staging back to Staging. ${then}`;
+    }
+    if (lifecycleState === "Staging") {
+      return "Files Analysis can't be changed while the update is in Staging. This tears staging down and demotes the update to Development, so it has to be analysed, promoted to Staging and tested again.";
+    }
+    if (lifecycleState === "TestingEnvironmentCreated" || lifecycleState === "TestingEnvironmentFailed") {
+      return "Files Analysis can't be changed once the testing environment is requested. This demotes the update to Development, so it has to be analysed and tested again.";
+    }
+    return "Files Analysis can't be changed once the product analysis is accepted. This demotes the update to PRAnalyzed, so it has to go through the later steps again.";
   };
 
   // Leaving Files Analysis is confirmed twice at most: for changes the last
@@ -339,7 +465,14 @@ export default function UmtUpdateEditTab({
 
   return (
     <Stack spacing={3}>
-      <UmtEditStepper steps={steps} activeIndex={activeIndex} />
+      <UmtEditStepper
+        steps={steps}
+        activeIndex={activeIndex}
+        reopenedIndex={isReopened ? reopenedIndex : -1}
+        isStepClickable={isStepClickable}
+        stepTooltip={stepTooltip}
+        onStepClick={handleStepClick}
+      />
       <Box sx={{ pt: 2 }}>
         {isLocked ? (
           <Alert severity="info">{UMT_UPDATE_LOCKED_MESSAGE}</Alert>
@@ -353,21 +486,25 @@ export default function UmtUpdateEditTab({
           )
         ) : isFilesAnalysis ? (
           <UmtFilesAnalysisStep id={id} update={update} onDirtyChange={setIsFilesAnalysisDirty} />
-        ) : currentStep.id === "description-instruction" ? (
+        ) : shownStep.id === "description-instruction" ? (
           <UmtDescriptionInstructionStep id={id} update={update} onDirtyChange={setDescriptionDirty} />
-        ) : currentStep.id === "security-advisory" ? (
+        ) : shownStep.id === "security-advisory" ? (
           <UmtSecurityAdvisoryStep id={id} update={update} onDirtyChange={setSecurityAdvisoryDirty} />
-        ) : currentStep.id === "integration-tests" ? (
-          <UmtIntegrationTestsStep id={id} update={update} />
-        ) : currentStep.id === "testing" ? (
-          update.isHotfix ? <UmtHotfixReleaseStep id={id} update={update} /> : <UmtTestingStep id={id} update={update} />
-        ) : currentStep.id === "validate" ? (
+        ) : shownStep.id === "integration-tests" ? (
+          <UmtIntegrationTestsStep id={id} update={update} onDirtyChange={setIntegrationTestsDirty} />
+        ) : shownStep.id === "testing" ? (
+          update.isHotfix ? (
+            <UmtHotfixReleaseStep id={id} update={update} />
+          ) : (
+            <UmtTestingStep id={id} update={update} onDirtyChange={setTestingDirty} />
+          )
+        ) : shownStep.id === "validate" ? (
           <UmtValidateStep id={id} update={update} onDirtyChange={setDescriptionDirty} />
-        ) : currentStep.id === "file-approval" ? (
+        ) : shownStep.id === "file-approval" ? (
           <UmtFileApprovalStep id={id} update={update} />
-        ) : currentStep.id === "verifying" ? (
+        ) : shownStep.id === "verifying" ? (
           <UmtVerifyingStep id={id} update={update} />
-        ) : currentStep.id === "cloud-development" ? (
+        ) : shownStep.id === "cloud-development" ? (
           // Cloud Support Development step has no body beyond the
           // stepper and Proceed button (update-edit-view/index.tsx:1446-1466) —
           // there's nothing here to be "not implemented yet", so this renders
@@ -375,10 +512,17 @@ export default function UmtUpdateEditTab({
           // unbuilt steps.
           null
         ) : (
-          <UmtEditStepPlaceholder stepLabel={currentStep.label} />
+          <UmtEditStepPlaceholder stepLabel={shownStep.label} />
         )}
       </Box>
-      {!isTerminal && !isLocked && (!isFilesAnalysis || isFilesAnalysisPrAnalyzedStep) && (
+      {isReopened && (
+        <Stack direction="row">
+          <Button variant="outlined" color="inherit" onClick={() => handleStepClick(activeIndex)}>
+            Back to {currentStep.label}
+          </Button>
+        </Stack>
+      )}
+      {!isTerminal && !isLocked && !isReopened && (!isFilesAnalysis || isFilesAnalysisPrAnalyzedStep) && (
         <UmtEditStepActions
           proceedLabel={
             isAwaitingFileApproval
@@ -418,9 +562,11 @@ export default function UmtUpdateEditTab({
                     : !securityAdvisoryReady
                       ? isSecurityAdvisory && securityAdvisoryDirty
                         ? "Save your security advisory changes before proceeding."
-                        : "A security update needs at least one security advisory before proceeding."
+                        : "A security update needs at least one security advisory before UAT Staging. Add it in the Security Advisory step."
                       : !integrationTestsReady
-                        ? "Every product needs a Test PR or an ignore reason before proceeding (or a Helm Chart Tag for a containerized update)."
+                        ? movesToUatStaging
+                          ? "Every product needs a Test PR or an ignore reason before UAT Staging (or a Helm Chart Tag for a containerized update). Add them in the Integration Tests step."
+                          : "Every product needs a Test PR or an ignore reason before proceeding (or a Helm Chart Tag for a containerized update)."
                         : !testingReady
                           ? isHotfixRelease
                             ? "The integration tests must pass before release. A lead or admin can release without a pass, with a reason."
@@ -449,7 +595,10 @@ export default function UmtUpdateEditTab({
             label: action.label,
             color: action.color,
             disabled: isPromotionRunning,
-            onClick: () => void handleDemote(action.targetLifecycleState),
+            onClick: () =>
+              isShownStepDirty
+                ? setPendingDemoteTarget(action.targetLifecycleState)
+                : void handleDemote(action.targetLifecycleState),
           }))}
           demoteLoading={transition.isPending}
         />
@@ -468,6 +617,35 @@ export default function UmtUpdateEditTab({
         onCancel={() => setIsUnanalyzedConfirmOpen(false)}
         onConfirm={() => void handleProceed({ unanalyzed: true })}
       />
+      <UmtStepConfirmDialog
+        open={pendingStepIndex !== null || pendingDemoteTarget !== null}
+        title="Unsaved Changes"
+        message="This step has changes that haven't been saved. Leaving it discards them."
+        confirmLabel="Discard Changes"
+        onCancel={() => {
+          setPendingStepIndex(null);
+          setPendingDemoteTarget(null);
+        }}
+        onConfirm={() => {
+          if (pendingDemoteTarget) {
+            setPendingDemoteTarget(null);
+            void handleDemote(pendingDemoteTarget);
+          } else if (pendingStepIndex !== null) {
+            goToStep(pendingStepIndex);
+          }
+        }}
+      />
+      {stepDemote && stepDemoteIndex !== null && (
+        <UmtStepConfirmDialog
+          open
+          title={`${stepDemote.label}?`}
+          message={stepDemoteMessage(stepDemoteIndex)}
+          confirmLabel={stepDemote.label}
+          loading={transition.isPending}
+          onCancel={() => setStepDemoteRequest(null)}
+          onConfirm={() => void handleStepDemote(stepDemoteIndex)}
+        />
+      )}
       <UmtIgnoredFilesDialog
         open={isIgnoredFilesConfirmOpen}
         files={ignoredFilePaths}

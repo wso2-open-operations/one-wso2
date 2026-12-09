@@ -268,46 +268,101 @@ describe("Security Advisory", () => {
     expect(screen.getByTestId("step-security-advisory")).toBeInTheDocument();
   });
 
-  // A security update must have its advisory before StagingRequested: once it
-  // is in Staging, no step here can add one.
-  it("holds Security Advisory's Next until an advisory is saved", () => {
+  // Staging tests and advisory approval both take time, so the advisory is
+  // only needed for UATStaging, where the backend checks it.
+  it("lets Security Advisory's Next through without an advisory", () => {
     persistStep("security-advisory");
     renderTab(security({ securityAdvisories: [] }));
 
     expect(screen.getByTestId("step-security-advisory")).toBeInTheDocument();
-    expect(forwardButton()).toBeDisabled();
-    expect(screen.getByText(/needs at least one security advisory/)).toBeInTheDocument();
-  });
-
-  it("lets Security Advisory's Next through once an advisory is saved", () => {
-    persistStep("security-advisory");
-    renderTab(security({ securityAdvisories: [{ securityAdvisoryName: "WSO2-2026-1234" }] }));
-
     expect(forwardButton()).toBeEnabled();
   });
 
-  // Integration Tests fires ProductAnalyzed → StagingRequested, and a
-  // persisted step pointer can land on it without passing Security Advisory.
-  it("holds Proceed out of ProductAnalyzed while a security update has no advisory", () => {
+  it("sends StagingRequested for a security update with no advisory", async () => {
     persistStep("integration-tests");
     renderTab(security({ securityAdvisories: [{ securityAdvisoryName: "  " }] }));
-
-    expect(forwardButton()).toBeDisabled();
-    expect(screen.getByText(/needs at least one security advisory/)).toBeInTheDocument();
-  });
-
-  it("sends StagingRequested for a security update that has its advisory", async () => {
-    persistStep("integration-tests");
-    renderTab(security({ securityAdvisories: [{ securityAdvisoryName: "WSO2-2026-1234" }] }));
 
     await userEvent.click(forwardButton());
 
     expect(state.transition).toHaveBeenCalledWith("StagingRequested");
   });
 
+  it("holds Validate's Proceed into UATStaging while a security update has no advisory", () => {
+    persistStep("validate", "Staging");
+    renderTab(security({ lifecycleState: "Staging", promoteStages: ["UATStaging"], securityAdvisories: [] }));
+
+    expect(forwardButton()).toBeDisabled();
+    expect(screen.getByText(/needs at least one security advisory before UAT Staging/)).toBeInTheDocument();
+  });
+
+  it("holds File Approval's hand-off at Staging while a security update has no advisory", () => {
+    state.additionalFileOperations = [{ file: "repository/components/dropins/a.jar", operation: "Added" }];
+    persistStep("file-approval", "Staging");
+    renderTab(security({ lifecycleState: "Staging", promoteStages: ["UATStaging"], securityAdvisories: [] }));
+
+    expect(forwardButton()).toBeDisabled();
+    expect(screen.getByText(/needs at least one security advisory before UAT Staging/)).toBeInTheDocument();
+  });
+
+  it("lets File Approval's hand-off through once the security update has its advisory", () => {
+    state.additionalFileOperations = [{ file: "repository/components/dropins/a.jar", operation: "Added" }];
+    persistStep("file-approval", "Staging");
+    renderTab(
+      security({
+        lifecycleState: "Staging",
+        promoteStages: ["UATStaging"],
+        securityAdvisories: [{ securityAdvisoryName: "WSO2-2026-1234" }],
+      }),
+    );
+
+    expect(forwardButton()).toBeEnabled();
+  });
+
+  it("sends UATStaging for a security update that has its advisory", async () => {
+    persistStep("validate", "Staging");
+    renderTab(
+      security({
+        lifecycleState: "Staging",
+        promoteStages: ["UATStaging"],
+        securityAdvisories: [{ securityAdvisoryName: "WSO2-2026-1234" }],
+      }),
+    );
+
+    await userEvent.click(forwardButton());
+
+    expect(state.transition).toHaveBeenCalledWith("UATStaging");
+  });
+
   it("never asks a regular update for an advisory", () => {
-    persistStep("integration-tests");
-    renderTab(makeUpdate({ securityAdvisories: [] }));
+    persistStep("validate", "Staging");
+    renderTab(makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"], securityAdvisories: [] }));
+
+    expect(forwardButton()).toBeEnabled();
+  });
+});
+
+// The backend checks every product for a Test PR or an ignore reason on
+// Staging → UATStaging. Products added on the way into Staging have neither.
+describe("Test PRs on the way into UATStaging", () => {
+  const NO_TEST_PR: UmtUpdateProduct = { ...COMPLETE, productId: 3, testPr: "", ignoreTestReason: "" };
+
+  it("hold Validate's Proceed while a product has neither, and say where to add them", () => {
+    persistStep("validate", "Staging");
+    renderTab(makeUpdate({ lifecycleState: "Staging", promoteStages: ["UATStaging"], products: [COMPLETE, NO_TEST_PR] }));
+
+    expect(forwardButton()).toBeDisabled();
+    expect(screen.getByText(/before UAT Staging .*Add them in the Integration Tests step/)).toBeInTheDocument();
+  });
+
+  it("let Validate's Proceed through once every product has one", () => {
+    persistStep("validate", "Staging");
+    renderTab(
+      makeUpdate({
+        lifecycleState: "Staging",
+        promoteStages: ["UATStaging"],
+        products: [COMPLETE, { ...NO_TEST_PR, ignoreTestReason: "Covered by product-apim tests." }],
+      }),
+    );
 
     expect(forwardButton()).toBeEnabled();
   });

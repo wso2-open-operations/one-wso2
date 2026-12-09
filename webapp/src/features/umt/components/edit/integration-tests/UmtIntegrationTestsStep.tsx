@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, Chip, Divider, FormControlLabel, Paper, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
@@ -44,7 +44,19 @@ function seedReasonDrafts(products: ProductWithId[]): Record<string, string> {
   return Object.fromEntries(products.map((p) => [String(p.productId), p.ignoreTestReason ?? ""]));
 }
 
-export default function UmtIntegrationTestsStep({ id, update }: { id: string; update: UmtUpdateSummary }) {
+function seedHelmChartTagDrafts(products: ProductWithId[]): Record<string, string> {
+  return Object.fromEntries(products.map((p) => [String(p.productId), p.helmChartTag ?? ""]));
+}
+
+export default function UmtIntegrationTestsStep({
+  id,
+  update,
+  onDirtyChange,
+}: {
+  id: string;
+  update: UmtUpdateSummary;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const { showSuccess, showError } = useNotifications();
   const saveMutation = useUmtSaveIntegrationTests(id);
   const isContainerizedUpdate = update.isContainerizedUpdate ?? false;
@@ -63,7 +75,9 @@ export default function UmtIntegrationTestsStep({ id, update }: { id: string; up
   const [reasonDrafts, setReasonDrafts] = useState<Record<string, string>>(() =>
     seedReasonDrafts(products),
   );
-  const [helmChartTagDraft, setHelmChartTagDraft] = useState(() => products[0]?.helmChartTag ?? "");
+  const [helmChartTagDrafts, setHelmChartTagDrafts] = useState<Record<string, string>>(() =>
+    seedHelmChartTagDrafts(products),
+  );
 
   // Reseed on a confirmed save (isDirty cleared, then the next `products`
   // reference picks up the saved server state) or a different update — never
@@ -82,8 +96,13 @@ export default function UmtIntegrationTestsStep({ id, update }: { id: string; up
     setTestPrDrafts(seedTestPrDrafts(products));
     setIgnoreDrafts(seedIgnoreDrafts(products));
     setReasonDrafts(seedReasonDrafts(products));
-    setHelmChartTagDraft(products[0]?.helmChartTag ?? "");
+    setHelmChartTagDrafts(seedHelmChartTagDrafts(products));
   }
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const draftRows: UmtIntegrationTestDraftRow[] = products.map((p) => {
     const key = String(p.productId);
@@ -91,15 +110,11 @@ export default function UmtIntegrationTestsStep({ id, update }: { id: string; up
       testPr: testPrDrafts[key] ?? "",
       isIgnored: ignoreDrafts[key] ?? false,
       ignoreReason: reasonDrafts[key] ?? "",
+      helmChartTag: helmChartTagDrafts[key] ?? "",
     };
   });
 
-  const isSaveDisabled = isIntegrationTestsSaveDisabled({
-    isDirty,
-    isContainerizedUpdate,
-    helmChartTag: helmChartTagDraft,
-    rows: draftRows,
-  });
+  const isSaveDisabled = isIntegrationTestsSaveDisabled({ isDirty, isContainerizedUpdate, rows: draftRows });
 
   async function handleSave() {
     const payload: UmtProductIntegrationTestRequest[] = products.map((product) => {
@@ -111,7 +126,7 @@ export default function UmtIntegrationTestsStep({ id, update }: { id: string; up
         instruction: product.instruction ?? "",
         testPr: isContainerizedUpdate ? "" : ignored ? "" : testPrDrafts[key] ?? "",
         ignoreTestReason: isContainerizedUpdate ? "" : ignored ? reasonDrafts[key] ?? "" : "",
-        helmChartTag: isContainerizedUpdate ? helmChartTagDraft : "",
+        helmChartTag: isContainerizedUpdate ? helmChartTagDrafts[key] ?? "" : "",
       };
     });
     try {
@@ -125,82 +140,84 @@ export default function UmtIntegrationTestsStep({ id, update }: { id: string; up
 
   return (
     <Stack spacing={3}>
-      {isContainerizedUpdate ? (
-        <TextField
-          label="Helm Chart Tag"
-          value={helmChartTagDraft}
-          onChange={(event) => {
-            setHelmChartTagDraft(event.target.value);
-            setIsDirty(true);
-          }}
-          fullWidth
-        />
-      ) : (
-        <Stack spacing={2}>
-          {umtCompatibleInitialFirst(products).map((product) => {
-            const key = String(product.productId);
-            const isIgnored = ignoreDrafts[key] ?? false;
-            const testPrError = isIgnored ? undefined : umtTestPrError(testPrDrafts[key] ?? "");
-            return (
-              <Paper key={key} variant="outlined" sx={{ p: 2 }}>
-                <Stack spacing={1.5}>
-                  <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                    <Typography variant="h6">
-                      {product.product?.name ?? "N/A"} - {product.product?.version ?? "N/A"}
-                    </Typography>
-                    {(product.type === UMT_PRODUCT_TYPE.compatibleInitial || product.type === UMT_PRODUCT_TYPE.compatible) && (
-                      <Chip
-                        label={product.type === UMT_PRODUCT_TYPE.compatibleInitial ? "Compatible Initial" : "Compatible"}
-                        size="small"
-                      />
-                    )}
-                  </Stack>
-                  <TextField
-                    label="Test PR"
-                    value={testPrDrafts[key] ?? ""}
-                    onChange={(event) => {
-                      setTestPrDrafts((prev) => ({ ...prev, [key]: event.target.value }));
-                      setIsDirty(true);
-                    }}
-                    disabled={isIgnored}
-                    error={Boolean(testPrError)}
-                    helperText={testPrError}
-                    fullWidth
-                    multiline
-                  />
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={isIgnored}
-                        onChange={(event) => {
-                          const checked = event.target.checked;
-                          setIgnoreDrafts((prev) => ({ ...prev, [key]: checked }));
-                          if (checked) setTestPrDrafts((prev) => ({ ...prev, [key]: "" }));
-                          if (!checked) setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
-                          setIsDirty(true);
-                        }}
-                      />
-                    }
-                    label="Ignore Test"
-                  />
-                  {isIgnored && (
-                    <TextField
-                      label="Ignore Test Reason"
-                      value={reasonDrafts[key] ?? ""}
-                      onChange={(event) => {
-                        setReasonDrafts((prev) => ({ ...prev, [key]: event.target.value }));
-                        setIsDirty(true);
-                      }}
-                      fullWidth
-                      multiline
+      <Stack spacing={2}>
+        {umtCompatibleInitialFirst(products).map((product) => {
+          const key = String(product.productId);
+          const isIgnored = ignoreDrafts[key] ?? false;
+          const testPrError = isIgnored ? undefined : umtTestPrError(testPrDrafts[key] ?? "");
+          return (
+            <Paper key={key} variant="outlined" sx={{ p: 2 }}>
+              <Stack spacing={1.5}>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Typography variant="h6">
+                    {product.product?.name ?? "N/A"} - {product.product?.version ?? "N/A"}
+                  </Typography>
+                  {(product.type === UMT_PRODUCT_TYPE.compatibleInitial || product.type === UMT_PRODUCT_TYPE.compatible) && (
+                    <Chip
+                      label={product.type === UMT_PRODUCT_TYPE.compatibleInitial ? "Compatible Initial" : "Compatible"}
+                      size="small"
                     />
                   )}
                 </Stack>
-              </Paper>
-            );
-          })}
-        </Stack>
-      )}
+                {isContainerizedUpdate ? (
+                  <TextField
+                    label="Helm Chart Tag"
+                    value={helmChartTagDrafts[key] ?? ""}
+                    onChange={(event) => {
+                      setHelmChartTagDrafts((prev) => ({ ...prev, [key]: event.target.value }));
+                      setIsDirty(true);
+                    }}
+                    fullWidth
+                  />
+                ) : (
+                  <>
+                    <TextField
+                      label="Test PR"
+                      value={testPrDrafts[key] ?? ""}
+                      onChange={(event) => {
+                        setTestPrDrafts((prev) => ({ ...prev, [key]: event.target.value }));
+                        setIsDirty(true);
+                      }}
+                      disabled={isIgnored}
+                      error={Boolean(testPrError)}
+                      helperText={testPrError}
+                      fullWidth
+                      multiline
+                    />
+                    <FormControlLabel
+                      control={
+                        <Checkbox
+                          checked={isIgnored}
+                          onChange={(event) => {
+                            const checked = event.target.checked;
+                            setIgnoreDrafts((prev) => ({ ...prev, [key]: checked }));
+                            if (checked) setTestPrDrafts((prev) => ({ ...prev, [key]: "" }));
+                            if (!checked) setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
+                            setIsDirty(true);
+                          }}
+                        />
+                      }
+                      label="Ignore Test"
+                    />
+                    {isIgnored && (
+                      <TextField
+                        label="Ignore Test Reason"
+                        value={reasonDrafts[key] ?? ""}
+                        onChange={(event) => {
+                          setReasonDrafts((prev) => ({ ...prev, [key]: event.target.value }));
+                          setIsDirty(true);
+                        }}
+                        fullWidth
+                        multiline
+                      />
+                    )}
+                  </>
+                )}
+              </Stack>
+            </Paper>
+          );
+        })}
+      </Stack>
 
       <Divider />
 

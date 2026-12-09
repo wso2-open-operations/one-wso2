@@ -14,23 +14,52 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Step, StepLabel, Stepper } from "@wso2/oxygen-ui";
+import { Box, Step, StepButton, StepLabel, Stepper, Tooltip, Typography } from "@wso2/oxygen-ui";
 import type { UmtEditStepDefinition } from "../../lib/umtEditSteps";
 
 export default function UmtEditStepper({
   steps,
   activeIndex,
+  reopenedIndex = -1,
+  isStepClickable = () => false,
+  stepTooltip = () => undefined,
+  onStepClick,
 }: {
   steps: UmtEditStepDefinition[];
   activeIndex: number;
+  // A step opened for editing while the update stays on `activeIndex`.
+  reopenedIndex?: number;
+  isStepClickable?: (index: number) => boolean;
+  // Why a step that can't be clicked can't be opened.
+  stepTooltip?: (index: number) => string | undefined;
+  onStepClick?: (index: number) => void;
 }) {
   return (
     <Stepper activeStep={activeIndex} alternativeLabel>
-      {steps.map((step) => (
-        <Step key={step.id}>
-          <StepLabel>{step.label}</StepLabel>
-        </Step>
-      ))}
+      {steps.map((step, index) => {
+        const editing =
+          index === reopenedIndex ? <Typography variant="caption" color="primary">Editing</Typography> : undefined;
+        const tooltip = stepTooltip(index);
+        const label = <StepLabel optional={editing}>{step.label}</StepLabel>;
+        return (
+          <Step key={step.id}>
+            {onStepClick && isStepClickable(index) ? (
+              <StepButton optional={editing} onClick={() => onStepClick(index)}>
+                {step.label}
+              </StepButton>
+            ) : tooltip ? (
+              // Focusable, so keyboard users can read why the step is shut.
+              <Tooltip title={tooltip} describeChild>
+                <Box component="span" tabIndex={0} sx={{ display: "block" }}>
+                  {label}
+                </Box>
+              </Tooltip>
+            ) : (
+              label
+            )}
+          </Step>
+        );
+      })}
     </Stepper>
   );
 }
