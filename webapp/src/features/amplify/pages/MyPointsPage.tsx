@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Box,
   Button,
@@ -28,8 +28,9 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import type { ExternalShare, LedgerEntry } from "../api/amplifyTypes";
+import type { CoinConversion, ExternalShare, HistoryItem, LedgerEntry } from "../api/amplifyTypes";
 import { useAmplifyMe, useMyActivity, useMyExternalShares, useMyPoints } from "../api/useAmplifyData";
+import { useCaptureCoinsWallet } from "../api/useAmplifyMutations";
 import AmplifyShell from "../components/AmplifyShell";
 import { ReachCard } from "../components/ReachPanels";
 import { CoinMark, PlainStatus, SoftPill, warmSurfaceSx } from "../components/AmplifyTone";
@@ -42,12 +43,16 @@ import {
   ACTIVITY_STATUS_LABELS,
   activityStatus,
   activityText,
+  conversionStatusText,
+  conversionText,
   historyRows,
+  isCoinConversion,
   isCorrection,
   matchesActivityFilter,
   type ActivityFilter,
   type ActivityStatus,
 } from "../util/activity";
+import { amplifyProblemCode } from "../util/amplifyError";
 import {
   WALLETS_OFF_NOTE,
   coinsText,
@@ -55,6 +60,8 @@ import {
   nextConversion,
   progressFraction,
   rateSentence,
+  walletLine,
+  type WalletCheck,
 } from "../util/coins";
 import { localShortDate, num, shortDate } from "../util/dashboardFormat";
 import { OWN_POST_STATUS_LABELS } from "../util/ownPosts";
@@ -72,6 +79,7 @@ export const ACTIVITY_FOOTNOTE = "Something look wrong? Ask the PO team. Reactio
  */
 export default function MyPointsPage() {
   const [submitting, setSubmitting] = useState(false);
+  const walletCheck = useWalletCheckOnVisit();
   return (
     <AmplifyShell
       title="My points & Coins"
@@ -82,12 +90,31 @@ export default function MyPointsPage() {
         </Button>
       }
     >
-      <CoinsBand />
+      <CoinsBand walletCheck={walletCheck} />
       <ReachCard />
       <ActivityPanel />
       <SubmitOwnPostDialog open={submitting} onClose={() => setSubmitting(false)} />
     </AmplifyShell>
   );
+}
+
+/**
+ * Captures the caller's WSO2 Coins wallet once per visit to the page (POST /me/coins/wallet), so a wallet set up since
+ * the last visit is picked up before the next conversion. It never holds up the page; a failure only changes the
+ * wallet line. The ref keeps it to one call when React runs the effect twice in development.
+ */
+function useWalletCheckOnVisit(): WalletCheck {
+  const capture = useCaptureCoinsWallet();
+  const { mutate } = capture;
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    mutate();
+  }, [mutate]);
+  if (capture.isSuccess) return "captured";
+  if (capture.isError) return amplifyProblemCode(capture.error) === "NO_WALLET" ? "no-wallet" : "unavailable";
+  return "checking";
 }
 
 /** One line of the band's right column: a label and its number. */
@@ -105,7 +132,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 /** Coins received, progress to the next Coins and the rule, and all-time points, converted points and the next run. */
-function CoinsBand() {
+function CoinsBand({ walletCheck }: { walletCheck: WalletCheck }) {
   const all = useMyPoints("ALL");
   if (all.isError) {
     return (
@@ -117,6 +144,7 @@ function CoinsBand() {
   if (!all.data) return <Skeleton variant="rounded" height={140} sx={{ mb: 3 }} />;
   const { coins, standing } = all.data;
   const allTime = standing.points ?? 0;
+  const wallet = walletLine(coins.wallet, walletCheck);
   return (
     <Box
       component="section"
@@ -142,6 +170,11 @@ function CoinsBand() {
           <Typography variant="body2" sx={{ color: "warning.dark" }}>
             {coins.walletsEnabled ? "Sent to your WSO2 Coins wallet" : WALLETS_OFF_NOTE}
           </Typography>
+          {wallet && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, overflowWrap: "anywhere" }}>
+              {wallet}
+            </Typography>
+          )}
         </Box>
       </Box>
       <Box>
@@ -161,7 +194,7 @@ function CoinsBand() {
       </Box>
       <Box component="dl" sx={{ m: 0, display: "flex", flexDirection: "column", gap: 0.75 }}>
         <Fact label="All-time points" value={num(allTime)} />
-        <Fact label="Converted to Coins" value={num(convertedPoints(allTime, coins.heldPoints))} />
+        <Fact label="Converted to Coins" value={num(convertedPoints(allTime, coins.heldPoints, coins.carryPoints))} />
         {/* Only while wallets are on: until then no conversion runs, so a date would be a promise nothing keeps. */}
         {coins.walletsEnabled && (
           <Fact label="Next conversion" value={shortDate(nextConversion(coins.schedule).toISOString())} />
@@ -171,16 +204,19 @@ function CoinsBand() {
   );
 }
 
-/** A row of the list: a ledger row, or an own post that's waiting or was declined (no ledger row yet). */
-type ActivityItem = { kind: "ledger"; entry: LedgerEntry } | { kind: "claim"; claim: ExternalShare };
+/**
+ * A row of the list: a ledger row or a Coins conversion from the history, or an own post that's waiting or was
+ * declined (no ledger row yet).
+ */
+type ActivityItem = { kind: "history"; entry: HistoryItem } | { kind: "claim"; claim: ExternalShare };
 
-const itemDate = (i: ActivityItem) => Date.parse(i.kind === "ledger" ? i.entry.createdAt : i.claim.createdAt) || 0;
+const itemDate = (i: ActivityItem) => Date.parse(i.kind === "history" ? i.entry.createdAt : i.claim.createdAt) || 0;
 
 /**
  * The list's rows, newest first: the ledger rows loaded so far, and the own posts waiting for review or declined.
  * While older ledger pages remain, a claim older than the oldest loaded row waits for its page, so the order holds.
  */
-function activityItems(rows: LedgerEntry[], claims: ExternalShare[], complete: boolean): ActivityItem[] {
+function activityItems(rows: HistoryItem[], claims: ExternalShare[], complete: boolean): ActivityItem[] {
   const oldest = rows.length ? Math.min(...rows.map((r) => Date.parse(r.createdAt) || 0)) : 0;
   const shownClaims = claims.filter(
     (c) =>
@@ -189,7 +225,7 @@ function activityItems(rows: LedgerEntry[], claims: ExternalShare[], complete: b
   );
   return [
     ...shownClaims.map((claim) => ({ kind: "claim" as const, claim })),
-    ...rows.map((entry) => ({ kind: "ledger" as const, entry })),
+    ...rows.map((entry) => ({ kind: "history" as const, entry })),
   ].sort((a, b) => itemDate(b) - itemDate(a));
 }
 
@@ -265,6 +301,8 @@ function ActivityPanel() {
                 {shown.map((item) =>
                   item.kind === "claim" ? (
                     <ClaimRow key={`claim-${item.claim.id}`} claim={item.claim} />
+                  ) : isCoinConversion(item.entry) ? (
+                    <ConversionRow key={item.entry.reference} conversion={item.entry} />
                   ) : (
                     <LedgerRow key={item.entry.reference} entry={item.entry} />
                   ),
@@ -343,7 +381,7 @@ function Row({
   status,
 }: {
   date: string;
-  what: string;
+  what: ReactNode;
   /** A second line under the activity: the reason on a correction or a decline. */
   sub?: string | null;
   post: ReactNode;
@@ -384,6 +422,24 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
       post={entry.campaignTitle?.trim() || "—"}
       points={signedPoints(entry.points)}
       status={<StatusCell status={activityStatus(entry)} />}
+    />
+  );
+}
+
+/**
+ * A Coins conversion: "Converted to Coins" with "800 points → 80 Coins" under it, the points it took, and an
+ * "80 Coins sent" pill (a grey "Sending 80 Coins" while the transfer isn't confirmed).
+ */
+function ConversionRow({ conversion }: { conversion: CoinConversion }) {
+  const sent = conversion.conversionStatus === "SENT";
+  return (
+    <Row
+      date={shortDate(conversion.createdAt)}
+      what={<Box component="span" sx={{ fontWeight: 700 }}>Converted to Coins</Box>}
+      sub={conversionText(conversion)}
+      post="—"
+      points={signedPoints(-Math.abs(conversion.points))}
+      status={<SoftPill tone={sent ? "warning" : "neutral"}>{conversionStatusText(conversion)}</SoftPill>}
     />
   );
 }

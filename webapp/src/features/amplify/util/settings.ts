@@ -34,6 +34,10 @@ export const MAX_POSTS_PER_HOUR = "sharing.max_posts_per_hour";
 export const SPREAD_MINUTES = "sharing.spread_minutes";
 /** Least minutes between two posts of one employee; 0 = off. */
 export const PUBLISH_GAP_MINUTES = "sharing.publish_gap_minutes";
+/** Most Coins one person gets in one conversion run (`/admin/settings` only). */
+export const COIN_MAX_PER_PERSON = "coin.max_coins_per_person";
+/** Most Coins one period's conversion sends in all (`/admin/settings` only). */
+export const COIN_MAX_PER_RUN = "coin.max_coins_per_run";
 /** Own posts one person may submit per UTC day; 0 = no limit. */
 export const OWN_POST_DAILY_LIMIT = "external_share.daily_limit";
 
@@ -47,6 +51,8 @@ export interface SettingRange {
 export const SETTING_RANGES = {
   [COIN_BLOCK_POINTS]: { min: 1, max: 100_000 },
   [COIN_BLOCK_COINS]: { min: 1, max: 100_000 },
+  [COIN_MAX_PER_PERSON]: { min: 1, max: 1_000_000 },
+  [COIN_MAX_PER_RUN]: { min: 1, max: 100_000_000 },
   [OWN_POST_DAILY_LIMIT]: { min: 0, max: 50 },
   [MAX_POSTS_PER_DAY]: { min: 0, max: 10_000 },
   [MAX_POSTS_PER_HOUR]: { min: 0, max: 10_000 },
@@ -81,7 +87,7 @@ export function stringSetting(settings: readonly AmplifySetting[], key: string):
 /** The whole number a field holds, within `range`. Null for anything else (blank, a fraction, out of range). */
 export function parseWholeNumber(text: string, range: SettingRange): number | null {
   const value = text.trim();
-  if (!/^\d{1,7}$/.test(value)) return null;
+  if (!/^\d{1,9}$/.test(value)) return null;
   const n = Number(value);
   return n >= range.min && n <= range.max ? n : null;
 }

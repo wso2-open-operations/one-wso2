@@ -41,6 +41,7 @@ const h = vi.hoisted(() => ({
   setRule: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn(),
+  coinsService: null as { connected: boolean; breaker: string } | null,
 }));
 
 vi.mock("../api/useAmplifyData", async () => {
@@ -54,6 +55,7 @@ vi.mock("../api/useAmplifyData", async () => {
       h.scopes.push(scope);
       return useSyncExternalStore(subscribe, () => h.settings);
     },
+    useCoinsServiceStatus: () => ({ data: h.coinsService }),
     usePointRules: () => h.rules,
     usePointValues: () => h.values,
     useMyPoints: () => ({ data: h.walletsOn === undefined ? undefined : { coins: { walletsEnabled: h.walletsOn } } }),
@@ -74,12 +76,15 @@ vi.mock("./LinkedInPageConnection", () => ({ default: () => <div>page connection
 import AdminSettingsForm, {
   FEATURED_TOTAL_ERROR,
   FEATURED_NEEDS_APPROVAL,
+  COINS_NOT_CONNECTED,
   MANAGED_BY_ADMINS,
   MIXED_SAVED_MESSAGE,
   NEW_ACTIVITY_ONLY_NOTE,
   POINT_VALUES_SAVED_MESSAGE,
   PARTLY_SAVED_MESSAGE,
   POSTING_HELP,
+  PER_PERSON_CAP_LABEL,
+  PER_RUN_CAP_LABEL,
   SAVED_MESSAGE,
   WALLETS_HELP,
   WALLETS_ON_HELP,
@@ -139,6 +144,7 @@ beforeEach(() => {
   h.showSuccess.mockClear();
   h.showError.mockClear();
   h.walletsOn = undefined;
+  h.coinsService = null;
 });
 
 const field = (name: string) => screen.getByRole("spinbutton", { name }) as HTMLInputElement;
@@ -207,6 +213,74 @@ describe("Coins", () => {
     expect(screen.getByText(/Couldn't load the settings/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(h.settings.refetch).toHaveBeenCalled();
+  });
+});
+
+describe("the Coins service beside Send Coins to wallets", () => {
+  it("tells an admin the switch is off and the Coins service isn't connected", () => {
+    h.grants = ["CAN_ADMIN"];
+    h.coinsService = { connected: false, breaker: "NOT_CONFIGURED" };
+    load(adminSettings());
+    render(<AdminSettingsForm />);
+    expect(screen.getByText(`Off · ${COINS_NOT_CONNECTED}`)).toBeTruthy();
+  });
+
+  it("shows only On or Off once the service is connected", () => {
+    h.grants = ["CAN_ADMIN"];
+    h.coinsService = { connected: true, breaker: "CLOSED" };
+    load([...poSettings(), setting("coin.wallets_enabled", true, 4)]);
+    render(<AdminSettingsForm />);
+    expect(screen.getByText("On")).toBeTruthy();
+    expect(screen.queryByText(new RegExp(COINS_NOT_CONNECTED))).toBeNull();
+  });
+});
+
+describe("Coins limits", () => {
+  const withCaps = (): AmplifySetting[] => [
+    ...adminSettings(),
+    setting("coin.max_coins_per_person", 500, 6),
+    setting("coin.max_coins_per_run", 50000, 7),
+  ];
+
+  it("shows an admin the per-person and per-run Coins limits", () => {
+    h.grants = ["CAN_ADMIN"];
+    load(withCaps());
+    render(<AdminSettingsForm />);
+    expect(field(PER_PERSON_CAP_LABEL).value).toBe("500");
+    expect(field(PER_RUN_CAP_LABEL).value).toBe("50000");
+  });
+
+  it("leaves them out for the PO team, whose settings don't list them", () => {
+    load([...poSettings(), setting("coin.max_coins_per_person", 500, 6), setting("coin.max_coins_per_run", 50000, 7)]);
+    render(<AdminSettingsForm />);
+    expect(screen.queryByRole("spinbutton", { name: PER_PERSON_CAP_LABEL })).toBeNull();
+    expect(screen.queryByRole("spinbutton", { name: PER_RUN_CAP_LABEL })).toBeNull();
+  });
+
+  it("saves changed limits to /admin/settings with their versions", async () => {
+    h.grants = ["CAN_ADMIN"];
+    load(withCaps());
+    render(<AdminSettingsForm />);
+    fireEvent.change(field(PER_PERSON_CAP_LABEL), { target: { value: "200" } });
+    fireEvent.change(field(PER_RUN_CAP_LABEL), { target: { value: "20000" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.saveSettings).toHaveBeenCalled());
+    expect(h.saveSettings.mock.calls[0][0]).toEqual({
+      scope: "admin",
+      changes: [
+        { key: "coin.max_coins_per_person", value: 200, version: 6 },
+        { key: "coin.max_coins_per_run", value: 20000, version: 7 },
+      ],
+    });
+  });
+
+  it("won't save a limit below 1", () => {
+    h.grants = ["CAN_ADMIN"];
+    load(withCaps());
+    render(<AdminSettingsForm />);
+    fireEvent.change(field(PER_PERSON_CAP_LABEL), { target: { value: "0" } });
+    expect(saveButton().disabled).toBe(true);
+    expect(screen.getByText("Use a whole number of at least 1.")).toBeTruthy();
   });
 });
 

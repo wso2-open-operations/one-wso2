@@ -20,7 +20,14 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { LinkedinIcon } from "@components/icons/LinkedinIcon";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { AmplifySetting, CoinSchedule, PointAction, PointRule, PointValues } from "../api/amplifyTypes";
-import { useAmplifySettings, useMyPoints, usePointRules, usePointValues, type SettingsScope } from "../api/useAmplifyData";
+import {
+  useAmplifySettings,
+  useCoinsServiceStatus,
+  useMyPoints,
+  usePointRules,
+  usePointValues,
+  type SettingsScope,
+} from "../api/useAmplifyData";
 import { useAmplifyGrant } from "../api/useAmplifyEditorAccess";
 import { useSaveSettings, useSetPointRule } from "../api/useAmplifyMutations";
 import { SETTINGS_CONFLICT_MESSAGE, describeAmplifyError } from "../util/amplifyError";
@@ -30,6 +37,8 @@ import { MAX_RULE_POINTS, parseRulePoints } from "../util/points";
 import {
   COIN_BLOCK_COINS,
   COIN_BLOCK_POINTS,
+  COIN_MAX_PER_PERSON,
+  COIN_MAX_PER_RUN,
   COIN_SCHEDULE,
   COIN_WALLETS_ENABLED,
   OWN_POST_DAILY_LIMIT,
@@ -60,6 +69,14 @@ export const WALLETS_ON_HELP = "On: verified points convert on the schedule and 
 
 /** Under the point values when approval plus the featured extra is over the most one rule can award. */
 export const FEATURED_TOTAL_ERROR = `Own post approved plus the featured extra can't be more than ${MAX_RULE_POINTS.toLocaleString("en-US")}.`;
+/** The two Coins limits admins set under Send Coins to wallets. */
+export const PER_PERSON_CAP_LABEL = "Coins per run, one person";
+export const PER_RUN_CAP_LABEL = "Coins per run, all employees";
+/** The help under the per-person limit. */
+export const CAPS_HELP = "Points a limit holds back carry over to the next run.";
+
+/** Beside the wallet switch, for an admin, while the WSO2 Coins service isn't set up (`coins.connected` false). */
+export const COINS_NOT_CONNECTED = "Coins service not connected";
 
 /** Beside the wallet switch for the PO team, who see it but can't change it. */
 export const MANAGED_BY_ADMINS = "Managed by admins";
@@ -266,10 +283,11 @@ function NumberBox({
 }
 
 /**
- * Amplify Admin's settings: Coins, Point values and the own-post daily limit, and for admins the LinkedIn page
- * connection (its own Connect and Disconnect) and the Amplify posting switch (`sharing.enabled`), with one Discard
- * and one Save changes for the settings. Coins and the own-post limit show to `CAN_POINT_RULES` or `CAN_ADMIN`,
- * through `/admin/settings` for an admin and `/po/settings` otherwise (the PO team sees the wallet switch but only admins change it). Point
+ * Amplify Admin's settings: Coins (with the per-run Coins limits, admins only), Point values and the own-post daily
+ * limit, and for admins the LinkedIn page connection (its own Connect and Disconnect) and the Amplify posting switch
+ * (`sharing.enabled`), with one Discard and one Save changes for the settings. Coins and the own-post limit show to
+ * `CAN_POINT_RULES` or `CAN_ADMIN`, through `/admin/settings` for an admin and `/po/settings` otherwise (the PO team
+ * sees the wallet switch but only admins change it). Point
  * values are edited by `CAN_POINT_RULES` (POST /po/point-rules); an admin without it sees them read-only.
  */
 export default function AdminSettingsForm() {
@@ -277,6 +295,7 @@ export default function AdminSettingsForm() {
   const po = useAmplifyGrant("CAN_POINT_RULES");
   const scope: SettingsScope = admin.hasAccess ? "admin" : "po";
   const settings = useAmplifySettings(scope, admin.hasAccess || po.hasAccess);
+  const coinsService = useCoinsServiceStatus(admin.hasAccess);
   const rules = usePointRules(po.hasAccess);
   const values = usePointValues();
   const walletsOn = useMyPoints("ALL").data?.coins.walletsEnabled ?? null;
@@ -324,6 +343,7 @@ export default function AdminSettingsForm() {
         setHeldKey(null);
         setResets((n) => n + 1);
       }}
+      coinsNotConnected={admin.hasAccess && coinsService.data?.connected === false}
     />
   );
 }
@@ -338,6 +358,7 @@ function AdminForm({
   walletsOn,
   onSaveStart,
   onSaveEnd,
+  coinsNotConnected,
   onDiscard,
 }: {
   settings: AmplifySetting[];
@@ -351,6 +372,8 @@ function AdminForm({
   onSaveStart: () => void;
   /** `keep` is true when a point value failed to save: the form keeps what's typed. */
   onSaveEnd: (keep: boolean) => void;
+  /** An admin's view while the WSO2 Coins service isn't set up. */
+  coinsNotConnected: boolean;
   onDiscard: () => void;
 }) {
   const saveSettings = useSaveSettings();
@@ -364,6 +387,8 @@ function AdminForm({
   const savedWallets = booleanSetting(settings, COIN_WALLETS_ENABLED);
   const savedLimit = numberSetting(settings, OWN_POST_DAILY_LIMIT);
   const savedPosting = scope === "admin" ? booleanSetting(settings, SHARING_ENABLED) : null;
+  const savedPerPerson = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_PERSON) : null;
+  const savedPerRun = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_RUN) : null;
   const [pointsText, setPointsText] = useState(savedPoints === null ? "" : String(savedPoints));
   const [coinsText, setCoinsText] = useState(savedCoins === null ? "" : String(savedCoins));
   const [schedule, setSchedule] = useState<CoinSchedule>(isCoinSchedule(savedSchedule) ? savedSchedule : "MONTHLY");
@@ -383,9 +408,11 @@ function AdminForm({
   );
   const savedSpread = scope === "admin" ? numberSetting(settings, SPREAD_MINUTES) : null;
   const [spreadText, setSpreadText] = useState(spreadHoursText(savedSpread));
+  const [perPersonText, setPerPersonText] = useState(savedPerPerson === null ? "" : String(savedPerPerson));
+  const [perRunText, setPerRunText] = useState(savedPerRun === null ? "" : String(savedPerRun));
   const [valueTexts, setValueTexts] = useState<ValueTexts>(() => savedValueTexts(savedValues));
   // What the fields held when the form opened: only fields edited since then are saved or count as a draft.
-  const [start] = useState(() => ({ pointsText, coinsText, schedule, wallets, limitText, posting, limitTexts, spreadText, valueTexts }));
+  const [start] = useState(() => ({ pointsText, coinsText, schedule, wallets, limitText, posting, limitTexts, spreadText, perPersonText, perRunText, valueTexts }));
 
   const coinsAvailable = savedPoints !== null && savedCoins !== null && isCoinSchedule(savedSchedule);
   const blockPoints = parseWholeNumber(pointsText, SETTING_RANGES[COIN_BLOCK_POINTS]);
@@ -416,14 +443,22 @@ function AdminForm({
   const spreadValid = savedSpread === null || spreadUnchanged || spreadHours !== null;
   const postingCard = savedPosting !== null || savedSpread !== null || POSTING_LIMITS.some((k) => savedLimits[k] !== null);
 
+  const perPerson = savedPerPerson === null ? null : parseWholeNumber(perPersonText, SETTING_RANGES[COIN_MAX_PER_PERSON]);
+  const perRun = savedPerRun === null ? null : parseWholeNumber(perRunText, SETTING_RANGES[COIN_MAX_PER_RUN]);
+  const capsValid = (savedPerPerson === null || perPerson !== null) && (savedPerRun === null || perRun !== null);
+  const perPersonEdited = perPersonText.trim() !== start.perPersonText.trim();
+  const perRunEdited = perRunText.trim() !== start.perRunText.trim();
+
   const settingsChanges =
-    rateValid && limitValid && limitsValid && spreadValid
+    rateValid && limitValid && limitsValid && spreadValid && capsValid
       ? settingChanges(settings, {
           // Only what was edited is sent, so a value someone else changed since isn't put back with its new version.
           ...(coinsAvailable && rateEdited && blockPoints !== null && blockCoins !== null
             ? { [COIN_BLOCK_POINTS]: blockPoints, [COIN_BLOCK_COINS]: blockCoins, [COIN_SCHEDULE]: schedule }
             : {}),
           ...(canSwitch && walletsEdited ? { [COIN_WALLETS_ENABLED]: wallets } : {}),
+          ...(perPerson !== null && perPersonEdited ? { [COIN_MAX_PER_PERSON]: perPerson } : {}),
+          ...(perRun !== null && perRunEdited ? { [COIN_MAX_PER_RUN]: perRun } : {}),
           ...(limit !== null && limitEdited ? { [OWN_POST_DAILY_LIMIT]: limit } : {}),
           ...(savedPosting !== null && postingEdited ? { [SHARING_ENABLED]: posting } : {}),
           ...Object.fromEntries(
@@ -435,7 +470,7 @@ function AdminForm({
         })
       : [];
   const ruleChanges = canEditValues ? pointValueChanges(savedValues, valueTexts, start.valueTexts) : [];
-  const valid = rateValid && limitValid && limitsValid && spreadValid && ruleChanges !== null;
+  const valid = rateValid && limitValid && limitsValid && spreadValid && capsValid && ruleChanges !== null;
   const dirty = settingsChanges.length > 0 || (ruleChanges?.length ?? 0) > 0;
   // A draft can be invalid (nothing to save) and still be something to discard.
   const drafted =
@@ -445,6 +480,8 @@ function AdminForm({
     postingEdited ||
     limitsEdited ||
     spreadEdited ||
+    perPersonEdited ||
+    perRunEdited ||
     VALUE_FIELDS.some(({ key }) => valueTexts[key].trim() !== start.valueTexts[key].trim());
   const example = blockPoints !== null && blockCoins !== null ? rateExample(blockPoints, blockCoins) : null;
 
@@ -561,10 +598,42 @@ function AdminForm({
             />
             <Typography variant="body2" sx={{ fontWeight: 700, color: walletsShown === null ? "text.secondary" : walletsShown ? "success.main" : "warning.dark" }}>
               {walletsShown === null ? "Checking…" : walletsShown ? "On" : "Off"}
+              {coinsNotConnected && ` · ${COINS_NOT_CONNECTED}`}
               {!canSwitch && ` · ${MANAGED_BY_ADMINS}`}
             </Typography>
           </Box>
         </Box>
+        {savedPerPerson !== null && (
+          <Row label={PER_PERSON_CAP_LABEL} help={CAPS_HELP}>
+            <NumberBox
+              label={PER_PERSON_CAP_LABEL}
+              value={perPersonText}
+              onChange={setPerPersonText}
+              error={perPerson === null}
+              disabled={busy}
+              min={SETTING_RANGES[COIN_MAX_PER_PERSON].min}
+              max={SETTING_RANGES[COIN_MAX_PER_PERSON].max}
+            />
+          </Row>
+        )}
+        {savedPerRun !== null && (
+          <Row label={PER_RUN_CAP_LABEL}>
+            <NumberBox
+              label={PER_RUN_CAP_LABEL}
+              value={perRunText}
+              onChange={setPerRunText}
+              error={perRun === null}
+              disabled={busy}
+              min={SETTING_RANGES[COIN_MAX_PER_RUN].min}
+              max={SETTING_RANGES[COIN_MAX_PER_RUN].max}
+            />
+          </Row>
+        )}
+        {!capsValid && (
+          <Typography variant="caption" color="error" sx={{ display: "block", mb: 1 }}>
+            Use a whole number of at least 1.
+          </Typography>
+        )}
         {example && (
           <Box
             role="status"
