@@ -3240,6 +3240,11 @@ export const echoServiceUrls = {
   meetingCoverage: `${echoBackendUrl}/meetings/coverage`,
   // Queues a new extraction run for one meeting. 202, no body worth reading.
   reanalyse: (meetingId: number): string => `${echoBackendUrl}/meetings/${meetingId}/reanalyse`,
+  // A call's public links for customers ("Share externally"): GET lists, POST makes one.
+  shares: (meetingId: number): string => `${echoBackendUrl}/meetings/${meetingId}/shares`,
+  // DELETE turns one link off.
+  share: (meetingId: number, shareId: number): string =>
+    `${echoBackendUrl}/meetings/${meetingId}/shares/${shareId}`,
   deals: `${echoBackendUrl}/deals`,
   deal: (opportunityId: string): string =>
     `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}`,

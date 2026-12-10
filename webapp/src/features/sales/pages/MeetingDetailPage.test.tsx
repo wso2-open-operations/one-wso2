@@ -88,6 +88,15 @@ vi.mock("../components/SmartNotesPanel", () => ({
   default: ({ smartNoteId }: { smartNoteId?: number }) => <div>smart notes {smartNoteId ?? "default"}</div>,
 }));
 vi.mock("../components/TranscriptPanel", () => ({ default: () => <div>transcript pane</div> }));
+// Share externally: echo-backend answers only someone allowed to share the call.
+const sharing = { allowed: false };
+vi.mock("../share/useShares", () => ({
+  useCallShares: () =>
+    sharing.allowed
+      ? { isSuccess: true, data: { recordings: [], hasTranscript: false, hasSmartNotes: false, links: [] } }
+      : { isSuccess: false, data: undefined },
+}));
+vi.mock("../share/ShareExternallyTab", () => ({ default: () => <div>share pane</div> }));
 vi.mock("../meddpicc/components/CallMeddpiccStrip", () => ({ default: () => <div>strip</div> }));
 vi.mock("../meddpicc/components/CallMeddpiccTab", () => ({
   default: ({
@@ -145,6 +154,25 @@ beforeEach(() => {
 const part = (id: number): Part => ({ id, startTime: null, endTime: null, state: "ATTACHED" });
 
 describe("MeetingDetailPage tabs", () => {
+  it("shows Share externally only to someone allowed to share, last", () => {
+    renderAt("/sales/meetings/7?tab=share");
+    expect(screen.queryByRole("tab", { name: "Share externally" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens Share externally for someone allowed to share", () => {
+    sharing.allowed = true;
+    try {
+      renderAt("/sales/meetings/7?tab=share");
+      const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
+      expect(tabs[tabs.length - 1]).toBe("Share externally");
+      expect(screen.getByRole("tab", { name: "Share externally" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByText("share pane")).toBeInTheDocument();
+    } finally {
+      sharing.allowed = false;
+    }
+  });
+
   it("opens on Summary by default", () => {
     renderAt("/sales/meetings/7");
     expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");

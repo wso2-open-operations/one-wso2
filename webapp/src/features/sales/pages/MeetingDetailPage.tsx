@@ -37,6 +37,8 @@ import RecordingPlayer, { type RecordingPlayerHandle } from "../components/Recor
 import TranscriptPanel, { type TranscriptSection } from "../components/TranscriptPanel";
 import { attachedParts, partLabel, placeLine, placeSecond, type LinePlace } from "../util/meetingParts";
 import SmartNotesPanel from "../components/SmartNotesPanel";
+import ShareExternallyTab from "../share/ShareExternallyTab";
+import { useCallShares } from "../share/useShares";
 import SpeakerTimeline from "../components/SpeakerTimeline";
 import { describeError, isForbidden } from "../util/salesError";
 import { useCallMeddpicc } from "../meddpicc/api/useCallMeddpicc";
@@ -185,6 +187,10 @@ export default function MeetingDetailPage() {
   // The call's MEDDPICC: the strip above the columns, the MEDDPICC tab, and the evidence
   // markers on the timeline all read this one answer.
   const call = useCallMeddpicc(meeting);
+  // Share externally: echo-backend answers only someone allowed to share this call (its host,
+  // the Opportunity's or Account's owner, or a sales admin), so the tab shows only on an answer.
+  const shares = useCallShares(meeting ? meeting.meetingId : null);
+  const canShare = shares.isSuccess;
   // Analyse again, from the MEDDPICC tab, for an admin or the call's host, as far as this
   // app can tell. The backend also lets the Opportunity owner in, and is the one that decides.
   const gate = useSalesGate();
@@ -218,7 +224,8 @@ export default function MeetingDetailPage() {
     ? (requestedTab as MeetingTab)
     : "summary";
   // Without the MEDDPICC backend there is no MEDDPICC tab to open.
-  const tab: MeetingTab = asked === "meddpicc" && !call.configured ? "summary" : asked;
+  const tab: MeetingTab =
+    (asked === "meddpicc" && !call.configured) || (asked === "share" && !canShare) ? "summary" : asked;
   const rawLetter = searchParams.get("letter");
   const focusLetter =
     tab === "meddpicc" && rawLetter && (LETTER_KEYS as readonly string[]).includes(rawLetter)
@@ -318,6 +325,9 @@ export default function MeetingDetailPage() {
                     out when the MEDDPICC backend is not configured. */}
                 {call.configured && <Tab value="meddpicc" label="MEDDPICC" />}
                 <Tab value="transcript" label="Transcript" />
+                {/* Last: sending the call to a customer comes after reading it. Only for someone
+                    echo-backend lets share it. */}
+                {canShare && <Tab value="share" label="Share externally" />}
               </Tabs>
 
               {/* Each panel is mounted only while selected, so opening a meeting does not
@@ -397,6 +407,10 @@ export default function MeetingDetailPage() {
                   onOpenDeal={openDeal}
                   reanalysis={reanalysis}
                 />
+              )}
+
+              {tab === "share" && shares.data && (
+                <ShareExternallyTab meetingId={meeting.meetingId} shares={shares.data} />
               )}
 
               {tab === "transcript" && (
