@@ -323,6 +323,69 @@ describe("an existing product", () => {
     expect(await screen.findByText(/Options saved/)).toBeInTheDocument();
   });
 
+  it("gives the values of an option named like a colour a swatch, picked with the colour picker", async () => {
+    // jsdom has no colour picker to open.
+    const showPicker = vi.fn();
+    Object.defineProperty(HTMLInputElement.prototype, "showPicker", { configurable: true, value: showPicker });
+    try {
+      backend();
+      http.authedPut.mockResolvedValue(adminProduct());
+      renderPage();
+      const options = await screen.findByRole("region", { name: "Options" });
+      expect(within(options).queryByRole("button", { name: /^Add a swatch/ })).not.toBeInTheDocument();
+
+      await userEvent.click(within(options).getByRole("button", { name: "Add option" }));
+      const names = within(options).getAllByRole("textbox", { name: "Option name" });
+      await userEvent.type(names[names.length - 1], "Colour");
+      await userEvent.type(within(options).getByRole("textbox", { name: "Colour value 1" }), "Navy");
+      await userEvent.click(within(options).getByRole("button", { name: "Add a swatch for Navy" }));
+      const swatch = within(options).getByLabelText("Swatch for Navy");
+      expect(swatch).toHaveFocus();
+      expect(showPicker).toHaveBeenCalledTimes(1);
+      fireEvent.change(swatch, { target: { value: "#1a2b3c" } });
+      expect(within(options).getByText("#1A2B3C")).toBeInTheDocument();
+
+      await userEvent.click(within(options).getByRole("button", { name: "Save options" }));
+      expect(http.authedPut).toHaveBeenCalledWith("/admin/products/p-hoodie/options", "token", {
+        options: [
+          { name: "Size", values: [{ value: "S" }, { value: "M" }] },
+          { name: "Colour", values: [{ value: "Navy", swatchHex: "#1A2B3C" }] },
+        ],
+      });
+    } finally {
+      delete (HTMLInputElement.prototype as { showPicker?: unknown }).showPicker;
+    }
+  });
+
+  it("removes a swatch, and keeps one in sight on an option not named like a colour", async () => {
+    backend(
+      adminProduct({
+        options: [
+          { name: "Colour", values: [{ id: "black", value: "Black", swatchHex: "#111111" }] },
+          { name: "Finish", values: [{ id: "matte", value: "Matte", swatchHex: "#222222" }] },
+        ],
+      }),
+    );
+    http.authedPut.mockResolvedValue(adminProduct());
+    renderPage();
+    const options = await screen.findByRole("region", { name: "Options" });
+    expect(within(options).getByLabelText("Swatch for Matte")).toHaveValue("#222222");
+
+    await userEvent.click(within(options).getByRole("button", { name: "Remove the swatch for Black" }));
+    expect(within(options).getByRole("button", { name: "Add a swatch for Black" })).toBeInTheDocument();
+    await userEvent.click(within(options).getByRole("button", { name: "Remove the swatch for Matte" }));
+    // Finish isn't named like a colour, so with its last swatch gone the field goes too.
+    expect(within(options).queryByRole("button", { name: "Add a swatch for Matte" })).not.toBeInTheDocument();
+
+    await userEvent.click(within(options).getByRole("button", { name: "Save options" }));
+    expect(http.authedPut).toHaveBeenCalledWith("/admin/products/p-hoodie/options", "token", {
+      options: [
+        { name: "Colour", values: [{ value: "Black" }] },
+        { name: "Finish", values: [{ value: "Matte" }] },
+      ],
+    });
+  });
+
   it("gives each options save its notice's full time, even when nothing changed in between", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

@@ -17,6 +17,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkOptions,
+  isColourOption,
   checkProductForm,
   EMPTY_PRODUCT_FORM,
   productFormOf,
@@ -146,5 +147,12 @@ describe("checkOptions", () => {
         { name: "size", values: [{ value: "M", swatchHex: "" }] },
       ]),
     ).toBe("There are two options called Size.");
+  });
+});
+
+describe("isColourOption", () => {
+  it("knows an option named like a colour, in either spelling", () => {
+    for (const name of ["Colour", "color", "Colours", "Strap colour"]) expect(isColourOption(name)).toBe(true);
+    for (const name of ["Size", "Finish", ""]) expect(isColourOption(name)).toBe(false);
   });
 });

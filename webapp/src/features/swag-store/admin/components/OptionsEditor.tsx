@@ -18,9 +18,10 @@ import { useState, type JSX } from "react";
 import { Alert, Box, Button, CircularProgress, IconButton, TextField, Typography } from "@wso2/oxygen-ui";
 import { PlusIcon, Trash2Icon } from "@wso2/oxygen-ui-icons-react";
 import type { SwagStoreAdminProduct } from "../../api/swagStoreTypes";
-import { checkOptions, type OptionDraft } from "../../util/productForm";
+import { checkOptions, isColourOption, type OptionDraft } from "../../util/productForm";
 import { messageFor } from "../../util/swagStoreError";
 import { useSetOptions } from "../api/useAdminMutations";
+import SwatchField from "./SwatchField";
 
 type ValueRow = OptionDraft["values"][number] & { readonly key: string };
 /** A draft option with stable React keys, so removing a row keeps focus on the rows that stay. */
@@ -29,6 +30,12 @@ type OptionRow = Omit<OptionDraft, "values"> & { readonly key: string; values: V
 let lastKey = 0;
 const newKey = (): string => `row-${++lastKey}`;
 const valueRow = (value = "", swatchHex = ""): ValueRow => ({ key: newKey(), value, swatchHex });
+
+/**
+ * Whether an option's values get swatches: when it is named like a colour, or a value already has one. A hidden swatch
+ * would still be saved, with no way to see or remove it.
+ */
+const hasSwatches = (option: OptionRow): boolean => isColourOption(option.name) || option.values.some((v) => v.swatchHex.trim());
 
 interface OptionsEditorProps {
   readonly product: SwagStoreAdminProduct;
@@ -76,7 +83,7 @@ export default function OptionsEditor({ product, onSaved, onEdit }: OptionsEdito
       <Typography variant="body2" color="text.secondary">
         Saving makes a variant for each combination. A combination that stays keeps its SKU, price change and stock. One
         you drop is turned off, not deleted, and comes back as it was if you add it again. A product with no options has
-        one variant.
+        one variant. An option named like Colour gives each value a swatch, shown to shoppers beside it.
       </Typography>
       {options.map((option, i) => (
         <Box key={option.key} sx={{ border: 1, borderColor: "divider", borderRadius: 1.5, p: 1.5, display: "flex", flexDirection: "column", gap: 1 }}>
@@ -102,16 +109,15 @@ export default function OptionsEditor({ product, onSaved, onEdit }: OptionsEdito
                 }
                 slotProps={{ htmlInput: { "aria-label": `${option.name || "Option"} value ${k + 1}`, maxLength: 40 } }}
               />
-              <TextField
-                size="small"
-                placeholder="#1A2B3C"
-                value={v.swatchHex}
-                onChange={(e) =>
-                  update(i, { ...option, values: option.values.map((x, m) => (m === k ? { ...x, swatchHex: e.target.value } : x)) })
-                }
-                slotProps={{ htmlInput: { "aria-label": `Swatch for ${v.value || `value ${k + 1}`} (optional)`, maxLength: 7 } }}
-                sx={{ width: 140 }}
-              />
+              {hasSwatches(option) && (
+                <SwatchField
+                  value={v.swatchHex}
+                  valueName={v.value || `value ${k + 1}`}
+                  onChange={(swatchHex) =>
+                    update(i, { ...option, values: option.values.map((x, m) => (m === k ? { ...x, swatchHex } : x)) })
+                  }
+                />
+              )}
               <IconButton
                 aria-label={`Remove ${v.value || `value ${k + 1}`}`}
                 onClick={() => update(i, { ...option, values: option.values.filter((_, m) => m !== k) })}
