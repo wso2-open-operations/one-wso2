@@ -17,7 +17,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SubmittedEvidenceList from "./SubmittedEvidenceList";
 import { trailQueryKey } from "@features/security/grc/modules/audit/api/useGetTrail";
 
@@ -175,5 +175,77 @@ describe("SubmittedEvidenceList removal refreshes history", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Remove submission" }));
     await waitFor(() => expect(onStatusChange).toHaveBeenCalledWith("EVIDENCE_PENDING"));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: trailQueryKey(1, 2) });
+  });
+});
+
+describe("SubmittedEvidenceList bulk download", () => {
+  const withUrl = (id: number, name: string) => ({ ...file(id, name, "alice"), readUrl: `/read/${id}` });
+
+  beforeEach(() => {
+    // jsdom doesn't implement these; stub them and restore afterwards.
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:f"), revokeObjectURL: vi.fn() }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("downloads each ticked file individually and clears the selection", async () => {
+    authFetch.mockImplementation(() => Promise.resolve(new Response(new Blob(["x"]), { status: 200 })));
+    state.rounds = [round(10, [withUrl(1, "a.pdf"), withUrl(2, "b.pdf"), withUrl(3, "c.pdf")])];
+    renderList();
+
+    expect(screen.getByRole("button", { name: /Download selected/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select a.pdf" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select c.pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Download selected" }));
+
+    await waitFor(() => expect(authFetch).toHaveBeenCalledTimes(2));
+    expect(authFetch.mock.calls.map((c) => c[0] as string)).toEqual([
+      expect.stringContaining("/read/1"),
+      expect.stringContaining("/read/3"),
+    ]);
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select a.pdf" })).not.toBeChecked());
+  });
+
+  it("select-all ticks every downloadable file", async () => {
+    state.rounds = [round(10, [withUrl(1, "a.pdf"), withUrl(2, "b.pdf")])];
+    renderList();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all files" }));
+    expect(screen.getByRole("button", { name: "Download selected" })).toBeEnabled();
+  });
+
+  it("on partial failure, still downloads the rest and re-ticks only the failed file by id", async () => {
+    authFetch.mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith("/read/2") ? new Response(null, { status: 403 }) : new Response(new Blob(["x"]), { status: 200 })),
+    );
+    // Files 1 and 2 share a name; only file 2 fails.
+    state.rounds = [round(10, [withUrl(1, "dup.pdf"), withUrl(2, "dup.pdf"), withUrl(3, "c.pdf")])];
+    renderList();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select all files" }));
+    await userEvent.click(screen.getByRole("button", { name: "Download selected" }));
+
+    await waitFor(() => expect(screen.getByText("Failed to download: dup.pdf")).toBeInTheDocument());
+    expect(authFetch).toHaveBeenCalledTimes(3);
+    const boxes = screen.getAllByRole("checkbox", { name: "Select dup.pdf" });
+    expect(boxes[0]).not.toBeChecked();
+    expect(boxes[1]).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select c.pdf" })).not.toBeChecked();
+  });
+
+  it("disables row and select-all checkboxes while a bulk download runs", async () => {
+    let release: (r: Response) => void = () => {};
+    authFetch.mockImplementation(() => new Promise<Response>((r) => { release = r; }));
+    state.rounds = [round(10, [withUrl(1, "a.pdf"), withUrl(2, "b.pdf")])];
+    renderList();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select a.pdf" }));
+    await userEvent.click(screen.getByRole("button", { name: "Download selected" }));
+
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select b.pdf" })).toBeDisabled());
+    expect(screen.getByRole("checkbox", { name: "Select all files" })).toBeDisabled();
+    release(new Response(new Blob(["x"]), { status: 200 }));
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select b.pdf" })).toBeEnabled());
   });
 });

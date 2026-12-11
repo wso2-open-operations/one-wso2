@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Alert, Box, Button, CircularProgress, IconButton, Skeleton, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Checkbox, Chip, CircularProgress, IconButton, Skeleton, Typography } from "@wso2/oxygen-ui";
 import { Download, ExternalLink, FileText, RotateCcw, Trash2 } from "@wso2/oxygen-ui-icons-react";
 import { Fragment, useState, type JSX } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -31,6 +31,13 @@ import { extractErrorMessage } from "@features/security/grc/modules/audit/api/ap
 import { useCurrentUserId } from "@features/security/grc/modules/audit/hooks/useCurrentUserId";
 import RoundStatusChip from "@features/security/grc/modules/audit/components/RoundStatusChip";
 import type { RoundStatus } from "@features/security/grc/modules/audit/types/audit";
+
+// Rounded, outlined tick-box shared by the select-all bar and every file row.
+const checkboxSx = {
+  p: 0.25,
+  color: "divider",
+  "& .MuiSvgIcon-root": { fontSize: 20 },
+} as const;
 
 function sizeLabel(bytes: number | null): string {
   if (bytes === null) return "";
@@ -99,6 +106,44 @@ export default function SubmittedEvidenceList({
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [downloadingSelected, setDownloadingSelected] = useState(false);
+
+  function toggleSelected(fileId: number): void {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
+  }
+
+  // Downloads each ticked file on its own through the single-file endpoint, one
+  // after another (browsers drop or prompt on a burst of simultaneous downloads).
+  // A failure on one file doesn't stop the rest; the names that failed are reported.
+  async function handleDownloadSelected(): Promise<void> {
+    setDownloadError(null);
+    setDownloadingSelected(true);
+    const failed: { id: number; fileName: string }[] = [];
+    const picked = (data ?? []).flatMap((sub) => sub.files ?? []).filter((f) => f.readUrl && selected.has(f.id));
+    for (const f of picked) {
+      try {
+        const res = await authFetch(`${BACKEND_BASE_URL}${f.readUrl as string}`);
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        downloadBlob(await res.blob(), f.fileName);
+      } catch {
+        failed.push({ id: f.id, fileName: f.fileName });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (failed.length > 0) {
+      setDownloadError(`Failed to download: ${failed.map((f) => f.fileName).join(", ")}`);
+      setSelected(new Set(failed.map((f) => f.id)));
+    } else {
+      setSelected(new Set());
+    }
+    setDownloadingSelected(false);
+  }
 
   async function handleView(readUrl: string, fileName: string): Promise<void> {
     setDownloadError(null);
@@ -232,8 +277,17 @@ export default function SubmittedEvidenceList({
     return (
       <Box
         key={f.id}
-        sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.25, py: 0.85, borderRadius: 1, border: "1px solid", borderColor: "divider", bgcolor: "action.hover" }}
+        sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.5, py: 1.1, borderRadius: 2, border: "1px solid", borderColor: "divider", bgcolor: "background.paper", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}
       >
+        {f.readUrl && (
+          <Checkbox
+            checked={selected.has(f.id)}
+            disabled={downloadingSelected}
+            onChange={() => toggleSelected(f.id)}
+            slotProps={{ input: { "aria-label": `Select ${f.fileName}` } }}
+            sx={checkboxSx}
+          />
+        )}
         <FileText size={15} />
         <Typography variant="body2" sx={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {f.fileName}
@@ -280,9 +334,44 @@ export default function SubmittedEvidenceList({
     );
   }
 
+  // Only files with a readUrl can be downloaded, so only those are selectable.
+  const downloadableIds = submissions.flatMap((sub) => (sub.files ?? []).filter((f) => f.readUrl).map((f) => f.id));
+  const allSelected = downloadableIds.length > 0 && downloadableIds.every((id) => selected.has(id));
+  const selectedCount = downloadableIds.filter((id) => selected.has(id)).length;
+
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
       {resubmissionNote}
+      {downloadableIds.length > 1 && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 0.5 }}>
+          <Checkbox
+            checked={allSelected}
+            indeterminate={selectedCount > 0 && !allSelected}
+            disabled={downloadingSelected}
+            onChange={() => setSelected(allSelected ? new Set() : new Set(downloadableIds))}
+            slotProps={{ input: { "aria-label": "Select all files" } }}
+            sx={checkboxSx}
+          />
+          <Typography variant="body1" sx={{ fontWeight: 500 }}>Select all</Typography>
+          <Chip
+            size="small"
+            label={selectedCount > 0 ? `${selectedCount} of ${downloadableIds.length} selected` : `(${downloadableIds.length} files)`}
+            sx={{ bgcolor: "action.selected", color: "text.secondary", fontWeight: 500 }}
+          />
+          <Box sx={{ flex: 1 }} />
+          <Button
+            variant="outlined"
+            color="inherit"
+            size="small"
+            disabled={selectedCount === 0 || downloadingSelected}
+            onClick={() => { void handleDownloadSelected(); }}
+            startIcon={downloadingSelected ? <CircularProgress size={13} color="inherit" /> : <Download size={14} />}
+            sx={{ textTransform: "none", borderRadius: 1.5, borderColor: "divider", bgcolor: "background.paper", boxShadow: "0 1px 2px rgba(0,0,0,0.06)", px: 1.25, py: 0.25, fontSize: "0.8rem" }}
+          >
+            Download selected
+          </Button>
+        </Box>
+      )}
       {(downloadError ?? deleteError) && (
         <Alert
           severity="error"
@@ -303,7 +392,7 @@ export default function SubmittedEvidenceList({
           {renderHeader("Submitted", firstBatch?.at ?? sub.createdAt, submitter, sub.status)}
           {(sub.files?.length ?? 0) === 0 && sub.attestation && (
             <Box
-              sx={{ display: "flex", alignItems: "flex-start", gap: 1, px: 1.25, py: 0.85, borderRadius: 1, border: "1px solid", borderColor: "divider", bgcolor: "action.hover" }}
+              sx={{ display: "flex", alignItems: "flex-start", gap: 1, px: 1.5, py: 1.1, borderRadius: 2, border: "1px solid", borderColor: "divider", bgcolor: "background.paper", boxShadow: "0 1px 3px rgba(0,0,0,0.05)" }}
             >
               <FileText size={15} style={{ flexShrink: 0, marginTop: 2 }} />
               <Box sx={{ flex: 1 }}>
