@@ -2334,6 +2334,10 @@ export const amplifyServiceUrls = {
   reachConnection: `${amplifyBackendUrl}/me/connections/reach`,
   reachConnectStart: `${amplifyBackendUrl}/me/connections/reach/start`,
   reachConnectComplete: `${amplifyBackendUrl}/me/connections/reach/complete`,
+  // GET/PUT {allowed, version?}: whether colleagues may tag the caller in their posts (opt-in, ADR-052).
+  mentionConsent: `${amplifyBackendUrl}/me/mention-consent`,
+  // GET ?q=: who the caller can tag (colleagues who allow it, the company page); names and teams only.
+  mentions: `${amplifyBackendUrl}/mentions`,
   // POST {reasonCode, note?}: removes an invalid engagement (reverses its points, never scored again).
   poPointsRemove: (reference: string) => `${amplifyBackendUrl}/po/points/${encodeURIComponent(reference)}/remove`,
   poPointsSettlement: (reference: string) => `${amplifyBackendUrl}/po/points/${encodeURIComponent(reference)}/settlement`,

@@ -462,6 +462,22 @@ export interface ReachConnection {
   accessExpiresAt: string | null;
 }
 
+/** GET/PUT /me/mention-consent: whether colleagues may tag the caller (opt-in; version 0 = never decided). */
+export interface MentionConsent {
+  allowed: boolean;
+  decidedAt: string | null;
+  version: number;
+}
+
+/** GET /mentions: one person or page the caller can tag. */
+export interface MentionSuggestion {
+  /** `person:<employeeId>` or `org` */
+  ref: string;
+  kind: "PERSON" | "ORGANIZATION";
+  displayName: string;
+  team?: string | null;
+}
+
 export interface DashboardGlance {
   asOf: string;
   month: string;

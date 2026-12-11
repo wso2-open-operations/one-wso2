@@ -23,6 +23,15 @@ import type { OwnPostRules } from "../api/amplifyTypes";
 const h = vi.hoisted(() => ({ rules: undefined as OwnPostRules | undefined, isPending: false }));
 const mutate = vi.fn();
 vi.mock("../api/useWriteOwnPost", () => ({ useWriteOwnPost: () => ({ mutate, isPending: h.isPending }) }));
+// The tag editor's suggestions: Jane, with no debounce (the editor and the debounce have their own tests).
+vi.mock("@hooks/useDebouncedValue", () => ({ useDebouncedValue: <T,>(v: T) => v }));
+vi.mock("../api/useMentions", () => ({
+  useMentionSuggestions: (q: string | null) => ({
+    data: q ? [{ ref: "person:e9", kind: "PERSON", displayName: "Jane Perera", team: "Platform" }] : undefined,
+    isFetching: false,
+    isError: false,
+  }),
+}));
 vi.mock("../api/useAmplifyData", () => ({
   usePointValues: () => ({ data: undefined }),
   useMyOwnPosts: () => ({ data: h.rules ? { items: [], rules: h.rules } : undefined }),
@@ -296,5 +305,25 @@ describe("WriteOwnPostDialog", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.queryByRole("link", { name: "My points & Coins" })).toBeNull();
     expect(screen.getByText(new RegExp(POSTS_AS_YOU_NOTE)).textContent).toContain("My points & Coins");
+  });
+
+  it("counts and checks the post as readers see it: a tag counts as the name, not the stored token", () => {
+    const shown = "Great launch #ChoreoLabs thanks Jane Perera";
+    h.rules = { ...RULES, maxLength: shown.length };
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: "Great launch #ChoreoLabs thanks @ja" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(box().value).toBe(`${shown} `);
+    expect(screen.getByLabelText(`${shown.length} of ${shown.length} characters`)).toBeTruthy();
+    expect(postButton().disabled).toBe(false);
+    fireEvent.click(postButton());
+    const sent = (mutate.mock.calls[0][0] as { text: string }).text;
+    expect(sent).toContain("@[Jane Perera](amplify:person:e9)");
+    expect(sent.length).toBeGreaterThan(shown.length);
+  });
+
+  it("marks the post box as required", () => {
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    expect(box().getAttribute("aria-required")).toBe("true");
   });
 });

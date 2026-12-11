@@ -14,6 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import MentionTextField from "./MentionTextField";
+import { visibleText } from "../util/mentions";
 import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router";
 import {
@@ -26,7 +28,6 @@ import {
   DialogActions,
   DialogContent,
   IconButton,
-  InputBase,
   Link,
   TextField,
   Tooltip,
@@ -119,13 +120,15 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const limits = photoLimits(rules);
   const support = whatYouCanPost(rules);
   const left = postsLeftThisWeek(rules);
-  const problem = ownPostProblem(text, rules);
+  // Rules and lengths count what readers see: a tag counts as the name (ADR-052).
+  const shown = visibleText(text);
+  const problem = ownPostProblem(shown, rules);
   const busy = write.isPending;
   const altTooLong = photos.some((p) => [...p.alt.trim()].length > limits.altMax);
   const tooManyMessage = tooManyPhotosMessage(photos.length, limits.max);
   const tooManyPhotos = tooManyMessage !== null;
   const canPost = problem === null && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
-  const length = postLength(text);
+  const length = postLength(shown);
   const person = me ? people.get(me.email.toLowerCase()) : undefined;
   const name = person?.name || me?.displayName || "You";
   const roomForPhotos = Math.max(0, limits.max - photos.length);
@@ -232,20 +235,20 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             </Box>
           </Box>
 
-          <InputBase
+          <MentionTextField
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={setText}
             onBlur={() => setTouched(true)}
+            label="Your post"
+            required
             placeholder="What do you want to talk about?"
-            multiline
+            variant="bare"
+            fontSize={17}
             minRows={4}
             maxRows={16}
-            fullWidth
-            required
             disabled={busy}
             error={touched && problem !== null}
-            inputProps={{ "aria-label": "Your post", "aria-describedby": "own-post-text-help" }}
-            sx={{ fontSize: 17, lineHeight: 1.5, alignItems: "flex-start", py: 0.5 }}
+            describedBy="own-post-text-help"
           />
 
           {photos.length > 0 && (

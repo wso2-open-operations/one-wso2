@@ -14,6 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import MentionTextField from "./MentionTextField";
+import { untaggedText, visibleText } from "../util/mentions";
 import { useState, type ReactNode } from "react";
 import {
   Box,
@@ -23,7 +25,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  TextField,
   Typography,
 } from "@wso2/oxygen-ui";
 import { SquareArrowOutUpRightIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
@@ -91,7 +92,8 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
   const busy = share.isPending;
   const withThoughts = values.data?.REPOST_COMMENTARY ?? WITH_THOUGHTS_POINTS;
   const repostPoints = values.data?.REPOST ?? REPOST_POINTS_DEFAULT;
-  const ownWords = campaign ? countOwnWords(thoughts, campaign) : 0;
+  // Tags are names, not the employee's own words (ADR-052).
+  const ownWords = campaign ? countOwnWords(untaggedText(thoughts), campaign) : 0;
   const enough = ownWords >= OWN_WORDS_THRESHOLD;
 
   const close = () => {
@@ -209,19 +211,20 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
               Amplify reposts it from your account. Posts are spaced out so LinkedIn sees a natural pace, so yours may
               take a little while to appear.
             </Typography>
-            <Typography component="label" htmlFor="amplify-thoughts" variant="body2" sx={{ fontWeight: 700, display: "block", mb: 0.75 }}>
+            <Typography component="p" variant="body2" sx={{ fontWeight: 700, display: "block", mb: 0.75 }}>
               Add your thoughts (optional)
             </Typography>
-            <TextField
-              id="amplify-thoughts"
+            <MentionTextField
               value={thoughts}
-              onChange={(e) => setThoughts(e.target.value)}
-              multiline
+              onChange={(raw) => {
+                if (visibleText(raw).length <= COMMENTARY_MAX_LENGTH) setThoughts(raw);
+              }}
+              maxLength={COMMENTARY_MAX_LENGTH}
+              label="Add your thoughts (optional)"
               minRows={3}
               maxRows={8}
-              fullWidth
               disabled={busy}
-              slotProps={{ htmlInput: { maxLength: COMMENTARY_MAX_LENGTH, "aria-describedby": "amplify-thoughts-help amplify-own-words" } }}
+              describedBy="amplify-thoughts-help amplify-own-words"
             />
             <Typography id="amplify-thoughts-help" variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
               Say why it matters to you, in your own words. It shows above the repost.

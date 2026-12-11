@@ -102,3 +102,18 @@ describe("LinkedIn page connection", () => {
     );
   });
 });
+
+describe("tags in a post", () => {
+  const refused = (code: string, detail?: string) =>
+    new HttpError("https://api.test/amplify/own-posts", 422, JSON.stringify({ status: 422, code, detail }));
+
+  it("names who can't be tagged, as the server says", () => {
+    expect(describeAmplifyError(refused("MENTION_NOT_ALLOWED", "Sam Silva can't be tagged. Only colleagues who allow tagging can be tagged."))).toBe(
+      "Sam Silva can't be tagged. Only colleagues who allow tagging can be tagged.",
+    );
+    expect(describeAmplifyError(refused("MENTION_NOT_ALLOWED"))).toBe(
+      "Someone you tagged can't be tagged any more. Remove that tag and try again.",
+    );
+    expect(describeAmplifyError(refused("TOO_MANY_MENTIONS"))).toBe("Tag at most 5 people or pages in one post.");
+  });
+});

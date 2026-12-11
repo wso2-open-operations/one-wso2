@@ -23,6 +23,15 @@ const openOnLinkedIn = vi.fn();
 const native = vi.hoisted(() => ({ enabled: false }));
 vi.mock("../api/useAmplifyMutations", () => ({ useRequestShare: () => ({ mutate, isPending: false }) }));
 vi.mock("../api/useOpenOnLinkedIn", () => ({ useOpenOnLinkedIn: () => ({ open: openOnLinkedIn, busy: false }) }));
+// The tag editor's suggestions: Jane, with no debounce (the editor and the debounce have their own tests).
+vi.mock("@hooks/useDebouncedValue", () => ({ useDebouncedValue: <T,>(v: T) => v }));
+vi.mock("../api/useMentions", () => ({
+  useMentionSuggestions: (q: string | null) => ({
+    data: q ? [{ ref: "person:e9", kind: "PERSON", displayName: "Jane Perera", team: "Platform" }] : undefined,
+    isFetching: false,
+    isError: false,
+  }),
+}));
 vi.mock("../api/useAmplifyData", () => ({
   useNativeRepostEnabled: () => native.enabled,
   usePointValues: () => ({ data: { REPOST: 2, REPOST_COMMENTARY: 5 } }),
@@ -143,4 +152,28 @@ describe("ShareDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mutate).not.toHaveBeenCalled();
   });
+
+  it("doesn't count a tagged name as the employee's own words", () => {
+    render(<ShareDialog campaign={campaign} onClose={() => {}} />);
+    fireEvent.change(thoughts(), { target: { value: "Proud of @ja" } });
+    fireEvent.keyDown(thoughts(), { key: "Enter" });
+    expect((thoughts() as HTMLTextAreaElement).value).toBe("Proud of Jane Perera ");
+    // "proud" and "of" are hers; "Jane" and "Perera" are the tag.
+    expect(screen.getByRole("status").textContent).toBe("2 of 5 own words for +5");
+  });
+
+  it("measures the 3000-character limit on the thoughts as shown, so a tag's token doesn't use up room", () => {
+    render(<ShareDialog campaign={campaign} onClose={() => {}} />);
+    const words = "a".repeat(2980);
+    fireEvent.change(thoughts(), { target: { value: `${words} @ja` } });
+    fireEvent.keyDown(thoughts(), { key: "Enter" });
+    const shown = `${words} Jane Perera `;
+    expect(shown.length).toBeLessThanOrEqual(3000);
+    expect((thoughts() as HTMLTextAreaElement).value).toBe(shown);
+    fireEvent.click(screen.getByRole("button", { name: "Amplify, share this for me" }));
+    const commentary = (mutate.mock.calls[0][0] as { commentary: string }).commentary;
+    expect(commentary).toBe(`${words} @[Jane Perera](amplify:person:e9)`);
+    expect(commentary.length).toBeGreaterThan(3000);
+  });
 });
+

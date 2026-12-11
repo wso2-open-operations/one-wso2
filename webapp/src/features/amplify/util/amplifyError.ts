@@ -17,6 +17,17 @@
 import { HttpError } from "@api/http";
 import type { AmplifyProblem } from "../api/amplifyTypes";
 
+/** The problem's `detail`, when the server sent one. */
+export function amplifyProblemDetail(err: unknown): string | undefined {
+  if (!(err instanceof HttpError) || !err.responseBody) return undefined;
+  try {
+    const body = JSON.parse(err.responseBody) as { detail?: unknown };
+    return typeof body.detail === "string" && body.detail.trim() ? body.detail : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The stable `code` from an amplify-api problem body, or undefined for anything else. */
 export function amplifyProblemCode(err: unknown): string | undefined {
   if (!(err instanceof HttpError) || !err.responseBody) return undefined;
@@ -77,6 +88,8 @@ const MESSAGES: Record<string, string> = {
   PAID_NOT_ALLOWED: "Points become Coins only through the conversion.",
   OAUTH_REDIRECT_MISMATCH: "This LinkedIn sign-in didn't come back to Amplify's page. Start again.",
   INVALID_MONTH: "Pick a month that has ended, from October 2026 on.",
+  TOO_MANY_MENTIONS: "Tag at most 5 people or pages in one post.",
+  MENTION_NOT_ALLOWED: "Someone you tagged can't be tagged any more. Remove that tag and try again.",
 };
 
 /** What the page connection's failures mean on Amplify Admin, checked before the shared messages. */
@@ -131,6 +144,8 @@ export const SETTINGS_CONFLICT_MESSAGE =
 export function describeAmplifyError(err: unknown, overrides?: Readonly<Record<string, string>>): string {
   const code = amplifyProblemCode(err);
   if (code && overrides?.[code]) return overrides[code];
+  // The server names who can't be tagged; that says more than the shared sentence.
+  if (code === "MENTION_NOT_ALLOWED") return amplifyProblemDetail(err) ?? MESSAGES[code];
   if (code && MESSAGES[code]) return MESSAGES[code];
   return "Something went wrong, please try again.";
 }
