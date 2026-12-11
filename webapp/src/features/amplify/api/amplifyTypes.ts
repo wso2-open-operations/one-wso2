@@ -362,6 +362,10 @@ export interface DashboardPersonBoard {
   repostsWithCommentary: number;
   /** Points earned since the 1st (UTC), adjustments and reversals included. */
   pointsThisMonth: number;
+  /** Own posts written in Amplify and published, still on LinkedIn. Absent from an older API. */
+  ownPostCount?: number;
+  /** Those own posts, newest first. Never the text. */
+  ownPosts?: { publishedAt: string; linkedinUrl: string | null; photoCount: number }[];
   campaigns: {
     campaignId: string;
     title: string;
@@ -668,6 +672,8 @@ export interface LedgerEntry {
   status?: "HELD" | "PAID" | null;
   /** History rows only: the title of the post the points were earned on. */
   campaignTitle?: string | null;
+  /** History rows of an own post (OWN_POST) only: the post on LinkedIn; null when no valid post id was recorded. */
+  ownPostUrl?: string | null;
   /** History rows only: the reference of the row that reversed this one; null when it stands. */
   reversedBy?: string | null;
   /** History rows only: where the row stands for Coins. */

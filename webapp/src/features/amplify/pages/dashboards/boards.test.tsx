@@ -65,6 +65,11 @@ vi.mock("../../api/useAmplifyDashboards", () => ({
       reposts: 1,
       repostsWithCommentary: 1,
       pointsThisMonth: 40,
+      ownPostCount: 2,
+      ownPosts: [
+        { publishedAt: "2026-12-11T06:22:36Z", linkedinUrl: "https://www.linkedin.com/feed/update/urn:li:share:7400000000000000001", photoCount: 3 },
+        { publishedAt: "2026-12-01T09:00:00Z", linkedinUrl: "javascript:alert(1)", photoCount: 0 },
+      ],
       campaigns: [{ campaignId: "c1", title: "Launch", categoryCode: "PRODUCT", categoryLabel: "Product", isPriority: true, opensAt: "2026-10-19T00:00:00Z", closesAt: "2026-11-18T00:00:00Z", reposts: 1, repostsWithCommentary: 1, points: 25 }],
       byCategory: [{ code: "PRODUCT", label: "Product", reposts: 1, repostsWithCommentary: 1, points: 25 }],
     },
@@ -352,6 +357,14 @@ describe("PostPerformanceBoard", () => {
     expect(within(postRow).getByText("25")).toBeTruthy();
     const categoryRow = within(screen.getByRole("table", { name: "Reposts by category by this person" })).getByText("Product").closest('[role="row"]') as HTMLElement;
     expect(within(categoryRow).getByText("25")).toBeTruthy();
+    // Own posts written in Amplify: counted, listed with a LinkedIn link, never a script link.
+    expect(screen.getByText("Own posts")).toBeTruthy();
+    const own = screen.getByRole("table", { name: "Own posts by this person" });
+    expect(within(own).getAllByText("Own post")).toHaveLength(2);
+    const links = within(own).getAllByRole("link", { name: "Open on LinkedIn" });
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("href")).toBe("https://www.linkedin.com/feed/update/urn:li:share:7400000000000000001");
+    expect(within(own).getByText("3")).toBeTruthy();
   });
 
   it("says nobody yet when no one reposted", () => {

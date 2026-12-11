@@ -19,6 +19,7 @@ import {
   Box,
   Button,
   LinearProgress,
+  Link,
   Skeleton,
   Table,
   TableBody,
@@ -58,6 +59,7 @@ import {
   rateSentence,
 } from "../util/coins";
 import { localShortDate, num, shortDate } from "../util/dashboardFormat";
+import { isAllowedLink } from "../util/linkedinPost";
 import { OWN_POST_STATUS_LABELS } from "../util/ownPosts";
 import { signedPoints } from "../util/points";
 import { employeeReason } from "../util/removal";
@@ -383,10 +385,25 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
       date={localShortDate(entry.createdAt)}
       what={activityText(entry)}
       sub={reason}
-      post={entry.campaignTitle?.trim() || "—"}
+      post={postCell(entry)}
       points={signedPoints(entry.points)}
       status={<StatusCell status={activityStatus(entry)} />}
     />
+  );
+}
+
+/** The Post cell of a ledger row: the campaign's title, "Your post" (linked to LinkedIn) for an own post, else "—". */
+function postCell(entry: LedgerEntry): ReactNode {
+  const title = entry.campaignTitle?.trim();
+  if (title) return title;
+  if (entry.action !== "OWN_POST") return "—";
+  const url = entry.ownPostUrl;
+  return url && isAllowedLink(url) ? (
+    <Link href={url} target="_blank" rel="noopener noreferrer">
+      Your post
+    </Link>
+  ) : (
+    "Your post"
   );
 }
 

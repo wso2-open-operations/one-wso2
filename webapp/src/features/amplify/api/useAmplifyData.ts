@@ -293,6 +293,9 @@ export function useMyOwnPosts() {
       return mine;
     },
     staleTime: 30 * 1000,
+    // The app turns these off by default; a post published while the page was elsewhere shows as soon as it's back.
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     refetchInterval: (q) => pollWhileQueued(q.state.data?.items),
     retry: amplifyRetry,
   });

@@ -204,6 +204,30 @@ describe("the activity list", () => {
     expect(items()).toHaveLength(history.length + 1);
   });
 
+  it("links an own post written in Amplify as Your post, and never a non-LinkedIn link", () => {
+    h.claims = { ...h.claims, data: [] };
+    h.activity = {
+      ...h.activity,
+      data: {
+        pages: [
+          {
+            items: [
+              row("OWN-2", 10, { sourceType: "ENGAGEMENT", action: "OWN_POST", ownPostUrl: "https://www.linkedin.com/feed/update/urn:li:share:7400000000000000001" }),
+              row("OWN-3", 10, { sourceType: "ENGAGEMENT", action: "OWN_POST", ownPostUrl: "javascript:alert(1)" }),
+            ],
+          },
+        ],
+      },
+    };
+    render(<MyPointsPage />);
+    const [linked, unsafe] = items();
+    const link = within(linked).getByRole("link", { name: "Your post" });
+    expect(link.getAttribute("href")).toBe("https://www.linkedin.com/feed/update/urn:li:share:7400000000000000001");
+    expect(within(unsafe).queryByRole("link", { name: "Your post" })).toBeNull();
+    expect(unsafe.textContent).toContain("Your post");
+    expect(unsafe.textContent).not.toContain("—");
+  });
+
   it("lists a declined own post with the reason", () => {
     h.claims = {
       ...h.claims,

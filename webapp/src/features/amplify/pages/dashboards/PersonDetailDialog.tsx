@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 
 
-import { Avatar, Box, Button, Dialog, DialogContent, Divider, IconButton, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
+import { Avatar, Box, Button, Chip, Dialog, DialogContent, Divider, IconButton, Link, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import { XIcon } from "@wso2/oxygen-ui-icons-react";
 import { HttpError } from "@api/http";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
@@ -23,7 +23,8 @@ import { useDashboardPerson } from "../../api/useAmplifyDashboards";
 import { usePersonLookup, type PersonRef } from "../../api/usePersonLookup";
 import { Empty, PriorityPill, SectionLabel } from "../../components/DashboardParts";
 import RepostGrid from "../../components/RepostGrid";
-import { num, windowText } from "../../util/dashboardFormat";
+import { localShortDate, num, windowText } from "../../util/dashboardFormat";
+import { isAllowedLink } from "../../util/linkedinPost";
 import { AMPLIFY_RADIUS, amplifyRadiusSx } from "../../util/radius";
 
 function initials(name: string): string {
@@ -44,6 +45,7 @@ export default function PersonDetailDialog({ person, onClose }: { person: Person
   // The popup can open before the board answers; the name Amplify holds for the person fills in then.
   const who = lookup({ ...person, displayName: q.data?.displayName ?? person.displayName, email: q.data?.email ?? person.email });
   const posts = q.data?.campaigns ?? [];
+  const ownPosts = q.data?.ownPosts ?? [];
   return (
     <Dialog open onClose={onClose} maxWidth="md" fullWidth scroll="paper" aria-label={`${who.name} Amplify Details`} slotProps={{ paper: { sx: { ...dialogPaperSx, ...amplifyRadiusSx } } }}>
       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, px: 2.5, pt: 2.5 }}>
@@ -87,6 +89,7 @@ export default function PersonDetailDialog({ person, onClose }: { person: Person
                       ["Reposts", q.data.reposts],
                       ["With comments", q.data.repostsWithCommentary],
                       ["Posts reposted", posts.length],
+                      ["Own posts", q.data.ownPostCount ?? ownPosts.length],
                     ] as const
                   ).map(([label, value]) => (
                     <Box key={label} sx={{ minWidth: 0 }}>
@@ -99,9 +102,42 @@ export default function PersonDetailDialog({ person, onClose }: { person: Person
               <Box>
                 <SectionLabel>Posts</SectionLabel>
                 <Divider sx={{ my: 1 }} />
-                {posts.length === 0 ? (
-                  <Empty>No reposts yet.</Empty>
-                ) : (
+                {posts.length === 0 && ownPosts.length === 0 && <Empty>No posts yet.</Empty>}
+                {ownPosts.length > 0 && (
+                  <Box sx={{ overflowX: "auto", mb: posts.length > 0 ? 2 : 0 }}>
+                    <Table size="small" aria-label="Own posts by this person" sx={{ minWidth: 420 }}>
+                      <TableHead>
+                        <TableRow>
+                          <TableCell>Post</TableCell>
+                          <TableCell>Posted</TableCell>
+                          <TableCell align="right">Photos</TableCell>
+                          <TableCell align="right">LinkedIn</TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        {ownPosts.map((o, i) => (
+                          <TableRow key={`${o.publishedAt}-${i}`}>
+                            <TableCell>
+                              <Chip size="small" label="Own post" variant="outlined" />
+                            </TableCell>
+                            <TableCell>{localShortDate(o.publishedAt)}</TableCell>
+                            <TableCell align="right">{num(o.photoCount)}</TableCell>
+                            <TableCell align="right">
+                              {o.linkedinUrl && isAllowedLink(o.linkedinUrl) ? (
+                                <Link href={o.linkedinUrl} target="_blank" rel="noopener noreferrer">
+                                  Open on LinkedIn
+                                </Link>
+                              ) : (
+                                "-"
+                              )}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </Box>
+                )}
+                {posts.length > 0 && (
                   <Box sx={{ overflowX: "auto" }}>
                     <Table size="small" aria-label="Posts reposted by this person" sx={{ minWidth: 580 }}>
                       <TableHead>
