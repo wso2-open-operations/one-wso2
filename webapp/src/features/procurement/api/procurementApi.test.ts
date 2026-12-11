@@ -35,6 +35,11 @@ vi.mock("@api/http", async (importOriginal) => ({
   fetchWithReauth,
 }));
 
+vi.mock("@config/apiConfig", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@config/apiConfig")>()),
+  isProcurementBackendConfigured: () => true,
+}));
+
 import { createProcurementApi } from "./procurementApi";
 import { resetMockProcurementApis } from "./mockProcurementApi";
 

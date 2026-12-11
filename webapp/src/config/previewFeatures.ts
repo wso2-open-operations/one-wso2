@@ -133,15 +133,6 @@ export type PreviewFeature =
    */
   | "rewards"
   /**
-   * Procurement: Me → Procurement, where an employee raises a purchase request
-   * and follows it and approves requests that name them, and the Procurement
-   * perspective, where the team assigns and handles approved ones. Its rail
-   * entries, every route under `/me/procurement` and `/procurement`, and its
-   * backend calls. Held back while the app is being built: attachments,
-   * Marketing & Events and the rest of the team's screens are not in yet.
-   */
-  | "procurement"
-  /**
    * Sales → Flight Deck, the sales content hub that replaces Sales Pitstop: its Home, Library and
    * Admin Panel (editor, search index, insights), with Ask Sales under it. With the flag off the
    * Sales rail keeps the Sales Pitstop group with Ask Sales on its old address, and none of the

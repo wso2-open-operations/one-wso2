@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => {
   window.config = {
     ...(window.config ?? {}),
-    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, nda: true, swagStore: true, procurement: true, quickquote: true, novera: true, flightDeck: true },
+    ONE_WSO2_PREVIEW_FEATURES: { amplify: true, nda: true, swagStore: true, quickquote: true, novera: true, flightDeck: true },
   } as Window["config"];
 });
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -109,7 +109,6 @@ beforeEach(() => {
       amplify: true,
       nda: true,
       swagStore: true,
-      procurement: true,
       quickquote: true,
       novera: true,
       flightDeck: true,

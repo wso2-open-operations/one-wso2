@@ -14,8 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Every Procurement route, as one fragment for App.tsx, which mounts it only
-// while the `procurement` preview flag is on.
+// Every Procurement route, as one fragment for App.tsx.
 
 import { Navigate, Route } from "react-router";
 import MyRequestsPage from "./pages/MyRequestsPage";

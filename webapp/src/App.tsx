@@ -1288,9 +1288,8 @@ export default function App() {
               docs/ported-apps/engagement-app.md. */}
           {isEngagementAppBackendConfigured() && engagementRoutes}
           {isEngagementAppBackendConfigured() && myEngagementRoutes}
-          {/* Me → Procurement, behind the `procurement` preview flag. */}
-          {isPreviewEnabled("procurement") && procurementRoutes}
-          {isPreviewEnabled("procurement") && procurementWorkspaceRoutes}
+          {procurementRoutes}
+          {procurementWorkspaceRoutes}
           {/* Deals — MEDDPICC per Opportunity, from the MEDDPICC backend (shows a
               not-connected state when ONE_WSO2_ECHO_BACKEND_URL is unset). */}
           <Route path="sales/deals" element={<SalesDealsPage />} />

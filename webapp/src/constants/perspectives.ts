@@ -627,8 +627,7 @@ const ME_SECTIONS: PerspectiveSection[] = [
   // promotion-app's employee portal.
   ...appsToSections(ME_PROMOTION_APPS),
   // Procurement: raising a purchase request is something any employee does.
-  // With the flag off the group doesn't exist.
-  ...(isPreviewEnabled("procurement") ? appsToSections(PROCUREMENT_APPS) : []),
+  ...appsToSections(PROCUREMENT_APPS),
 ];
 
 // Amplify — employees share official WSO2 LinkedIn posts and earn points;
@@ -1083,21 +1082,17 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
   // Procurement: the team that assigns and handles approved purchase requests.
   // Everyone else raises and tracks requests under Me. `externallyGated`
   // because who belongs to the team is the backend's own role, read from its
-  // /me -- see useProcurementRailGate. Held behind the `procurement` flag.
-  ...(isPreviewEnabled("procurement")
-    ? [
-        {
-          key: "procurement",
-          label: "Procurement",
-          icon: PackageIcon,
-          access: true,
-          externallyGated: true,
-          forwardsToFirstItem: true,
-          path: "/procurement",
-          sections: appsToSections(PROCUREMENT_TEAM_APPS),
-        },
-      ]
-    : []),
+  // /me -- see useProcurementRailGate.
+  {
+    key: "procurement",
+    label: "Procurement",
+    icon: PackageIcon,
+    access: true,
+    externallyGated: true,
+    forwardsToFirstItem: true,
+    path: "/procurement",
+    sections: appsToSections(PROCUREMENT_TEAM_APPS),
+  },
   {
     key: "legal",
     label: "Legal",

@@ -89,10 +89,9 @@ window.config = {
   // ONE_WSO2_REWARDS_BACKEND_URL: "<your-rewards-backend-url>",
 
   // Procurement backend — powers Me → Procurement (raise and track
-  // purchase requests, team lead approval, Procurement assignment). Shown only
-  // while `procurement` is on in ONE_WSO2_PREVIEW_FEATURES below. With the flag
-  // on and this unset, its pages say "not connected" and make no requests
-  // (a dev build serves sample data instead).
+  // purchase requests, team lead approval, Procurement assignment). When this
+  // is unset, its pages say "not connected" and make no requests (a dev build
+  // serves sample data instead).
   // ONE_WSO2_PROCUREMENT_BACKEND_URL: "<your-procurement-backend-url>",
 
   // Flight Deck backend that serves Smart Search — powers Sales → Library, the
@@ -309,7 +308,7 @@ window.config = {
   // ONE_WSO2_PREVIEW_FEATURES: {
   //   infra: false, quickquote: false, nda: false, amplify: false,
   //   amplifyPhase3: false, marketingCalendar: false, eventsLeadImport: false, swagStore: false,
-  //   rewards: false, procurement: false, novera: false, isac: false, flightDeck: false,
+  //   rewards: false, novera: false, isac: false, flightDeck: false,
   //   salesDashboard: false, salesJourney: false
   // },
 

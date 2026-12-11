@@ -26,7 +26,6 @@ async function load(
   preview: {
     quickquote?: boolean;
     nda?: boolean;
-    procurement?: boolean;
     flightDeck?: boolean;
     salesDashboard?: boolean;
   } = {},
@@ -121,39 +120,26 @@ describe("the Sales perspective", () => {
 
 // CadO2 lands behind its own flag, as a whole, inside the Sales perspective.
 describe("Procurement's rail entries", () => {
-  const procurementGroupIn = (perspectives: Perspectives) =>
-    perspectives.findPerspectiveByKey("me")?.sections?.find((s) => s.id === "sec-app-procurement");
-
-  it("are one Procurement entry under Me once the flag is on", async () => {
-    const entry = procurementGroupIn(await load({ procurement: true }));
+  it("are one Procurement entry under Me", async () => {
+    const entry = (await load({}))
+      .findPerspectiveByKey("me")
+      ?.sections?.find((s) => s.id === "sec-app-procurement");
     expect(entry?.label).toBe("Procurement");
     expect(entry?.children?.map((c) => [c.label, c.path, c.requires])).toEqual([
       ["Procurement", "/me/procurement", undefined],
     ]);
   });
-
-  it("are gone when the flag is off, or never mentioned", async () => {
-    for (const preview of [{ procurement: false }, {}]) {
-      expect(procurementGroupIn(await load(preview))).toBeUndefined();
-    }
-  });
 });
 
 describe("the Procurement perspective", () => {
-  it("is a perspective of its own, with the team's queue, once the flag is on", async () => {
-    const perspective = (await load({ procurement: true })).findPerspectiveByKey("procurement");
+  it("is a perspective of its own, with the team's queue", async () => {
+    const perspective = (await load({})).findPerspectiveByKey("procurement");
     expect(perspective).toMatchObject({ label: "Procurement", path: "/procurement", externallyGated: true, forwardsToFirstItem: true });
     expect(perspective?.sections?.flatMap((s) => s.children ?? []).map((c) => [c.label, c.path])).toEqual([
       ["Requests", "/procurement/requests"],
       ["Approvals", "/procurement/approvals"],
       ["Settings", "/procurement/settings"],
     ]);
-  });
-
-  it("is not there when the flag is off, or never mentioned", async () => {
-    for (const preview of [{ procurement: false }, {}]) {
-      expect((await load(preview)).findPerspectiveByKey("procurement")).toBeUndefined();
-    }
   });
 });
 

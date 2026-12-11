@@ -76,6 +76,7 @@ import {
 } from "@config/apiConfig";
 import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX, otherAppItemId } from "@constants/otherApps";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+import { procurementPaths } from "@features/procurement/procurementPaths";
 
 /** What the Sales content hub is called in search: Flight Deck while its flag is on, Sales Pitstop otherwise. */
 const SALES_CONTENT_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Sales Pitstop";
@@ -630,10 +631,9 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     title: "Procurement",
     label: "Open Procurement",
     hint: "Raise purchase requests and track equipment, vendor, or hardware orders",
-    href: "/finance/procurement/requests",
+    href: procurementPaths.requests,
     icon: ShoppingCartIcon,
     category: "Finance",
-    previewFlag: "procurement",
     tags: ["Procurement", "Purchase Request", "Hardware", "Vendor", "Equipment"],
     hasWebApp: true,
     keywords: [

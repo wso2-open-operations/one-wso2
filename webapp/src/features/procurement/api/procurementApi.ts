@@ -21,7 +21,6 @@
 import { describeError } from "@api/errors";
 import { authedDelete, authedGet, authedPost, authedPut, fetchWithReauth, HttpError } from "@api/http";
 import { isProcurementBackendConfigured, procurementServiceUrls as urls } from "@config/apiConfig";
-import { isPreviewEnabled } from "@config/previewFeatures";
 import type {
   ApprovalDecisionInput,
   ApprovalItem,
@@ -169,7 +168,7 @@ export interface ProcurementApi {
 
 /** Whether a dev build should serve sample data in place of the missing backend. */
 export function isProcurementMockActive(): boolean {
-  return import.meta.env.DEV && isPreviewEnabled("procurement") && !isProcurementBackendConfigured();
+  return import.meta.env.DEV && !isProcurementBackendConfigured();
 }
 
 /** Whether Procurement has any data source at all; false means "not connected". */

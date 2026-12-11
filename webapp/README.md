@@ -105,7 +105,7 @@ naming the key and makes no requests.
 | Marketing Ops | `ONE_WSO2_MARKETINGOPS_BACKEND_URL`, `ONE_WSO2_MARKETINGOPS_ISAC_URL`, `ONE_WSO2_PARDOT_BASE_URL`, `ONE_WSO2_SALESFORCE_BASE_URL` |
 | ISAC (under Marketing Ops) | `ONE_WSO2_ISAC_BACKEND_URL`, including `/api/v1` (also needs `isac` in `ONE_WSO2_PREVIEW_FEATURES`) |
 | Due Diligence | `ONE_WSO2_DUE_DILIGENCE_BACKEND_URL` |
-| Procurement | `ONE_WSO2_PROCUREMENT_BACKEND_URL` (also needs `procurement` in `ONE_WSO2_PREVIEW_FEATURES`) |
+| Procurement | `ONE_WSO2_PROCUREMENT_BACKEND_URL` |
 | Finance MIS | `ONE_WSO2_MIS_ARR_BACKEND_URL` |
 | Infra Portal | `ONE_WSO2_INFRA_BACKEND_URL` |
 | Sales Library (Smart Search over Pitstop content) | `ONE_WSO2_SMART_SEARCH_BACKEND_URL` |

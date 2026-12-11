@@ -2534,8 +2534,7 @@ const encodeSegment = (value: string | number): string => encodeURIComponent(Str
 
 // Procurement — Me → Procurement, purchase requests through to Procurement
 // assignment. Its own backend, version segment included. Unset means "not
-// connected": its pages say so and make no requests. Gated as a whole by the
-// `procurement` preview flag as well (previewFeatures.ts).
+// connected": its pages say so and make no requests.
 export const procurementBackendUrl: string = stripTrailingSlashes(
   window.config?.ONE_WSO2_PROCUREMENT_BACKEND_URL ?? "",
 );

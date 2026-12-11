@@ -14,8 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The Procurement perspective's routes, as one fragment for App.tsx, which mounts it
-// only while the `procurement` preview flag is on.
+// The Procurement perspective's routes, as one fragment for App.tsx.
 
 import { Navigate, Route } from "react-router";
 import PerspectiveLanding from "@components/perspective-landing/PerspectiveLanding";

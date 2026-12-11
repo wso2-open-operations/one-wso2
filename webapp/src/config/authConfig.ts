@@ -81,8 +81,8 @@ declare global {
       // and no requests.
       ONE_WSO2_ENGAGEMENT_APP_BACKEND_URL?: string;
       // Base URL for the Procurement backend, version segment included.
-      // Optional — when absent (and the `procurement` preview flag is on)
-      // Me → Procurement shows a not-connected state and makes no requests.
+      // Optional — when absent Me → Procurement shows a not-connected state
+      // and makes no requests.
       ONE_WSO2_PROCUREMENT_BACKEND_URL?: string;
       // Base URL for the Flight Deck backend that serves Smart Search, version
       // segment included. Optional — when absent Sales → Library shows a
