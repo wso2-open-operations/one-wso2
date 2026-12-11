@@ -29,6 +29,7 @@ import AuthDebugPanel from "@features/debug/AuthDebugPanel";
 import AppShellLayout from "@layouts/AppShellLayout";
 import IdleTimeoutProvider from "@context/idle-timeout/IdleTimeoutProvider";
 import SessionExpiryWatcher from "@components/session-expiry/SessionExpiryWatcher";
+import SeasonalSnow from "@components/seasonal-snow/SeasonalSnow";
 import PageErrorBoundary from "@components/error-boundary/PageErrorBoundary";
 import { isEdgeToEdgeLocation, isFullPageLocation, isRaillessLocation } from "@layouts/fullPageRoutes";
 import { isPreviewEnabled } from "@config/previewFeatures";
@@ -186,6 +187,7 @@ export default function AppLayout(): JSX.Element {
         <TourPrompt />
         <TourGuide />
         <AuthDebugPanel />
+        <SeasonalSnow />
       </Box>
     </IdleTimeoutProvider>
     </TourProvider>

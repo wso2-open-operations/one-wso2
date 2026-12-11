@@ -291,6 +291,12 @@ window.config = {
   // true signs out at 30 minutes.
   // ONE_WSO2_IDLE_AUTO_SIGN_OUT: false,
 
+  // Seasonal effects, such as snow falling across the app from 1 to 31
+  // December. Defaults to false: absent or false shows none of them. True
+  // shows each effect during its own dates, every year, with no further
+  // change. Must be a real boolean — a quoted "true" counts as off.
+  // ONE_WSO2_SEASONAL_EFFECTS: false,
+
   // Features that are built and merged but not released yet. Absent or false
   // hides the feature — a deployment that says nothing shows nothing, so
   // production is safe without anyone remembering to add an entry.
