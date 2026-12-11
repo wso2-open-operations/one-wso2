@@ -76,7 +76,9 @@ describe("SideRail's User Guide row", () => {
   });
 
   it("shows once the backend resolves a configured URL, while on Security and Compliance", async () => {
-    authFetch.mockReturnValueOnce(jsonOnce({ url: "https://example.com/user-guide" }));
+    authFetch.mockImplementation((url: string) =>
+      url.includes("risk-procedure") ? jsonOnce({ url: "" }) : jsonOnce({ url: "https://example.com/user-guide" }),
+    );
     renderSideRail();
 
     const link = await screen.findByRole("link", { name: /User Guide/i });
@@ -84,12 +86,25 @@ describe("SideRail's User Guide row", () => {
     expect(link.getAttribute("target")).toBe("_blank");
   });
 
+  it("shows the Risk Procedure row next to it when that URL is configured", async () => {
+    authFetch.mockImplementation((url: string) =>
+      jsonOnce({ url: url.includes("risk-procedure") ? "https://example.com/risk-procedure" : "https://example.com/user-guide" }),
+    );
+    renderSideRail();
+
+    const link = await screen.findByRole("link", { name: /Risk Procedure/i });
+    expect(link.getAttribute("href")).toBe("https://example.com/risk-procedure");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(screen.getByRole("link", { name: /User Guide/i })).toBeTruthy();
+  });
+
   it("stays hidden when the backend has no URL configured", async () => {
-    authFetch.mockReturnValueOnce(jsonOnce({ url: "" }));
+    authFetch.mockImplementation(() => jsonOnce({ url: "" }));
     renderSideRail();
 
     await waitFor(() => expect(authFetch).toHaveBeenCalled());
     expect(screen.queryByText("User Guide")).toBeNull();
+    expect(screen.queryByText("Risk Procedure")).toBeNull();
   });
 
   it("never fetches, and never shows the row, on a different perspective", async () => {
