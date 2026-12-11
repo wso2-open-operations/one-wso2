@@ -68,7 +68,7 @@ export default function EngagementPage({ area = "finance" }: { area?: "finance" 
   ];
   const back =
     area === "me"
-      ? { to: myEngagementPaths.allocations, label: "Allocations" }
+      ? { to: myEngagementPaths.allocations, label: "My Allocations" }
       : (lastVisitedList(lists) ?? lists[0] ?? { to: engagementPaths.home, label: "Dashboard" });
 
   if (engagement.isPending) {

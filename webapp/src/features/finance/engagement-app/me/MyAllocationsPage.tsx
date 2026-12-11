@@ -58,7 +58,7 @@ export default function MyAllocationsPage(): JSX.Element {
     { key: "status", label: "Allocation Status", sortKey: "status", render: (a) => <AllocationStatusChip status={a.status} /> },
   ];
   return (
-    <EaPage collapsedSearch title="Allocations" subtitle="Where you are allocated, and when. Allocation managers set your allocations, and the status follows the clearance process.">
+    <EaPage collapsedSearch title="My Allocations" subtitle="Where you are allocated, and when. Allocation managers set your allocations, and the status follows the clearance process.">
       <AllocationsFocus canOpen={(id) => (allocations.data?.items ?? []).some((a) => a.engagement.id === id && a.engagement.canOpen)} />
       <ListCard>
         <ListToolbar
