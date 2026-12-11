@@ -136,7 +136,6 @@ export default function UmtCreateUpdateDialog({
     meta.data?.products ?? {},
     product,
     version,
-    showAllVersions,
     isCloudSupportUpdate,
   );
 

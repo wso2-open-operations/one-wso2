@@ -51,13 +51,13 @@ import {
   isZipDisallowedForPath,
   jarNameError,
   jarVersionError,
-  manualFileNameMatchesPath,
+  joinManualFilePath,
   manualFilePathError,
+  manualFileTargetDirectory,
   relativeJarPathError,
   sourceUrlFileNameError,
   umtSvnLocationRegex,
   UmtZipRejectedError,
-  zipTargetDirectory,
   type UmtPendingManualUpload,
 } from "../../../lib/umtPrAnalysis";
 import { UMT_ALL_ROWS_GRID_PROPS } from "../../../lib/umtGrid";
@@ -150,8 +150,11 @@ export default function UmtAddManualFilesSection({
   // Removing a file takes no file: the path says which one goes, so no source
   // is asked for and nothing is uploaded.
   const isRemoved = operation === "Removed";
-  const needsBundleInfo = bundleInfoApplies(relativePath, operation);
-  const relativePathError = relativePath ? manualFilePathError(relativePath) : undefined;
+  const isPackRoot = !isRemoved && /^\/?$/.test(relativePath.trim());
+  // Trailing "/" so a bare plugins directory matches the "/plugins/" checks.
+  const pathForChecks = `${relativePath.trim().replace(/\/+$/, "")}/`;
+  const needsBundleInfo = bundleInfoApplies(pathForChecks, operation);
+  const relativePathError = relativePath && !isPackRoot ? manualFilePathError(relativePath) : undefined;
 
   function resetForm() {
     setRelativePath("");
@@ -171,7 +174,7 @@ export default function UmtAddManualFilesSection({
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     // Clear whatever was previously selected up front — otherwise a rejected
-    // replacement (too large, wrong extension, name mismatch) would leave the
+    // replacement (too large, wrong extension) would leave the
     // *previous* file both showing in the dialog and attached to Add.
     setSelectedFile(null);
     const file = event.target.files?.[0];
@@ -182,13 +185,8 @@ export default function UmtAddManualFilesSection({
       event.target.value = "";
       return;
     }
-    if (isZipDisallowedForPath(file.name, relativePath)) {
+    if (isZipDisallowedForPath(file.name, pathForChecks)) {
       showError("Zip files are not supported for the /plugins directory.");
-      event.target.value = "";
-      return;
-    }
-    if (!manualFileNameMatchesPath(file.name, relativePath)) {
-      showError("The uploaded file name does not match the file path name.");
       event.target.value = "";
       return;
     }
@@ -198,11 +196,15 @@ export default function UmtAddManualFilesSection({
   /** Validates the Add Manual File form, then adds the file's (or zip's) rows for upload on Analyze. */
   async function handleAdd() {
     setFormError(undefined);
-    if (!relativePath.trim() || !operation) {
-      setFormError("Path and operation are required.");
+    if (!operation) {
+      setFormError("Operation is required.");
       return;
     }
-    const pathError = manualFilePathError(relativePath);
+    if (isRemoved && !relativePath.trim()) {
+      setFormError("Path is required.");
+      return;
+    }
+    const pathError = isPackRoot ? undefined : manualFilePathError(relativePath);
     if (pathError) {
       setFormError(pathError);
       return;
@@ -212,6 +214,11 @@ export default function UmtAddManualFilesSection({
     const githubTrimmed = githubRawUrl.trim();
     if (!isRemoved && source === "upload" && !selectedFile) {
       setFormError("Choose a file to upload.");
+      return;
+    }
+    // The path may have changed since the zip was picked.
+    if (!isRemoved && source === "upload" && selectedFile && isZipDisallowedForPath(selectedFile.name, pathForChecks)) {
+      setFormError("Zip files are not supported for the /plugins directory.");
       return;
     }
     if (!isRemoved && source === "svn") {
@@ -295,6 +302,18 @@ export default function UmtAddManualFilesSection({
         ? [{ file: relativePath, operation, sourceFilePath }]
         : uploads.map((upload) => upload.row);
 
+      // Check each full stored path, file name included, before adding any.
+      if (!isRemoved) {
+        for (const row of rows) {
+          const storedPath = row.file ?? "";
+          const storedPathError = manualFilePathError(storedPath);
+          if (storedPathError) {
+            setFormError(`The file's path in the pack, "${storedPath}", is not valid. ${storedPathError}`);
+            return;
+          }
+        }
+      }
+
       // Like the Java tool ("<path> file is already added to the uploading file
       // list"), refuse a path that is already listed, before anything is added.
       const existingPaths = new Set(files.map((row) => row.file));
@@ -337,9 +356,11 @@ export default function UmtAddManualFilesSection({
     op: UmtManualFileOperation,
     sourceFilePath: string,
   ): UmtPendingManualUpload {
+    const fileName = file?.name ?? lastPathSegment(sourceFilePath);
+    const targetDir = manualFileTargetDirectory(path, fileName);
     return {
-      row: { file: singleEntryFilePath(file, path, sourceFilePath), operation: op, sourceFilePath },
-      relativePath: path,
+      row: { file: joinManualFilePath(targetDir, fileName), operation: op, sourceFilePath },
+      relativePath: targetDir,
       sourceFilePath,
       file: file ?? new Blob([], { type: "application/octet-stream" }),
     };
@@ -357,10 +378,10 @@ export default function UmtAddManualFilesSection({
     const extracted = await extractZipEntriesWithinLimits(entries);
     // Resolve once: `path` may still carry the archive's own name on the end,
     // which would otherwise become a directory segment in every entry's path.
-    const targetDir = zipTargetDirectory(path, zipFile.name);
+    const targetDir = manualFileTargetDirectory(path, zipFile.name);
 
     return extracted.map((entry) => ({
-      row: { file: `${targetDir}/${entry.name}`, operation: op, sourceFilePath },
+      row: { file: joinManualFilePath(targetDir, entry.name), operation: op, sourceFilePath },
       relativePath: targetDir,
       sourceFilePath,
       file: new File([entry.blob], entry.name),
@@ -561,7 +582,7 @@ export default function UmtAddManualFilesSection({
             <Alert severity="info">Files are uploaded when you click Analyze.</Alert>
             <TextField
               fullWidth
-              label="Path in Product Pack"
+              label={isRemoved ? "Path in Product Pack" : "Path in Product Pack (Excluding File Name)"}
               value={relativePath}
               onChange={(e) => setRelativePath(e.target.value)}
               error={Boolean(relativePathError)}
@@ -734,15 +755,6 @@ const denseDataGridSx = {
     overflowWrap: "anywhere",
   },
 } as const;
-
-// `path` may already be the full file path — manualFileNameMatchesPath accepts
-// a relativePath whose last segment equals the uploaded file's name — so only
-// append fileName when path is still just the directory. Resolved without the
-// upload so handleAdd can check for a duplicate before sending anything.
-function singleEntryFilePath(file: File | null, path: string, sourceFilePath: string): string {
-  const fileName = file?.name ?? lastPathSegment(sourceFilePath);
-  return path.endsWith(`/${fileName}`) ? path : `${path}/${fileName}`;
-}
 
 function lastPathSegment(url: string): string {
   const withoutQuery = url.split("?")[0] ?? url;

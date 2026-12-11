@@ -57,9 +57,11 @@ async function enter(label: string, text: string) {
   await userEvent.paste(text);
 }
 
+// The path is entered before the operation is chosen, so the field still has
+// its directory label even when the operation then becomes Removed.
 async function fillPathAndOperation(path: string, operation: "Added" | "Modified" | "Removed") {
   await userEvent.click(screen.getByRole("button", { name: "Add manual file" }));
-  await enter("Path in Product Pack", path);
+  if (path) await enter("Path in Product Pack (Excluding File Name)", path);
   await userEvent.click(screen.getByRole("combobox", { name: "Operation" }));
   await userEvent.click(screen.getByRole("option", { name: operation }));
 }
@@ -92,6 +94,100 @@ describe("single manual file", () => {
   });
 });
 
+// For an added or modified file the path is the directory it goes into, and
+// the file's own name is put on the end.
+describe("the path of an added or modified file", () => {
+  async function addFile(path: string, fileName: string, files: UmtFileOperation[] = []) {
+    const section = renderSection(files);
+    await fillPathAndOperation(path, "Modified");
+    pickFile(new File(["content"], fileName));
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    return section;
+  }
+
+  async function addedPaths(onFilesChange: ReturnType<typeof vi.fn>) {
+    await waitFor(() => expect(onFilesChange).toHaveBeenCalled());
+    return (onFilesChange.mock.calls[0][0] as UmtFileOperation[]).map((row) => row.file);
+  }
+
+  it("is a directory that the file's name is added to", async () => {
+    const { onFilesChange } = await addFile("repository/components/dropins", "foo.jar");
+
+    expect(await addedPaths(onFilesChange)).toEqual(["repository/components/dropins/foo.jar"]);
+    expect(pendingUploadsOf(onFilesChange)[0]).toMatchObject({ relativePath: "repository/components/dropins" });
+  });
+
+  it("ignores a trailing slash", async () => {
+    const { onFilesChange } = await addFile("repository/components/dropins/", "foo.jar");
+
+    expect(await addedPaths(onFilesChange)).toEqual(["repository/components/dropins/foo.jar"]);
+  });
+
+  it("puts the file at the pack root when empty", async () => {
+    const { onFilesChange } = await addFile("", "docker-compose.yaml");
+
+    expect(await addedPaths(onFilesChange)).toEqual(["docker-compose.yaml"]);
+    expect(pendingUploadsOf(onFilesChange)[0]).toMatchObject({ relativePath: "" });
+  });
+
+  it("puts the file at the pack root when '/'", async () => {
+    const { onFilesChange } = await addFile("/", "docker-compose.yaml");
+
+    expect(await addedPaths(onFilesChange)).toEqual(["docker-compose.yaml"]);
+  });
+
+  it("does not repeat a file name that is already on the end", async () => {
+    const { onFilesChange } = await addFile("repository/conf/deployment.toml", "deployment.toml");
+
+    expect(await addedPaths(onFilesChange)).toEqual(["repository/conf/deployment.toml"]);
+  });
+
+  it("does not repeat the name of a root file typed as the path", async () => {
+    const { onFilesChange } = await addFile("docker-compose.yaml", "docker-compose.yaml");
+
+    expect(await addedPaths(onFilesChange)).toEqual(["docker-compose.yaml"]);
+  });
+
+  it("is refused when it starts with '/' and is not only '/'", async () => {
+    const { onFilesChange } = await addFile("/repository/conf", "deployment.toml");
+
+    expect(await screen.findAllByText(/must be relative to the product pack/)).not.toHaveLength(0);
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
+
+  it("is refused when the file at the root is already listed", async () => {
+    const { onFilesChange } = await addFile("", "docker-compose.yaml", [
+      { file: "docker-compose.yaml", operation: "Modified", sourceFilePath: "" },
+    ]);
+
+    expect(await screen.findByText(/has already been added/)).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
+
+  it("is refused when the file's name has an invisible character", async () => {
+    const { onFilesChange } = await addFile("repository/conf", "deployment‮ltm.toml");
+
+    expect(await screen.findByText(/contains control or invisible characters/)).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
+
+  it("is refused when the file's name makes it too long", async () => {
+    const { onFilesChange } = await addFile("repository/conf", `${"a".repeat(190)}.toml`);
+
+    expect(await screen.findByText(/longer than 200 characters/)).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
+
+  it("asks for the operation when none is chosen", async () => {
+    const { onFilesChange } = renderSection();
+    await userEvent.click(screen.getByRole("button", { name: "Add manual file" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Operation is required.")).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
+});
+
 // Removing a file takes no file: the path says which one goes, so the form
 // asks for no source and nothing is uploaded.
 describe("a removed manual file", () => {
@@ -111,6 +207,27 @@ describe("a removed manual file", () => {
       expect.objectContaining({ file: "repository/components/dropins/old.jar", operation: "Removed" }),
     ]);
     expect(pendingUploadsOf(onFilesChange)).toEqual([]);
+  });
+
+  it("needs a path, which names the file itself", async () => {
+    const { onFilesChange } = renderSection();
+    await fillPathAndOperation("", "Removed");
+
+    expect(screen.getByLabelText("Path in Product Pack")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Path is required.")).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
+
+  it("does not take '/' as a path", async () => {
+    const { onFilesChange } = renderSection();
+    await fillPathAndOperation("/", "Removed");
+
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findAllByText(/must be relative to the product pack/)).not.toHaveLength(0);
+    expect(onFilesChange).not.toHaveBeenCalled();
   });
 
   it("does not ask where its file comes from", async () => {
@@ -190,6 +307,60 @@ describe("zip of manual files", () => {
       "repository/components/dropins/lib/b.jar",
     ]);
   });
+
+  it("is refused when the path becomes a plugins directory after the zip is picked", async () => {
+    const { onFilesChange } = renderSection();
+    await fillPathAndOperation("", "Added");
+    pickFile(new File(["zip"], "patch.zip"));
+    await enter("Path in Product Pack (Excluding File Name)", "repository/components/plugins");
+
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByText("Zip files are not supported for the /plugins directory.")).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
+
+  it("unpacks at the pack root when the path is empty", async () => {
+    const zip = new JSZip();
+    zip.file("docker-compose.yaml", "services: {}");
+    zip.file("conf/app.toml", "a = 1");
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+
+    const { onFilesChange } = renderSection();
+    await fillPathAndOperation("", "Added");
+    pickFile(new File([bytes as BlobPart], "patch.zip"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(onFilesChange).toHaveBeenCalled());
+    expect(pendingUploadsOf(onFilesChange).map((upload) => upload.row.file).sort()).toEqual([
+      "conf/app.toml",
+      "docker-compose.yaml",
+    ]);
+  });
+
+  // The directory and each entry name pass on their own, but the joined path
+  // is over the 200-character limit.
+  it("is refused whole when an entry's full path in the pack is too long", async () => {
+    const zip = new JSZip();
+    zip.file("short.jar", "alpha");
+    zip.file("abcdefghijkl.jar", "beta");
+    const bytes = await zip.generateAsync({ type: "uint8array" });
+    const directory = "a".repeat(190);
+
+    const { onFilesChange } = renderSection();
+    await fillPathAndOperation(directory, "Added");
+    pickFile(new File([bytes as BlobPart], "patch.zip"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(
+      await screen.findByText(
+        `The file's path in the pack, "${directory}/abcdefghijkl.jar", is not valid. The path is longer than 200 characters.`,
+      ),
+    ).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
+  });
 });
 
 describe("bundle info for a plugin JAR", () => {
@@ -209,6 +380,13 @@ describe("bundle info for a plugin JAR", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add" }));
     return section;
   }
+
+  it("is asked for when the path is the plugins directory", async () => {
+    renderSection();
+    await fillPathAndOperation("repository/components/plugins", "Added");
+
+    expect(screen.getByLabelText("Bundles Info Path")).toBeInTheDocument();
+  });
 
   // A bundle-info entry needs a version.
   it("refuses an entry without a JAR version", async () => {

@@ -72,7 +72,7 @@ async function addZip(file: File, files: UmtFileOperation[] = []) {
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "Add manual file" }));
-  await userEvent.type(screen.getByLabelText("Path in Product Pack"), "repository/components/dropins");
+  await userEvent.type(screen.getByLabelText("Path in Product Pack (Excluding File Name)"), "repository/components/dropins");
   await userEvent.click(screen.getByRole("combobox", { name: "Operation" }));
   await userEvent.click(screen.getByRole("option", { name: "Added" }));
   fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {

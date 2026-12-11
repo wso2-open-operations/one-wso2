@@ -544,7 +544,12 @@ export default function UmtPrAnalysisStep({
                     </Typography>
                   ) : (
                     statusMessage.lines.map((line, index) => (
-                      <Typography key={index} variant="body2" color={statusColor} sx={{ wordBreak: "break-word" }}>
+                      <Typography
+                        key={index}
+                        variant="body2"
+                        color={statusColor}
+                        sx={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+                      >
                         {line}
                       </Typography>
                     ))

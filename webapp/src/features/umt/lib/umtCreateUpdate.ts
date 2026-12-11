@@ -102,7 +102,6 @@ export function resolveCreateUpdateProductId(
   products: Record<string, UmtMetadataProduct[]>,
   productName: string | null,
   version: string | null,
-  showAllVersions: boolean,
   isCloudSupport: boolean,
 ): number | null {
   if (!productName) return null;
@@ -112,7 +111,7 @@ export function resolveCreateUpdateProductId(
   if (isCloudSupport) return rows[0].id;
   if (!version) return null;
 
-  const match = rows.find((row) => (showAllVersions ? row.version : row.latestVersion) === version);
+  const match = rows.find((row) => row.version === version);
   return match?.id ?? null;
 }
 
