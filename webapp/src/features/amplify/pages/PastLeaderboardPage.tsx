@@ -23,6 +23,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TablePagination,
   TableRow,
   TextField,
   Typography,
@@ -55,6 +56,57 @@ function saveText(text: string, name: string) {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/** Rows per page of the full ranking, and the sizes the reader can switch to. */
+export const RANKING_PAGE_SIZE = 10;
+const RANKING_PAGE_SIZES = [10, 25, 50];
+
+/** The full ranking, a page at a time; ranks come from the board, so ties keep their shared rank across pages. */
+function RankingTable({ board, people, title }: { board: PastLeaderboard; people: PeopleByEmail; title: string }) {
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(RANKING_PAGE_SIZE);
+  const start = page * rowsPerPage;
+  return (
+    <>
+      <Box sx={{ overflowX: "auto" }}>
+        <Table size="small" aria-label={`${title} ranking`}>
+          <TableHead>
+            <TableRow>
+              <TableCell sx={{ width: 72 }}>Rank</TableCell>
+              <TableCell>Name</TableCell>
+              <TableCell align="right">Points</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {board.entries.slice(start, start + rowsPerPage).map((e, i) => (
+              <TableRow key={`${e.rank}-${e.email ?? e.displayName}-${start + i}`}>
+                <TableCell>
+                  <MedalRank rank={e.rank} />
+                </TableCell>
+                <TableCell>{nameOf(e, people)}</TableCell>
+                <TableCell align="right">{e.points.toLocaleString()}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Box>
+      {board.entries.length > RANKING_PAGE_SIZES[0] && (
+        <TablePagination
+          component="div"
+          count={board.entries.length}
+          page={page}
+          rowsPerPage={rowsPerPage}
+          rowsPerPageOptions={RANKING_PAGE_SIZES}
+          onPageChange={(_, p) => setPage(p)}
+          onRowsPerPageChange={(e) => {
+            setRowsPerPage(Number(e.target.value));
+            setPage(0);
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 /** The podium and the full ranked list for one closed month. */
@@ -99,28 +151,8 @@ export function PastLeaderboardBoard({ board, people }: { board: PastLeaderboard
       </AmplifyPanel>
       {board.entries.length > 0 && (
         <AmplifyPanel title="Full ranking">
-          <Box sx={{ overflowX: "auto" }}>
-            <Table size="small" aria-label={`${title} ranking`}>
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ width: 72 }}>Rank</TableCell>
-                  <TableCell>Name</TableCell>
-                  <TableCell align="right">Points</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {board.entries.map((e, i) => (
-                  <TableRow key={`${e.rank}-${e.email ?? e.displayName}-${i}`}>
-                    <TableCell>
-                      <MedalRank rank={e.rank} />
-                    </TableCell>
-                    <TableCell>{nameOf(e, people)}</TableCell>
-                    <TableCell align="right">{e.points.toLocaleString()}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
+          {/* Keyed by month, so another month starts again on its first page. */}
+          <RankingTable key={board.month} board={board} people={people} title={title} />
         </AmplifyPanel>
       )}
     </>

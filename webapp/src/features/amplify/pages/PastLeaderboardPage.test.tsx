@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { PastLeaderboard } from "../api/amplifyTypes";
 
@@ -53,9 +53,18 @@ const FOUR = [
   { rank: 4, displayName: "Former participant", email: null, points: 10, reachedAt: null },
 ];
 
+const originalUrl = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+
 beforeEach(() => {
   state.query = { isPending: true, isError: false, data: undefined, error: null, refetch: vi.fn() };
   state.months = [];
+});
+
+// Undo every stub even when an assertion fails, so none leaks into a later test.
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  Object.assign(URL, originalUrl);
 });
 
 describe("PastLeaderboardBoard", () => {
@@ -69,6 +78,71 @@ describe("PastLeaderboardBoard", () => {
     expect(rows).toHaveLength(5);
     expect(within(rows[4]).getByText("Former participant")).toBeTruthy();
     expect(within(rows[4]).getByText("10")).toBeTruthy();
+  });
+
+  it("shows no paging when the ranking fits on one page", () => {
+    render(<PastLeaderboardBoard board={board(FOUR)} people={new Map()} />);
+    expect(screen.queryByRole("button", { name: /next page/i })).toBeNull();
+  });
+
+  it("pages a long ranking, keeps shared ranks, and puts everyone in the CSV", () => {
+    let csv = "";
+    vi.stubGlobal(
+      "Blob",
+      class {
+        constructor(parts: string[]) {
+          csv = parts.join("");
+        }
+      },
+    );
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const many = Array.from({ length: 23 }, (_, i) => ({
+      rank: i < 11 ? i + 1 : 11,
+      displayName: `Person ${i + 1}`,
+      email: `p${i + 1}@example.com`,
+      points: i < 11 ? 300 - i * 10 : 190,
+      reachedAt: null,
+    }));
+    render(<PastLeaderboardBoard board={board(many)} people={new Map()} />);
+    const table = () => screen.getByRole("table", { name: "November 2026 ranking" });
+    expect(within(table()).getAllByRole("row")).toHaveLength(11);
+    expect(within(table()).getByText("Person 10")).toBeTruthy();
+    expect(within(table()).queryByText("Person 11")).toBeNull();
+    expect(screen.getByText("1–10 of 23")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /next page/i }));
+    const second = within(table()).getAllByRole("row");
+    expect(second).toHaveLength(11);
+    expect(within(second[1]).getByText("Person 11")).toBeTruthy();
+    expect(within(second[2]).getByText("11")).toBeTruthy();
+    expect(screen.getByText("11–20 of 23")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
+    expect(csv).toContain("Person 1,");
+    expect(csv).toContain("Person 23,");
+  });
+
+  it("starts another month on its first page", () => {
+    const many = (month: string) => ({
+      ...board(
+        Array.from({ length: 23 }, (_, i) => ({
+          rank: i + 1,
+          displayName: `${month} person ${i + 1}`,
+          email: `${month}-${i + 1}@example.com`,
+          points: 300 - i,
+          reachedAt: null,
+        })),
+      ),
+      month,
+    });
+    const { rerender } = render(<PastLeaderboardBoard board={many("2026-11")} people={new Map()} />);
+    fireEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(screen.getByText("11–20 of 23")).toBeTruthy();
+    rerender(<PastLeaderboardBoard board={many("2026-10")} people={new Map()} />);
+    expect(screen.getByText("1–10 of 23")).toBeTruthy();
+    const rows = within(screen.getByRole("table", { name: "October 2026 ranking" })).getAllByRole("row");
+    expect(within(rows[1]).getByText("2026-10 person 1")).toBeTruthy();
   });
 
   it("says when nobody earned points, with no CSV to download", () => {
@@ -88,7 +162,6 @@ describe("PastLeaderboardBoard", () => {
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(click).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:x");
-    click.mockRestore();
   });
 
   it("uses the directory's name on screen and in the CSV when it differs from the board's", () => {
@@ -102,7 +175,7 @@ describe("PastLeaderboardBoard", () => {
       },
     );
     Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const people = new Map([["ada@example.com", { name: "Ada New", photoUrl: null }]]);
     const entries = [{ ...FOUR[0], displayName: "Ada Old" }];
     render(<PastLeaderboardBoard board={board(entries)} people={people} />);
@@ -111,8 +184,6 @@ describe("PastLeaderboardBoard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
     expect(csv).toContain("1,Ada New,ada@example.com,120,");
     expect(csv).not.toContain("Ada Old");
-    click.mockRestore();
-    vi.unstubAllGlobals();
   });
 });
 
