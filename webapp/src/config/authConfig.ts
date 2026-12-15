@@ -35,6 +35,9 @@ declare global {
       // the session open. Set true to also sign out at the 30-minute deadline,
       // which is what the security checklist (ONEWSO2-R1) wants.
       ONE_WSO2_IDLE_AUTO_SIGN_OUT?: boolean;
+      // Seasonal effects such as the December snowfall. Off when absent; true
+      // shows each effect during its own dates. See seasonalConfig.ts.
+      ONE_WSO2_SEASONAL_EFFECTS?: boolean;
       // Base URL for the people-ops-suite people-app backend (the same
       // SERVICE_BASE_URL people-app's own webapp reads). Used to fetch the
       // current user's Employee + EmployeePersonalInfo records on the

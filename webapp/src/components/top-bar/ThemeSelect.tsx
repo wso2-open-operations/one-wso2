@@ -15,16 +15,23 @@
 // under the License.
 
 import {
+  Divider,
   IconButton,
   ListItemIcon,
   ListItemText,
   Menu,
   MenuItem,
+  Switch,
   Tooltip,
 } from "@wso2/oxygen-ui";
-import { CheckIcon, PaletteIcon } from "@wso2/oxygen-ui-icons-react";
+import { CheckIcon, PaletteIcon, Snowflake } from "@wso2/oxygen-ui-icons-react";
 import { useState, type JSX } from "react";
 import { useThemePreference } from "@context/theme/ThemePreferenceContext";
+import {
+  setSnowOn,
+  snowAvailable,
+  useSnowOn,
+} from "@components/seasonal-snow/seasonalPreference";
 
 /**
  * Picks the active theme, and persists it (see ThemePreferenceProvider).
@@ -40,6 +47,7 @@ import { useThemePreference } from "@context/theme/ThemePreferenceContext";
  */
 export default function ThemeSelect(): JSX.Element {
   const { themeKey, setThemeKey, options } = useThemePreference();
+  const snowOn = useSnowOn();
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const open = anchorEl !== null;
 
@@ -84,6 +92,23 @@ export default function ThemeSelect(): JSX.Element {
             </ListItemText>
           </MenuItem>
         ))}
+        {/* Fragment children would be one child to MUI Menu's keyboard
+            navigation, so the divider and row are listed separately. */}
+        {snowAvailable() && <Divider />}
+        {snowAvailable() && (
+          <MenuItem onClick={() => setSnowOn(!snowOn)}>
+            <ListItemIcon sx={{ minWidth: 28 }}>
+              <Snowflake size={16} />
+            </ListItemIcon>
+            <ListItemText slotProps={{ primary: { variant: "body2" } }}>Snow</ListItemText>
+            <Switch
+              checked={snowOn}
+              tabIndex={-1}
+              slotProps={{ input: { "aria-label": "Snow" } }}
+              sx={{ ml: 2, pointerEvents: "none" }}
+            />
+          </MenuItem>
+        )}
       </Menu>
     </>
   );
