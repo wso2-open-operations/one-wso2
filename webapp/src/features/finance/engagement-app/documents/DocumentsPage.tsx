@@ -218,7 +218,7 @@ function OwnDocuments({ tab, tabs }: { tab: DocumentsTab; tabs: DocumentsTab[] }
 
   return (
     <EaPage collapsedSearch
-      title="Passport & Visas"
+      title="My Passports & Visas"
       subtitle="Your passport, other travel documents and visas, as the Travel Team sees them when it books your trips."
     >
       <ListCard>

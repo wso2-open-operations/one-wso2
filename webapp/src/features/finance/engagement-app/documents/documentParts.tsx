@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Visas and travel documents: the tables, the details drawer and the Add / Edit dialogs, shared by Finance → Visas & Documents (the Travel Team's view of everyone's) and Me → Passport & Visas (the person's own).
+// Visas and travel documents: the tables, the details drawer and the Add / Edit dialogs, shared by Finance → Visas & Documents (the Travel Team's view of everyone's) and Me → My Passports & Visas (the person's own).
 
 import { useId, useState, type JSX } from "react";
 import { Alert, Box, Button, MenuItem, TextField, Typography } from "@wso2/oxygen-ui";

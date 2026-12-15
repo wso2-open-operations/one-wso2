@@ -45,7 +45,7 @@ export default function MyTravelRequestsPage(): JSX.Element {
   const sorted = sortRows(rows, list.sort, columnAccessors(columns));
   const pair = (v: string): readonly [string, string] => [v, v];
   return (
-    <EaPage collapsedSearch title="Travels" subtitle="Your travels, with the per diems, invoices and payments booked against them.">
+    <EaPage collapsedSearch title="My Travels" subtitle="Your travels, with the per diems, invoices and payments booked against them.">
       <TravelsFocus trips={all} loading={trips.isPending} />
       <ListCard>
         <ListToolbar

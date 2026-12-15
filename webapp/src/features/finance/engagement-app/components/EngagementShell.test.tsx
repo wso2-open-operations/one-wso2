@@ -134,7 +134,7 @@ describe("the Engagement App access ladder", () => {
     state.info.data = user([], []);
     open("/finance/engagement-app/dashboard");
     expect(screen.getByText("You don't have access to the Engagement App")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Allocations" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "My Allocations" })).toBeNull();
   });
 
   it("keeps the shared Nothing-here card for the Me area when there is no Me access", () => {
@@ -164,8 +164,8 @@ describe("Engagement App routing", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Engagement App" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "You don't have access to the Engagement App" })).toBeInTheDocument();
     expect(screen.getByText("Your own allocations and travels are under Me.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Allocations" })).toHaveAttribute("href", "/me/allocations");
-    expect(screen.getByRole("link", { name: "Travels" })).toHaveAttribute("href", "/me/travel-requests");
+    expect(screen.getByRole("link", { name: "My Allocations" })).toHaveAttribute("href", "/me/allocations");
+    expect(screen.getByRole("link", { name: "My Travels" })).toHaveAttribute("href", "/me/travel-requests");
     expect(screen.getByRole("link", { name: "wso2-digital-team@wso2.com" })).toHaveAttribute("href", "mailto:wso2-digital-team@wso2.com");
     expect(screen.getByText(/If you think you need access, email/)).toBeInTheDocument();
   });
@@ -179,8 +179,8 @@ describe("Engagement App routing", () => {
   it("offers only the Me links the person can open", () => {
     state.info.data = user([], [36]);
     open("/finance/engagement-app");
-    expect(screen.queryByRole("link", { name: "Allocations" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Travels" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "My Allocations" })).toBeNull();
+    expect(screen.getByRole("link", { name: "My Travels" })).toBeInTheDocument();
   });
 
   it("leaves out the Me sentence when the person has neither Me page", () => {
