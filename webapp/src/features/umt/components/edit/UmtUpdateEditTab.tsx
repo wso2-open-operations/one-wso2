@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Stack, Typography } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
@@ -51,6 +51,7 @@ import UmtEditStepper from "./UmtEditStepper";
 import UmtIgnoredFilesDialog from "./UmtIgnoredFilesDialog";
 import UmtUnanalyzedChangesDialog from "./UmtUnanalyzedChangesDialog";
 import UmtDescriptionInstructionStep from "./description-instruction/UmtDescriptionInstructionStep";
+import type { UmtDescriptionInstructionSave } from "./UmtDescriptionInstructionForm";
 import UmtFileApprovalStep from "./file-approval/UmtFileApprovalStep";
 import UmtFilesAnalysisStep from "./files-analysis/UmtFilesAnalysisStep";
 import UmtHotfixReleaseReasonDialog from "./hotfix-release/UmtHotfixReleaseReasonDialog";
@@ -144,11 +145,18 @@ export default function UmtUpdateEditTab({
   const [isUnanalyzedConfirmOpen, setIsUnanalyzedConfirmOpen] = useState(false);
   const [isIgnoredFilesConfirmOpen, setIsIgnoredFilesConfirmOpen] = useState(false);
   const [descriptionDirty, setDescriptionDirty] = useState(false);
+  // Description and Instruction's Next saves the step's form before it moves
+  // on: the form hands over its save here, and reports what stops a save.
+  // Undefined until the form has reported, and again once it is gone.
+  const descriptionSaveRef = useRef<UmtDescriptionInstructionSave | null>(null);
+  const [descriptionSaveBlocker, setDescriptionSaveBlocker] = useState<string | null | undefined>(undefined);
+  const [isSavingDescriptions, setIsSavingDescriptions] = useState(false);
   const [isHotfixReasonOpen, setIsHotfixReasonOpen] = useState(false);
 
   const isFileApproval = currentStep.id === "file-approval";
   const isCloudDevelopment = currentStep.id === "cloud-development";
   const isFilesAnalysis = currentStep.id === "files-analysis";
+  const isDescriptionInstruction = currentStep.id === "description-instruction";
   // Files Analysis spans Development and PRAnalyzed; the product analysis
   // (and the shared step actions under it) only exists once PRAnalyzed, and
   // only once the run that promoted the update has finished its analysis.
@@ -193,16 +201,20 @@ export default function UmtUpdateEditTab({
   const ignoredFilePaths = productAnalysis.data?.ignoredFilePathsDuringPartialProductAnalysis ?? [];
   // Proceed is disabled until every product already has a non-blank
   // description and instruction — here and on each later step that moves the
-  // update out of its state (see umtStepRequiresDescriptions).
+  // update out of its state (see umtStepRequiresDescriptions). Description and
+  // Instruction's Next saves the form first, so there the form's own check
+  // (descriptionsSavable below) stands in for this one.
   const descriptionInstructionReady =
+    isDescriptionInstruction ||
     !umtStepRequiresDescriptions(currentStep.id, update.lifecycleState) ||
     isDescriptionInstructionComplete(update.products);
-  // The step that edits descriptions (Description and Instruction, and
-  // Validate, which hosts the same form) holds Proceed until its unsaved
-  // changes are saved: leaving would discard them, and the check above only
-  // reads what was saved.
-  const descriptionsSaved =
-    !(currentStep.id === "description-instruction" || currentStep.id === "validate") || !descriptionDirty;
+  // Validate hosts the same form with its own Save button, and holds Proceed
+  // until its unsaved changes are saved: leaving would discard them, and the
+  // check above only reads what was saved.
+  const descriptionsSaved = currentStep.id !== "validate" || !descriptionDirty;
+  // Description and Instruction's Next holds while the form can't be saved,
+  // or hasn't yet said whether it can.
+  const descriptionsSavable = !isDescriptionInstruction || descriptionSaveBlocker === null;
   // Proceed is disabled here until every product already has a Test PR or
   // an ignore reason (or, for a containerized update, a non-blank Helm
   // Chart Tag). Checks only persisted state, not a sibling component's
@@ -244,6 +256,7 @@ export default function UmtUpdateEditTab({
   const stepReady =
     productAnalysisReady &&
     descriptionsSaved &&
+    descriptionsSavable &&
     descriptionInstructionReady &&
     securityAdvisoryReady &&
     integrationTestsReady &&
@@ -297,6 +310,20 @@ export default function UmtUpdateEditTab({
     }
     setIsUnanalyzedConfirmOpen(false);
     setIsIgnoredFilesConfirmOpen(false);
+    if (isDescriptionInstruction) {
+      // Moves on only once the form is saved. A failed request shows the form's
+      // own error; anything else that goes wrong while saving shows this one.
+      setIsSavingDescriptions(true);
+      let saved = false;
+      try {
+        saved = (await descriptionSaveRef.current?.()) ?? false;
+      } catch (error) {
+        showError(`Failed to save description and instructions. ${describeError(error)}`);
+      } finally {
+        setIsSavingDescriptions(false);
+      }
+      if (!saved) return;
+    }
     if (isHotfixRelease) {
       // A release without passing tests needs a reason; the dialog asks.
       if (hotfixTestsPassed) void handleReleaseHotfix(null);
@@ -353,8 +380,13 @@ export default function UmtUpdateEditTab({
           )
         ) : isFilesAnalysis ? (
           <UmtFilesAnalysisStep id={id} update={update} onDirtyChange={setIsFilesAnalysisDirty} />
-        ) : currentStep.id === "description-instruction" ? (
-          <UmtDescriptionInstructionStep id={id} update={update} onDirtyChange={setDescriptionDirty} />
+        ) : isDescriptionInstruction ? (
+          <UmtDescriptionInstructionStep
+            id={id}
+            update={update}
+            saveRef={descriptionSaveRef}
+            onSaveBlockerChange={setDescriptionSaveBlocker}
+          />
         ) : currentStep.id === "security-advisory" ? (
           <UmtSecurityAdvisoryStep id={id} update={update} onDirtyChange={setSecurityAdvisoryDirty} />
         ) : currentStep.id === "integration-tests" ? (
@@ -399,7 +431,7 @@ export default function UmtUpdateEditTab({
             !stepReady ||
             (!advancesLocally && !isReleasedVerifying && !isHotfixRelease && !nextLifecycleState)
           }
-          proceedLoading={transition.isPending || releaseHotfix.isPending}
+          proceedLoading={transition.isPending || releaseHotfix.isPending || isSavingDescriptions}
           explanation={
             isPromotionRunning
               ? "Product analysis is running. Wait for it to finish."
@@ -413,6 +445,8 @@ export default function UmtUpdateEditTab({
                   ? "Waiting for product analysis results."
                   : !descriptionsSaved
                     ? "Save your description and instruction changes before proceeding."
+                  : !descriptionsSavable
+                    ? (descriptionSaveBlocker ?? undefined)
                   : !descriptionInstructionReady
                     ? "Every product needs a description and instruction before proceeding."
                     : !securityAdvisoryReady
@@ -420,14 +454,16 @@ export default function UmtUpdateEditTab({
                         ? "Save your security advisory changes before proceeding."
                         : "A security update needs at least one security advisory before proceeding."
                       : !integrationTestsReady
-                        ? "Every product needs a Test PR or an ignore reason before proceeding (or a Helm Chart Tag for a containerized update)."
+                        ? update.isContainerizedUpdate
+                          ? "Add the Helm Chart Tag before proceeding."
+                          : "Every product needs a Test PR or an ignore reason before proceeding."
                         : !testingReady
                           ? isHotfixRelease
                             ? "The integration tests must pass before release. A lead or admin can release without a pass, with a reason."
                             : isHotfixTesting
                               ? "Waiting for the hotfix testing environment to be created."
                               : lifecycleState !== "Staging"
-                                ? "Waiting for the testing environment to reach Staging before proceeding."
+                                ? "Waiting for the Staging environment to be ready and integrations tests to complete"
                                 : stagingTestResults.isError
                                   ? "The test results couldn't be loaded. Refresh the page to try again."
                                   : !stagingTestResults.isSuccess
@@ -448,7 +484,8 @@ export default function UmtUpdateEditTab({
           demoteActions={demoteActions.map((action) => ({
             label: action.label,
             color: action.color,
-            disabled: isPromotionRunning,
+            // Not while Next is saving the descriptions, which would race it
+            disabled: isPromotionRunning || isSavingDescriptions,
             onClick: () => void handleDemote(action.targetLifecycleState),
           }))}
           demoteLoading={transition.isPending}

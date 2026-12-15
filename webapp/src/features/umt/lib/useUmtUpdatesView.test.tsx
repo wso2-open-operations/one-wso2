@@ -34,8 +34,8 @@ import { useUmtUpdatesView } from "./useUmtUpdatesView";
 const DEFAULT_PAGE_SIZE = 10;
 
 const FILTERED: UmtUpdateFilters = { ...EMPTY_UMT_UPDATE_FILTERS, lifecycleState: "Development" };
-const REMEMBERED = { filters: FILTERED, page: 2, pageSize: 25 };
-const CLEAN = { filters: EMPTY_UMT_UPDATE_FILTERS, page: 0, pageSize: DEFAULT_PAGE_SIZE };
+const REMEMBERED = { filters: FILTERED, searchText: "wso2is-7.0.0", page: 2, pageSize: 25 };
+const CLEAN = { filters: EMPTY_UMT_UPDATE_FILTERS, searchText: "", page: 0, pageSize: DEFAULT_PAGE_SIZE };
 
 // The hook alongside the router's location and navigate, so a test can read
 // the entry's state and move to another entry while the hook stays mounted.
@@ -49,8 +49,9 @@ function renderView(state?: unknown) {
   );
 }
 
-const viewOf = ({ filters, page, pageSize }: { filters: UmtUpdateFilters; page: number; pageSize: number }) => ({
+const viewOf = ({ filters, searchText, page, pageSize }: { filters: UmtUpdateFilters; searchText: string; page: number; pageSize: number }) => ({
   filters,
+  searchText,
   page,
   pageSize,
 });
@@ -84,6 +85,7 @@ describe("useUmtUpdatesView", () => {
 
     act(() => {
       result.current.view.setFilters(FILTERED);
+      result.current.view.setSearchText(REMEMBERED.searchText);
       result.current.view.setPage(2);
       result.current.view.setPageSize(25);
     });
@@ -95,6 +97,7 @@ describe("useUmtUpdatesView", () => {
     const { result } = renderView();
     act(() => {
       result.current.view.setFilters(FILTERED);
+      result.current.view.setSearchText(REMEMBERED.searchText);
       result.current.view.setPage(2);
       result.current.view.setPageSize(25);
     });

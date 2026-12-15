@@ -138,7 +138,8 @@ describe("channel on retriggers and staging test saves", () => {
   it("saves a staging test result on its record's own channel", async () => {
     render(<UmtTestingStep id="42" update={{ id: 42, lifecycleState: "Staging" }} />);
 
-    await userEvent.click(screen.getByRole("radio", { name: "Successful" }));
+    await userEvent.click(screen.getByRole("combobox", { name: /Manual test result/ }));
+    await userEvent.click(screen.getByRole("option", { name: "Successful" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(state.saveTesting).toHaveBeenCalled());

@@ -23,6 +23,14 @@ describe("UMT update search wire format", () => {
     expect(createUmtUpdateSearchRequest(1, 25, EMPTY_UMT_UPDATE_FILTERS).page).toBe(2);
   });
 
+  it("sends the trimmed search text with the filters, and leaves it out when blank", () => {
+    expect(createUmtUpdateSearchRequest(0, 25, EMPTY_UMT_UPDATE_FILTERS, "  wso2is-7.0.0 ").filters).toEqual({
+      ...EMPTY_UMT_UPDATE_FILTERS,
+      searchText: "wso2is-7.0.0",
+    });
+    expect(createUmtUpdateSearchRequest(0, 25, EMPTY_UMT_UPDATE_FILTERS, "   ").filters).not.toHaveProperty("searchText");
+  });
+
   it("trims filters, sends blanks as null, and serializes dates", () => {
     const filters = filtersFromDraft({
       ...EMPTY_UMT_UPDATE_FILTER_DRAFT,

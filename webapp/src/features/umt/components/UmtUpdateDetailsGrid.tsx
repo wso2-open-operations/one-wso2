@@ -76,7 +76,7 @@ export default function UmtUpdateDetailsGrid({
   return (
     <Stack divider={<Divider flexItem />} spacing={2.5}>
       <Grid container spacing={{ xs: 2, md: 3 }} alignItems="flex-start">
-        <UpdateField label="ServiceNow Case ID" loading={loading} value={update?.caseId} />
+        <UpdateField label="Support Case ID" loading={loading} value={update?.caseId} />
         <UpdateField label="WSO2 Case ID" loading={loading} value={update?.wso2CaseId} />
         <UpdateField label="Internal GitHub Issue" loading={loading}>
           <GitHubIssueLink value={update?.internalGitIssue} />

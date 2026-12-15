@@ -20,13 +20,16 @@
 // StagingRequested reaches Staging unchecked. Step bodies are stubbed: only the
 // shell's gating is under test.
 
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UmtUpdateProduct, UmtUpdateSummary } from "../api/umtUpdates";
+import { isDescriptionInstructionComplete } from "../lib/umtDescriptionInstruction";
 
 const state = vi.hoisted(() => ({
   transition: vi.fn<(next: string) => Promise<void>>(async () => undefined),
+  saveDescriptions: vi.fn<() => Promise<boolean>>(async () => true),
   isAdmin: false,
   isProductLead: false,
   additionalFileOperations: [] as unknown[],
@@ -97,8 +100,29 @@ vi.mock("../components/edit/files-analysis/UmtFilesAnalysisStep", () => ({
     </div>
   ),
 }));
+// Stands in for the form Next saves: it hands Next a save, and blocks it while
+// a product has no description.
+function DescriptionStepStub({
+  update,
+  saveRef,
+  onSaveBlockerChange,
+}: {
+  update: UmtUpdateSummary;
+  saveRef?: { current: (() => Promise<boolean>) | null };
+  onSaveBlockerChange?: (blocker: string | null) => void;
+}) {
+  useEffect(() => {
+    if (saveRef) saveRef.current = state.saveDescriptions;
+    onSaveBlockerChange?.(
+      isDescriptionInstructionComplete(update.products)
+        ? null
+        : "Every product needs a description and instruction before proceeding.",
+    );
+  });
+  return <div data-testid="step-description-instruction" />;
+}
 vi.mock("../components/edit/description-instruction/UmtDescriptionInstructionStep", () => ({
-  default: () => <div data-testid="step-description-instruction" />,
+  default: DescriptionStepStub,
 }));
 vi.mock("../components/edit/security-advisory/UmtSecurityAdvisoryStep", () => ({
   default: () => <div data-testid="step-security-advisory" />,
@@ -176,6 +200,7 @@ function forwardButton() {
 beforeEach(() => {
   window.localStorage.clear();
   state.transition.mockClear();
+  state.saveDescriptions.mockClear();
   state.isAdmin = false;
   state.isProductLead = false;
   state.additionalFileOperations = [];
@@ -227,12 +252,13 @@ describe("Description and Instruction", () => {
     expect(screen.getByText(/Every product needs a description and instruction/)).toBeInTheDocument();
   });
 
-  it("moves to Integration Tests locally, without a lifecycle transition", async () => {
+  it("saves, then moves to Integration Tests locally, without a lifecycle transition", async () => {
     renderTab(makeUpdate());
 
     await userEvent.click(forwardButton());
 
-    expect(screen.getByTestId("step-integration-tests")).toBeInTheDocument();
+    expect(state.saveDescriptions).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("step-integration-tests")).toBeInTheDocument();
     expect(state.transition).not.toHaveBeenCalled();
   });
 });
@@ -265,7 +291,7 @@ describe("Security Advisory", () => {
 
     await userEvent.click(forwardButton());
 
-    expect(screen.getByTestId("step-security-advisory")).toBeInTheDocument();
+    expect(await screen.findByTestId("step-security-advisory")).toBeInTheDocument();
   });
 
   // A security update must have its advisory before StagingRequested: once it

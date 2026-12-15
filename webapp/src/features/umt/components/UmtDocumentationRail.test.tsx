@@ -48,7 +48,7 @@ vi.mock("@context/perspective/PerspectiveContext", () => ({
           { id: "umt-overview", label: "Overview", path: "/engineering/umt" },
           {
             id: UMT_DOCUMENTATION_ITEM_ID,
-            label: "Documentation",
+            label: "Docs",
             icon: Book,
             onSelect: openUmtDocumentation,
             opensInNewTab: true,
@@ -89,7 +89,7 @@ describe("UMT's Documentation row", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     renderSideRail({ collapsed: false, url: DOCS });
 
-    fireEvent.click(screen.getByRole("button", { name: /Documentation/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Docs/ }));
     expect(open).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledWith(DOCS, "_blank", "noopener,noreferrer");
   });
@@ -99,7 +99,7 @@ describe("UMT's Documentation row", () => {
     renderSideRail({ collapsed: true, url: DOCS });
 
     fireEvent.click(screen.getByRole("button", { name: /UMT/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: /Documentation/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Docs/ }));
     expect(open).toHaveBeenCalledOnce();
     expect(open).toHaveBeenCalledWith(DOCS, "_blank", "noopener,noreferrer");
   });
@@ -108,7 +108,7 @@ describe("UMT's Documentation row", () => {
     renderSideRail({ collapsed: false, url: DOCS });
 
     const arrow = ".lucide-arrow-up-right";
-    expect(screen.getByRole("button", { name: /Documentation/ }).querySelector(arrow)).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Docs/ }).querySelector(arrow)).not.toBeNull();
     expect(screen.getByRole("button", { name: /Overview/ }).querySelector(arrow)).toBeNull();
   });
 
@@ -116,7 +116,7 @@ describe("UMT's Documentation row", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     renderSideRail({ collapsed: false });
 
-    fireEvent.click(screen.getByRole("button", { name: /Documentation/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Docs/ }));
     expect(open).not.toHaveBeenCalled();
   });
 });

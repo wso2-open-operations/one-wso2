@@ -15,10 +15,15 @@
 // under the License.
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { authedPut } from "@api/http";
+import { authedGet, authedPut } from "@api/http";
 import { umtServiceUrls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
-import type { UmtBehaviorChangeRequest, UmtProductDetailsRequest } from "./umtUpdates";
+import type {
+  UmtBehaviorChangeRequest,
+  UmtProductDescriptionRequest,
+  UmtProductDetailsRequest,
+  UmtUpdateSummary,
+} from "./umtUpdates";
 
 // Saves the Description and Instruction step. `behaviorChange` is null for
 // the hotfix branch (which never touches those fields); otherwise both
@@ -26,6 +31,12 @@ import type { UmtBehaviorChangeRequest, UmtProductDetailsRequest } from "./umtUp
 // surfaces to the caller. Invalidation runs in onSettled (not onSuccess) so
 // a second-PUT failure still refreshes the cache to reflect the first PUT's
 // persisted write instead of leaving stale data on screen.
+//
+// The products/details PUT overwrites every field it is sent, including the
+// Test PR, ignore reason and Helm Chart Tag, which this step doesn't show. So
+// the save reads the update first and sends those back as they are stored
+// now: values saved elsewhere since this page loaded are kept, not replaced
+// with the ones this page loaded.
 export function useUmtSaveDescriptionInstruction(id: string) {
   const getAccessToken = useAccessToken();
   const queryClient = useQueryClient();
@@ -33,11 +44,21 @@ export function useUmtSaveDescriptionInstruction(id: string) {
   return useMutation<
     void,
     Error,
-    { products: UmtProductDetailsRequest[]; behaviorChange: UmtBehaviorChangeRequest | null }
+    { products: UmtProductDescriptionRequest[]; behaviorChange: UmtBehaviorChangeRequest | null }
   >({
     mutationFn: async ({ products, behaviorChange }) => {
       const accessToken = await getAccessToken();
-      await authedPut(umtServiceUrls.updateProductsDetails(id), accessToken, products);
+      const stored = await authedGet<UmtUpdateSummary>(umtServiceUrls.update(id), accessToken);
+      const details: UmtProductDetailsRequest[] = products.map((product) => {
+        const current = stored.products?.find((p) => String(p.productId) === String(product.productId));
+        return {
+          ...product,
+          testPr: current?.testPr ?? "",
+          ignoreTestReason: current?.ignoreTestReason ?? "",
+          helmChartTag: current?.helmChartTag ?? "",
+        };
+      });
+      await authedPut(umtServiceUrls.updateProductsDetails(id), accessToken, details);
       if (behaviorChange) {
         await authedPut(umtServiceUrls.update(id), accessToken, behaviorChange);
       }

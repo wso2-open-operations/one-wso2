@@ -579,6 +579,7 @@ export default function UmtPrAnalysisStep({
           <Stack spacing={2} sx={{ pt: 1 }}>
             <TextField
               fullWidth
+              required
               label="Pull Request URL"
               value={prUrl}
               onChange={(e) => {

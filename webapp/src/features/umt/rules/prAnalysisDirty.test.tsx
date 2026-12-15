@@ -64,7 +64,8 @@ async function addPullRequest(url: string) {
   await userEvent.click(screen.getByRole("button", { name: "Add pull request" }));
   // Pasted, not typed: per-keystroke typing is slow enough to time out when
   // the whole suite runs in parallel.
-  await userEvent.click(screen.getByLabelText("Pull Request URL"));
+  // A pattern, as the label carries the required field's asterisk
+  await userEvent.click(screen.getByLabelText(/Pull Request URL/));
   await userEvent.paste(url);
   await userEvent.click(screen.getByRole("button", { name: "Add" }));
   // The rest of the step is aria-hidden until the dialog has fully closed.

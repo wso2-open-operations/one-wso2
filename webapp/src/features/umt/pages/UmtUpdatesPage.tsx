@@ -66,6 +66,7 @@ import { useUmtUpdatesView } from "../lib/useUmtUpdatesView";
 import UmtCreateUpdateDialog from "../components/UmtCreateUpdateDialog";
 import UmtShell from "../components/UmtShell";
 import UmtUpdateFiltersDrawer from "../components/UmtUpdateFiltersDrawer";
+import UmtUpdatesSearchField from "../components/UmtUpdatesSearchField";
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50];
 
@@ -175,7 +176,9 @@ export default function UmtUpdatesPage() {
 
 function UmtUpdatesBody() {
   const navigate = useNavigate();
-  const { filters, setFilters, page, setPage, pageSize, setPageSize } = useUmtUpdatesView(PAGE_SIZE_OPTIONS[0]);
+  const {
+    filters, setFilters, searchText, setSearchText, page, setPage, pageSize, setPageSize, resetCount,
+  } = useUmtUpdatesView(PAGE_SIZE_OPTIONS[0]);
   const [filterOpen, setFilterOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState<ColumnKey[]>(DEFAULT_COLUMNS);
@@ -184,8 +187,8 @@ function UmtUpdatesBody() {
   const [actionRow, setActionRow] = useState<UmtUpdateSummary | null>(null);
 
   const request = useMemo(
-    () => createUmtUpdateSearchRequest(page, pageSize, filters),
-    [filters, page, pageSize],
+    () => createUmtUpdateSearchRequest(page, pageSize, filters, searchText),
+    [filters, searchText, page, pageSize],
   );
   const search = useUmtUpdates(request);
   const rows = search.data?.updates ?? [];
@@ -204,6 +207,14 @@ function UmtUpdatesBody() {
     setPage(0);
     setFilterOpen(false);
   };
+
+  // A new search starts on the first page, like new filters do. Text that
+  // differs only in leading or trailing spaces is the same search, so the page
+  // stays.
+  const applySearch = useCallback((text: string) => {
+    setSearchText(text);
+    if (text.trim() !== searchText.trim()) setPage(0);
+  }, [searchText, setSearchText, setPage]);
 
   const openActions = useCallback((event: MouseEvent<HTMLElement>, row: UmtUpdateSummary) => {
     event.stopPropagation();
@@ -284,6 +295,7 @@ function UmtUpdatesBody() {
   return (
     <Stack spacing={2} sx={{ minWidth: 0, width: "100%" }}>
       <Box sx={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 1.25 }}>
+        <UmtUpdatesSearchField key={resetCount} value={searchText} onSearch={applySearch} />
         <Badge badgeContent={activeFilters} color="primary">
           <Button variant="outlined" startIcon={<FilterIcon size={16} />} onClick={() => setFilterOpen(true)}>
             Filters
@@ -302,12 +314,11 @@ function UmtUpdatesBody() {
         <Button
           variant="outlined"
           startIcon={<DownloadIcon size={16} />}
-          disabled={rows.length === 0 || displayedColumns.length === 0}
+          disabled={rows.length === 0 || displayedColumns.length === 0 || search.isPlaceholderData}
           onClick={exportCurrentPage}
         >
           Export page
         </Button>
-        <Box sx={{ flex: 1 }} />
         <Button variant="contained" startIcon={<PlusIcon size={16} />} onClick={() => setCreateOpen(true)}>
           Create
         </Button>
@@ -402,7 +413,7 @@ function UpdatesEmptyState() {
   return (
     <Stack sx={{ alignItems: "center", color: "text.disabled", height: "100%", justifyContent: "center" }} spacing={1}>
       <InboxIcon size={36} />
-      <Typography variant="body2">No updates match these filters</Typography>
+      <Typography variant="body2">No updates match the search or filters</Typography>
     </Stack>
   );
 }

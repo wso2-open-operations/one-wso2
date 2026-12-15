@@ -20,13 +20,16 @@
 // or a product left without a description, must not get through Proceed.
 // Step bodies are stubbed: only the shell's gating is under test.
 
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UmtUpdateProduct, UmtUpdateSummary } from "../../api/umtUpdates";
+import { isDescriptionInstructionComplete } from "../../lib/umtDescriptionInstruction";
 
 const state = vi.hoisted(() => ({
   transition: vi.fn<(next: string) => Promise<void>>(async () => undefined),
+  saveDescriptions: vi.fn<() => Promise<boolean>>(async () => true),
   isAdmin: false,
   isProductLead: false,
   additionalFileOperations: [] as unknown[],
@@ -98,11 +101,28 @@ vi.mock("./files-analysis/UmtFilesAnalysisStep", () => ({
     <div data-testid="step-files-analysis">{unsavedButton(props, "Leave changes unanalysed")}</div>
   ),
 }));
-vi.mock("./description-instruction/UmtDescriptionInstructionStep", () => ({
-  default: (props: DirtyReporter) => (
-    <div data-testid="step-description-instruction">{unsavedButton(props, "Leave rows unsaved")}</div>
-  ),
-}));
+// Stands in for the form Next saves: it hands Next a save, and blocks it while
+// a product has no description.
+function DescriptionStepStub({
+  update,
+  saveRef,
+  onSaveBlockerChange,
+}: {
+  update: UmtUpdateSummary;
+  saveRef?: { current: (() => Promise<boolean>) | null };
+  onSaveBlockerChange?: (blocker: string | null) => void;
+}) {
+  useEffect(() => {
+    if (saveRef) saveRef.current = state.saveDescriptions;
+    onSaveBlockerChange?.(
+      isDescriptionInstructionComplete(update.products)
+        ? null
+        : "Every product needs a description and instruction before proceeding.",
+    );
+  });
+  return <div data-testid="step-description-instruction" />;
+}
+vi.mock("./description-instruction/UmtDescriptionInstructionStep", () => ({ default: DescriptionStepStub }));
 vi.mock("./security-advisory/UmtSecurityAdvisoryStep", () => ({
   default: () => <div data-testid="step-security-advisory" />,
 }));
@@ -181,6 +201,8 @@ function forwardButton() {
 beforeEach(() => {
   window.localStorage.clear();
   state.transition.mockClear();
+  state.saveDescriptions.mockReset();
+  state.saveDescriptions.mockResolvedValue(true);
   state.isAdmin = false;
   state.isProductLead = false;
   state.additionalFileOperations = [];
@@ -309,18 +331,39 @@ describe("Proceed from Files Analysis, once the product analysis has run", () =>
   });
 });
 
+describe("Description and Instruction's Next", () => {
+  it("saves the form, then moves on", async () => {
+    renderTab(makeUpdate());
+
+    await userEvent.click(forwardButton());
+
+    expect(state.saveDescriptions).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("step-integration-tests")).toBeInTheDocument();
+    expect(state.transition).not.toHaveBeenCalled();
+  });
+
+  it("stays on the step when the save fails", async () => {
+    let finishSave: (saved: boolean) => void = () => {};
+    state.saveDescriptions.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+    );
+    renderTab(makeUpdate());
+
+    await userEvent.click(forwardButton());
+    expect(state.saveDescriptions).toHaveBeenCalledTimes(1);
+    // Lets Next finish what it does after the save, before looking at the step.
+    await act(async () => finishSave(false));
+
+    expect(screen.queryByTestId("step-integration-tests")).not.toBeInTheDocument();
+    expect(screen.getByTestId("step-description-instruction")).toBeInTheDocument();
+  });
+});
+
 describe("unsaved description rows", () => {
   const SAVE_FIRST = "Save your description and instruction changes before proceeding.";
-
-  it("hold Description and Instruction's Next until they are saved", async () => {
-    renderTab(makeUpdate());
-    expect(forwardButton()).toBeEnabled();
-
-    await userEvent.click(screen.getByRole("button", { name: "Leave rows unsaved" }));
-
-    expect(forwardButton()).toBeDisabled();
-    expect(screen.getByText(SAVE_FIRST)).toBeInTheDocument();
-  });
 
   it("hold Validate's Proceed until they are saved", async () => {
     persistStep("validate", "Staging");
