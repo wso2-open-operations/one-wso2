@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isacServiceUrls, parServiceUrls, promotionServiceUrls } from "@config/apiConfig";
+import { isacServiceUrls, leaveServiceUrls, parServiceUrls, promotionServiceUrls } from "@config/apiConfig";
 
 // statusArray's comma must stay unencoded, or the backend won't split it.
 // These pin the exact query string so a switch back to URLSearchParams
@@ -187,6 +187,27 @@ describe("isGitHubOAuthConfigured", () => {
       ONE_WSO2_GITHUB_OAUTH_REDIRECT_URL: FLAT_REDIRECT_URL,
     });
     expect(isGitHubOAuthConfigured()).toBe(true);
+  });
+});
+
+// The leave backend reads `emails` as a repeated query param (string[]), so
+// every chosen person must arrive as their own `emails=`, intact.
+describe("leaveServiceUrls.handoverAvailability", () => {
+  it("sends each email as its own param, with the dates", () => {
+    const url = new URL(
+      leaveServiceUrls.handoverAvailability(["amy@example.com", "john+cover@example.com"], "2027-01-04", "2027-01-08"),
+      "http://x",
+    );
+    expect(url.pathname).toBe("/leaves/handover-availability");
+    expect(url.searchParams.getAll("emails")).toEqual(["amy@example.com", "john+cover@example.com"]);
+    expect(url.searchParams.get("startDate")).toBe("2027-01-04");
+    expect(url.searchParams.get("endDate")).toBe("2027-01-08");
+  });
+
+  it("encodes a + so it is not read back as a space", () => {
+    expect(leaveServiceUrls.handoverAvailability(["john+cover@example.com"], "2027-01-04", "2027-01-08")).toContain(
+      "emails=john%2Bcover%40example.com",
+    );
   });
 });
 

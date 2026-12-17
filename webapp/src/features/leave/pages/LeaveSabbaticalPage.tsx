@@ -37,6 +37,8 @@ import {
 } from "@wso2/oxygen-ui";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import LeaveDateField from "../components/LeaveDateField";
+import HandoverSection from "../components/HandoverSection";
+import { useHandoverForm } from "../components/useHandoverForm";
 import { useLeaveAppConfig, useLeaveUserInfo, useLeaves } from "../api/useLeaveData";
 import { useSubmitLeave } from "../api/useLeaveMutations";
 import { describeError } from "../util/leaveError";
@@ -117,6 +119,9 @@ function SabbaticalApply() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [comment, setComment] = useState("");
+  // Who takes over the applicant's work: required, and sent only in the
+  // application email (People Operations, the applicant and the leads).
+  const handover = useHandoverForm(workEmail);
 
   const [ackLead, setAckLead] = useState(false);
   const [ackPolicy, setAckPolicy] = useState(false);
@@ -204,12 +209,19 @@ function SabbaticalApply() {
       return;
     }
 
+
     if (!ackLead) setAckLeadError(true);
     if (!ackPolicy) setAckPolicyError(true);
     if (!ackResignation) setAckResignationError(true);
     if (!ackHandover) setAckHandoverError(true);
     if (!ackLead || !ackPolicy || !ackResignation || !ackHandover) {
       showError(SABBATICAL.apply.acknowledgeAll);
+      return;
+    }
+
+    const handoverIssue = handover.validate();
+    if (handoverIssue) {
+      showError(handoverIssue);
       return;
     }
 
@@ -227,7 +239,13 @@ function SabbaticalApply() {
       : comment;
 
     submit.mutate(
-      { leaveType: "sabbatical", startDate, endDate, comment: commentWithDate },
+      {
+        leaveType: "sabbatical",
+        startDate,
+        endDate,
+        comment: commentWithDate,
+        ...handover.payload(),
+      },
       {
         onSuccess: () => {
           // leave.ts:150-156 — the sabbatical submit goes through the
@@ -245,6 +263,7 @@ function SabbaticalApply() {
           setStartDate("");
           setEndDate("");
           setComment("");
+          handover.reset();
           setAckLead(false);
           setAckPolicy(false);
           setAckResignation(false);
@@ -398,6 +417,15 @@ function SabbaticalApply() {
                 placeholder={SABBATICAL.apply.commentPlaceholder}
               />
             </Box>
+
+            <HandoverSection
+              {...handover.sectionProps}
+              startDate={startDate}
+              endDate={endDate}
+              rangeValid={Boolean(startDate && endDate && startDate <= endDate)}
+              sharedWith="sabbatical"
+              disabled={submit.isPending}
+            />
 
             <Stack spacing={0.5}>
               <Acknowledgement

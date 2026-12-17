@@ -54,6 +54,11 @@ vi.mock("@config/apiConfig", () => ({
     leave: (id: number) => `https://leave.test/leaves/${id}`,
     sickLeave: "https://leave.test/leaves/sick-leave",
     sickNotes: (s: string, e: string) => `https://leave.test/sick-notes?startDate=${s}&endDate=${e}`,
+    handoverAvailability: (emails: string[], s: string, e: string) => {
+      const params = new URLSearchParams({ startDate: s, endDate: e });
+      for (const email of emails) params.append("emails", email);
+      return `https://leave.test/leaves/handover-availability?${params.toString()}`;
+    },
     leaveAction: (id: number, a: string) => `https://leave.test/leaves/${id}/${a}`,
     userInfo: "https://leave.test/user-info",
     appConfigs: "https://leave.test/app-configs",
@@ -65,7 +70,9 @@ vi.mock("@config/apiConfig", () => ({
   },
 }));
 
-const { useLeaveEmployees, useLeaveEntitlement, useLeaves, useSickNotes } = await import("./useLeaveData");
+const { useHandoverAvailability, useLeaveEmployees, useLeaveEntitlement, useLeaves, useSickNotes } = await import(
+  "./useLeaveData"
+);
 const { useSubmitLeave, useCancelLeave, useSubmitSickLeave, useApproveLeave } = await import("./useLeaveMutations");
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -389,6 +396,47 @@ describe("the sick-note list", () => {
 
   it("does not fire when disabled", async () => {
     renderHook(() => useSickNotes("2026-01-01", "2026-12-31", false), { wrapper });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(0);
+  });
+});
+
+// The on-leave warning on the apply forms. It must ask about every chosen
+// person, not just the first, and only once the dates make a range.
+describe("the handover availability check", () => {
+  it("asks about every chosen person, with the dates", async () => {
+    renderHook(() => useHandoverAvailability(["john@example.com", "amy@example.com"], "2027-01-04", "2027-01-08"), {
+      wrapper,
+    });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    const url = new URL(requests[0].url);
+    expect(url.pathname).toBe("/leaves/handover-availability");
+    // Sorted, so the order of the rows doesn't matter.
+    expect(url.searchParams.getAll("emails")).toEqual(["amy@example.com", "john@example.com"]);
+    expect(url.searchParams.get("startDate")).toBe("2027-01-04");
+    expect(url.searchParams.get("endDate")).toBe("2027-01-08");
+  });
+
+  it("does not ask again when the rows are only reordered", async () => {
+    // One cache across renders, as in the app.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = renderHook(({ emails }) => useHandoverAvailability(emails, "2027-01-04", "2027-01-08"), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+      initialProps: { emails: ["john@example.com", "amy@example.com"] },
+    });
+    await waitFor(() => expect(requests).toHaveLength(1));
+    rerender({ emails: ["amy@example.com", "john@example.com"] });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(1);
+  });
+
+  it("asks nothing with no one chosen, no dates, or when switched off", async () => {
+    renderHook(() => useHandoverAvailability([], "2027-01-04", "2027-01-08"), { wrapper });
+    renderHook(() => useHandoverAvailability(["john@example.com"], "", "2027-01-08"), { wrapper });
+    renderHook(() => useHandoverAvailability(["john@example.com"], "2027-01-04", ""), { wrapper });
+    renderHook(() => useHandoverAvailability(["john@example.com"], "2027-01-04", "2027-01-08", false), { wrapper });
     await new Promise((r) => setTimeout(r, 20));
     expect(requests).toHaveLength(0);
   });

@@ -43,6 +43,8 @@ import EmployeeAvatar from "@features/my/my-team/components/EmployeeAvatar";
 import LeaveBalanceSummary from "../components/LeaveBalanceSummary";
 import LeaveDateField from "../components/LeaveDateField";
 import SickNoteField from "../components/SickNoteField";
+import HandoverSection from "../components/HandoverSection";
+import { useHandoverForm } from "../components/useHandoverForm";
 import { needsLeadApproval, needsReason, needsSickNote, sickNoteProblem } from "../util/franceLeave";
 import {
   LEAVE_TYPE_ICON,
@@ -112,6 +114,8 @@ function ApplyForm() {
   const [comment, setComment] = useState("");
   const [isPublic, setIsPublic] = useState(false);
   const [sickNote, setSickNote] = useState<File | null>(null);
+  // Who takes over the applicant's work, and an emergency contact number.
+  const handover = useHandoverForm(userInfo.data?.workEmail);
 
   // Seed the default leave type from the employee's location once known.
   const location = userInfo.data?.location ?? null;
@@ -331,6 +335,11 @@ function ApplyForm() {
       showError(VALIDATION_MESSAGE.workingDaysRequired);
       return;
     }
+    const handoverIssue = handover.validate();
+    if (handoverIssue) {
+      showError(handoverIssue);
+      return;
+    }
     if (!canSubmit) return;
     setConfirming(true);
   };
@@ -370,6 +379,7 @@ function ApplyForm() {
       emailRecipients,
       comment,
       isPublicComment: reasonRequired ? false : isPublic,
+      ...handover.payload(),
     };
     const options = {
       onSuccess: () => {
@@ -385,6 +395,8 @@ function ApplyForm() {
         // a second erased them for good.
         setComment("");
         setSickNote(null);
+        // The handover belongs to this leave only.
+        handover.reset();
         setPortion("full");
         setStartDate(today);
         setEndDate(today);
@@ -559,6 +571,18 @@ function ApplyForm() {
             Half-day options apply to single-day requests only.
           </Typography>
         )}
+      </Card>
+
+      {/* Who takes over the applicant's work, and an emergency contact */}
+      <Card variant="outlined" sx={{ p: 2 }}>
+        <HandoverSection
+          {...handover.sectionProps}
+          startDate={startDate}
+          endDate={endDate}
+          rangeValid={rangeValid}
+          sharedWith={needsLeadApproval(leaveType) ? "lead" : "team"}
+          disabled={submitting}
+        />
       </Card>
 
       {/* Notify + comment */}
