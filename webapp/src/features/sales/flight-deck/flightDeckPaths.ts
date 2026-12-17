@@ -63,12 +63,6 @@ export function pagePathFrom(raw: string | null): string | null {
   return path;
 }
 
-/** One stage of a product's sales journey. */
-export function flightDeckJourneyPath(product: string, stage?: string): string {
-  const base = `${SALES_FLIGHT_DECK_HOME_PATH}/journey/${encodeURIComponent(product)}`;
-  return stage ? `${base}/${encodeURIComponent(stage)}` : base;
-}
-
 export const SALES_FLIGHT_DECK_SOON_PATH = "/sales/flight-deck/soon";
 
 const SOON_NAME_MAX_LENGTH = 60;

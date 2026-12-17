@@ -232,7 +232,6 @@ const LibraryPage = lazy(() => import("@features/sales/smartSearch/pages/Library
 const SalesOverviewPage = lazy(() => import("@features/sales/dashboard/pages/SalesOverviewPage"));
 // Flight Deck Home, and the page a link to a not-yet-moved Flight Deck page lands on: loaded when opened.
 const FlightDeckHomePage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckHomePage"));
-const JourneyPage = lazy(() => import("@features/sales/flight-deck/pages/JourneyPage"));
 const FlightDeckSoonPage = lazy(() => import("@features/sales/flight-deck/pages/FlightDeckSoonPage"));
 const MyBoardPage = lazy(() => import("@features/sales/flight-deck/pages/MyBoardPage"));
 const MustReadsPage = lazy(() => import("@features/sales/flight-deck/pages/MustReadsPage"));
@@ -1406,26 +1405,6 @@ export default function App() {
                   </Suspense>
                 }
               />
-                </>
-              )}
-              {isPreviewEnabled("salesJourney") && (
-                <>
-                <Route
-                  path="sales/flight-deck/journey/:product"
-                  element={
-                    <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
-                      <JourneyPage />
-                    </Suspense>
-                  }
-                />
-                <Route
-                  path="sales/flight-deck/journey/:product/:stage"
-                  element={
-                    <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
-                      <JourneyPage />
-                    </Suspense>
-                  }
-                />
                 </>
               )}
               <Route

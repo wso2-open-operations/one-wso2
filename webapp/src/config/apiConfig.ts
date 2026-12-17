@@ -3096,16 +3096,6 @@ export const flightDeckServiceUrls = {
   // A POST that only reads. The backend takes the text, or the tags, in the query string.
   searchByText: (text: string): string => `${smartSearchBackendUrl}/search-content?userInput=${encodeURIComponent(text)}`,
   filterByTags: (tags: string[]): string => `${smartSearchBackendUrl}/filter-content?${tags.map((t) => `inputTags=${encodeURIComponent(t)}`).join("&")}`,
-  // Sales journeys: one per product. The journey and its stages, a stage's written sections (PUT replaces them all), and the stage order (PUT).
-  journeyProducts: (): string => `${smartSearchBackendUrl}/products`,
-  journeyProduct: (code: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}`,
-  journey: (code: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey`,
-  journeyProductContents: (code: string, limit: number, offset: number): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/contents?limit=${limit}&offset=${offset}`,
-  journeyStages: (code: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages`,
-  journeyStage: (code: string, stageKey: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages/${encodeURIComponent(stageKey)}`,
-  journeyStageItems: (code: string, stageKey: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages/${encodeURIComponent(stageKey)}/items`,
-  journeyStageSections: (code: string, stageKey: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages/${encodeURIComponent(stageKey)}/sections`,
-  journeyStageOrder: (code: string): string => `${smartSearchBackendUrl}/products/${encodeURIComponent(code)}/journey/stages/order`,
   routes: (): string => `${smartSearchBackendUrl}/routes`,
   route: (routeId: number): string => `${smartSearchBackendUrl}/routes/${routeId}`,
   // PATCH moves pages (with the pages under them) under another page: { newParentId, routeIds }.

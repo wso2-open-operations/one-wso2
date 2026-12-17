@@ -309,7 +309,7 @@ window.config = {
   //   infra: false, quickquote: false, nda: false, amplify: false,
   //   amplifyPhase3: false, marketingCalendar: false, eventsLeadImport: false, swagStore: false,
   //   rewards: false, isac: false, flightDeck: false,
-  //   salesDashboard: false, salesJourney: false
+  //   salesDashboard: false
   // },
 
 };

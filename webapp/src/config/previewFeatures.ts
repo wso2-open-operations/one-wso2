@@ -148,17 +148,9 @@ export type PreviewFeature =
    */
   | "salesDashboard"
   /**
-   * Sales → Flight Deck → Sales journeys: each product's journey page, the "Sales journeys" row in
-   * the Library, and the Sales Admin's tools for building a journey in place. Needs `flightDeck` on
-   * as well. With the flag off none of it shows and the journey addresses don't exist. Held back
-   * while journeys are built and tested.
-   */
-  | "salesJourney"
-  /**
    * Sales → Flight Deck → the AI-written Sales Journey: the journeys list and each product's journey page (admins add sections, have the
    * AI write them from linked contents, edit, publish; or add contents only), the "Sales journeys" quick link and "Sales journey"
-   * card on Flight Deck Home, and the "Sales journey | All content" switch on a product page. Separate from `salesJourney` (the
-   * hand-built journey) and needs `flightDeck` on as well. With the flag off none of it shows and its addresses don't exist.
+   * card on Flight Deck Home, and the "Sales journey | All content" switch on a product page. Needs `flightDeck` on as well. With the flag off none of it shows and its addresses don't exist.
    * Held back while it is tested in staging.
    */
   | "aiSalesJourney";

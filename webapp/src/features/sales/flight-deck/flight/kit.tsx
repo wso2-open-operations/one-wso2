@@ -73,7 +73,6 @@ export function FlightHero({
   variant = "open",
   hud,
   track,
-  stripe = false,
 }: {
   eyebrow: string;
   title: ReactNode;
@@ -85,8 +84,6 @@ export function FlightHero({
   variant?: "open" | "panel";
   hud?: HudReadout[];
   track?: HudTrack;
-  /** A hazard stripe along the bottom edge, as on a product's own pages. */
-  stripe?: boolean;
 }) {
   const tall = variant === "open";
   return (
@@ -105,7 +102,6 @@ export function FlightHero({
           {((hud?.length ?? 0) > 0 || track) && <Box sx={{ mt: 2.5, display: { xs: "block", md: "none" } }}><HudReadouts readouts={hud ?? []} track={track} compact /></Box>}
         </Box>
       </Box>
-          {stripe && <Box aria-hidden sx={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 6, zIndex: 2, background: "repeating-linear-gradient(135deg, #FFB547 0 10px, #0B1220 10px 20px)" }} />}
     </Card>
   );
 }

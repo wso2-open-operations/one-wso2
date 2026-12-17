@@ -19,13 +19,10 @@ import { FlightScene, type Accent, type Scene } from "../flight/art";
 import { riseIn } from "../flight/motion";
 import FallbackImage from "./FallbackImage";
 import { useOpenContent } from "../api/useContentActions";
-import { isPreviewEnabled } from "@config/previewFeatures";
-import { useProducts, type ProductEntry } from "../api/useFlightDeckPages";
-import { useJourneyProducts } from "../api/useJourney";
-import { flightDeckJourneyPath, flightDeckPagePath } from "../flightDeckPaths";
+import { useProducts } from "../api/useFlightDeckPages";
+import { flightDeckPagePath } from "../flightDeckPaths";
 import { pictureOfValue } from "../util/contentPicture";
 import { useBalancedRow } from "../util/useBalancedRow";
-import NewJourneyButton from "./NewJourneyButton";
 
 const LOOKS: { scene: Scene; accent: Accent }[] = [
   { scene: "launch", accent: "orange" },
@@ -35,48 +32,32 @@ const LOOKS: { scene: Scene; accent: Accent }[] = [
   { scene: "radar", accent: "violet" },
 ];
 
-/** A product with a sales journey (from the product list, not the page tree): its card opens the journey. */
-type Entry = ProductEntry | { kind: "journey"; key: string; label: string; code: string; scene: Scene };
-
 export default function ProductsSection() {
-  const { products: pages, isError: pagesError, refetch } = useProducts();
-  const journeysOn = isPreviewEnabled("salesJourney");
-  const journeys = useJourneyProducts(journeysOn);
-  const journeyList = journeysOn ? (journeys.data ?? []) : [];
-  const pagesKnown = pages !== undefined || pagesError;
-  const products: Entry[] | undefined = pagesKnown && (!journeysOn || !journeys.isPending)
-    ? [...(pages ?? []), ...journeyList.map((j): Entry => ({ kind: "journey", key: `journey-${j.code}`, label: j.status === "DRAFT" ? `${j.name} (draft)` : j.name, code: j.code, scene: j.scene as Scene }))]
-    : undefined;
-  const journeysFailed = journeysOn && journeys.isError;
+  const { products, isError, refetch } = useProducts();
   const { attach: rowRef, sx: rowSx } = useBalancedRow(products?.length ?? 5, 200, 340, 16);
   const openLink = useOpenContent("library");
   return (
     <Box component="section" aria-labelledby="lib-products" sx={{ mb: 5 }}>
-      <Box sx={{ mb: "18px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, flexWrap: "wrap" }}>
+      <Box sx={{ mb: "18px" }}>
         <Typography id="lib-products" component="h2" sx={{ m: 0, display: "flex", alignItems: "center", gap: "14px", fontSize: 26, fontWeight: 600, letterSpacing: "-0.4px" }}>
           <Box component="span" aria-hidden sx={{ width: 4, height: 24, bgcolor: "var(--fd-accent)" }} />
           Products
         </Typography>
-        {journeysOn && <NewJourneyButton taken={journeyList.map((j) => j.code)} />}
       </Box>
-      {journeysFailed && (
-        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void journeys.refetch()}>Retry</Button>}>Couldn&apos;t load the sales journeys.</Alert>
-      )}
-      {pagesError && (
-        <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => void refetch()}>Retry</Button>}>Couldn&apos;t load the products.</Alert>
-      )}
-      {!products ? (
+      {isError ? (
+        <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void refetch()}>Retry</Button>}>Couldn&apos;t load the products.</Alert>
+      ) : !products ? (
         <Box ref={rowRef} aria-busy="true" aria-label="Loading products" sx={{ ...rowSx, justifyContent: "flex-start" }}>
           {[0, 1, 2, 3, 4].map((k) => <Skeleton key={k} variant="rectangular" height={250} sx={{ borderRadius: "18px" }} />)}
         </Box>
       ) : products.length === 0 ? (
-        pagesError || journeysFailed ? null : <Typography variant="body2" color="text.secondary">No products found under Flight Deck&apos;s Products page.</Typography>
+        <Typography variant="body2" color="text.secondary">No products found under Flight Deck&apos;s Products page.</Typography>
       ) : (
         <Box ref={rowRef} role="list" aria-label="Products" sx={{ ...rowSx, justifyContent: "flex-start" }}>
           {products.map((p, n) => {
             const look = LOOKS[n % LOOKS.length];
             // The admin's choice for this page, else a picture picked by its place in the list.
-            const picture = p.kind === "journey" ? ({ kind: "scene", scene: p.scene } as const) : pictureOfValue(p.picture);
+            const picture = pictureOfValue(p.picture);
             const body = (
               <>
                 <Box sx={{ position: "relative", height: 180, overflow: "hidden" }}>
@@ -94,9 +75,7 @@ export default function ProductsSection() {
             return (
               <Box key={p.key} role="listitem">
                 <Box sx={{ height: "100%", borderRadius: "18px", overflow: "hidden", bgcolor: "var(--fd-panel)", border: "1px solid var(--fd-line)", color: "var(--fd-ink)", boxShadow: "var(--fd-shadow)", transition: "transform .22s cubic-bezier(.4,0,.2,1)", "&:hover": { transform: "translateY(-3px)" }, ...riseIn(n) }}>
-                  {p.kind === "journey" ? (
-                    <CardActionArea component={Link} to={flightDeckJourneyPath(p.code)} aria-label={`${p.label}, sales journey`} sx={{ height: "100%" }}>{body}</CardActionArea>
-                  ) : p.kind === "page" ? (
+                  {p.kind === "page" ? (
                     <CardActionArea component={Link} to={flightDeckPagePath(p.path)} aria-label={p.label} sx={{ height: "100%" }}>{body}</CardActionArea>
                   ) : (
                     <CardActionArea onClick={() => openLink(p.content)} aria-label={`${p.label} (opens in a new tab)`} sx={{ height: "100%" }}>{body}</CardActionArea>
