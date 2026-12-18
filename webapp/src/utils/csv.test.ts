@@ -22,7 +22,17 @@
 import { saveBlob } from "@utils/saveFile";
 import Papa from "papaparse";
 import { describe, expect, it, vi } from "vitest";
-import { CSV_MIME, type CsvReadResult, downloadCsv, parseCsv, readCsvFile, toCsv } from "./csv";
+import {
+  CSV_MIME,
+  type CsvReadResult,
+  downloadCsv,
+  isSpreadsheetError,
+  parseCsv,
+  parseCsvRecords,
+  readCsvFile,
+  readCsvText,
+  toCsv,
+} from "./csv";
 
 vi.mock("@utils/saveFile", () => ({ saveBlob: vi.fn() }));
 
@@ -47,9 +57,9 @@ function rawCells(csv: string): string[][] {
   return Papa.parse<string[]>(csv.slice(BOM.length), { delimiter: "," }).data.slice(1);
 }
 
-/** A `File` of `text` whose `size` reads as `size` and whose `text` and `arrayBuffer` are spies. */
-function fileOf(text: string, size: number) {
-  const file = new File([text], "rules.csv", { type: "text/csv" });
+/** A `File` named `name` of `text` whose `size` reads as `size` and whose `text` and `arrayBuffer` are spies. */
+function fileOf(text: string, size: number, name = "rules.csv") {
+  const file = new File([text], name, { type: "text/csv" });
   Object.defineProperty(file, "size", { value: size });
   const read = vi.fn();
   Object.defineProperty(file, "text", { value: read });
@@ -77,8 +87,62 @@ describe("toCsv", () => {
     expect(rawCells(csv)).toEqual(cells.map((c) => [`'${c}`]));
   });
 
+  it("toCsv guards cells that read as a spreadsheet error code", () => {
+    const csv = toCsv(["A"], [["#N/A"], [" #ref! "], ["#1"], ["#N/A extra"]]);
+    expect(rawCells(csv)).toEqual([["'#N/A"], ["' #ref! "], ["#1"], ["#N/A extra"]]);
+  });
+
   it('toCsv leaves other cells, and numbers as text such as "12.50", unguarded', () => {
     expect(toCsv(["A", "B", "C"], [["12.50", "Acme", "a=b"]])).toBe(`${BOM}A,B,C\r\n12.50,Acme,a=b`);
+  });
+});
+
+describe("parseCsvRecords", () => {
+  it("parseCsvRecords numbers records as a spreadsheet does, header first, with the guard undone", () => {
+    const result = parseCsvRecords(`${BOM}\r\n${HEADER}\r\n'=a,1,''x\r\n,,\r\nb,2,y`);
+    expect(result).toEqual({
+      ok: true,
+      records: [
+        { rowNumber: 2, cells: ["Name", "Amount", "Note"], errorCells: [] },
+        { rowNumber: 3, cells: ["=a", "1", "'x"], errorCells: [] },
+        { rowNumber: 5, cells: ["b", "2", "y"], errorCells: [] },
+      ],
+    });
+  });
+
+  it("parseCsvRecords lists error-code cells, but not codes toCsv guarded", () => {
+    const result = parseCsvRecords(`${HEADER}\r\n#N/A,'#REF!, #value! `);
+    expect(result).toEqual({
+      ok: true,
+      records: [
+        { rowNumber: 1, cells: ["Name", "Amount", "Note"], errorCells: [] },
+        { rowNumber: 2, cells: ["#N/A", "#REF!", " #value! "], errorCells: [0, 2] },
+      ],
+    });
+  });
+
+  it("parseCsvRecords reports an empty file and an unclosed quote", () => {
+    expect(parseCsvRecords(" , \r\n")).toEqual({
+      ok: false,
+      errors: [{ rowNumber: null, message: "The file is empty." }],
+    });
+    expect(parseCsvRecords(`${HEADER}\r\n"a,1,x`)).toEqual({
+      ok: false,
+      errors: [{ rowNumber: 2, message: "Unclosed quote." }],
+    });
+  });
+});
+
+describe("isSpreadsheetError", () => {
+  it("isSpreadsheetError is true for each code, in any case and with surrounding spaces", () => {
+    for (const code of ["#N/A", "#REF!", "#VALUE!", "#DIV/0!", "#NAME?", "#NULL!", "#NUM!", "#SPILL!"]) {
+      expect(isSpreadsheetError(code), code).toBe(true);
+      expect(isSpreadsheetError(`  ${code.toLowerCase()} `), code).toBe(true);
+    }
+  });
+
+  it("isSpreadsheetError is false for other text", () => {
+    for (const text of ["#1", "N/A", "#N/A extra", "", "#"]) expect(isSpreadsheetError(text), text).toBe(false);
   });
 });
 
@@ -90,6 +154,7 @@ describe("parseCsv", () => {
       ["'x", "''y", "'=z"],
       ["a,b", 'say "hi"', "one\r\ntwo"],
       ["12.50", "", "  spaced  "],
+      ["#N/A", " #div/0! ", "'#REF!"],
     ];
     const result = parseCsv(toCsv(COLUMNS, rows), COLUMNS);
     expect(rowsOf(result).map((r) => COLUMNS.map((c) => r.values[c]))).toEqual(rows);
@@ -147,6 +212,26 @@ describe("parseCsv", () => {
     ]);
   });
 
+  it("parseCsv allows a left-out optional column and leaves it out of values", () => {
+    const options = { optionalColumns: ["Note"] };
+    expect(rowsOf(parseCsv("Name,Amount\r\na,1", COLUMNS, options))).toEqual([
+      { rowNumber: 2, values: { Name: "a", Amount: "1" } },
+    ]);
+    expect(rowsOf(parseCsv(`${HEADER}\r\na,1`, COLUMNS, options))).toEqual([
+      { rowNumber: 2, values: { Name: "a", Amount: "1", Note: "" } },
+    ]);
+    expect(errorsOf(parseCsv("Name,Note\r\na,x", COLUMNS, options))).toEqual([
+      { rowNumber: 1, message: "Missing column: Amount." },
+    ]);
+  });
+
+  it("parseCsv reports a spreadsheet-error cell under its column", () => {
+    expect(errorsOf(parseCsv(`${HEADER}\r\na,#REF!, #n/a \r\nb,2,y`, COLUMNS))).toEqual([
+      { rowNumber: 2, message: "Amount: #REF! is a spreadsheet error." },
+      { rowNumber: 2, message: "Note: #n/a is a spreadsheet error." },
+    ]);
+  });
+
   it("parseCsv ignores blank header cells but rejects a value under one", () => {
     expect(rowsOf(parseCsv(`${HEADER},\r\na,1,x,`, COLUMNS))).toEqual([
       { rowNumber: 2, values: { Name: "a", Amount: "1", Note: "x" } },
@@ -157,30 +242,60 @@ describe("parseCsv", () => {
   });
 });
 
-describe("readCsvFile", () => {
-  it("readCsvFile rejects a file over maxBytes without reading it", async () => {
+describe("readCsvText", () => {
+  it("readCsvText rejects a file whose name doesn't end in .csv, without reading it", async () => {
+    const { file, read } = fileOf(`${HEADER}\r\na,1,x`, 10, "rules.xlsx");
+    expect(await readCsvText(file)).toEqual({
+      ok: false,
+      errors: [{ rowNumber: null, message: "Only .csv files can be imported." }],
+    });
+    expect(read).not.toHaveBeenCalled();
+    const upperCaseName = new File([HEADER], "RULES.CSV", { type: "text/csv" });
+    expect(await readCsvText(upperCaseName)).toEqual({ ok: true, text: HEADER });
+  });
+
+  it("readCsvText rejects a file over maxBytes without reading it", async () => {
     const maxBytes = 5 * 1048576;
     const { file, read } = fileOf(`${HEADER}\r\na,1,x`, maxBytes + 1);
-    expect(await readCsvFile(file, { columns: COLUMNS, maxBytes })).toEqual({
+    expect(await readCsvText(file, { maxBytes })).toEqual({
       ok: false,
       errors: [{ rowNumber: null, message: "Files over 5 MB can't be imported." }],
     });
     expect(read).not.toHaveBeenCalled();
   });
 
-  it("readCsvFile reads a Windows-1252 file when it isn't valid UTF-8", async () => {
-    const ascii = (text: string) => [...new TextEncoder().encode(text)];
-    const bytes = new Uint8Array([...ascii(`${HEADER}\r\nCaf`), 0xe9, ...ascii(",1,x")]);
-    const file = new File([bytes], "rules.csv", { type: "text/csv" });
-    expect(rowsOf(await readCsvFile(file, { columns: COLUMNS }))).toEqual([
-      { rowNumber: 2, values: { Name: "Café", Amount: "1", Note: "x" } },
-    ]);
+  it("readCsvText reports a file the browser can't read", async () => {
+    const { file, read } = fileOf(HEADER, 10);
+    read.mockRejectedValue(new DOMException("The file was moved.", "NotReadableError"));
+    expect(await readCsvText(file)).toEqual({
+      ok: false,
+      errors: [{ rowNumber: null, message: "Couldn't read the file." }],
+    });
   });
 
-  it("readCsvFile parses a file within maxBytes", async () => {
+  it("readCsvText decodes Windows-1252 bytes when they aren't valid UTF-8", async () => {
+    const ascii = (text: string) => [...new TextEncoder().encode(text)];
+    const file = new File([new Uint8Array([...ascii("Caf"), 0xe9])], "rules.csv", { type: "text/csv" });
+    expect(await readCsvText(file)).toEqual({ ok: true, text: "Café" });
+  });
+});
+
+describe("readCsvFile", () => {
+  it("readCsvFile reads, then parses a file within maxBytes", async () => {
     const file = new File([`${BOM}${HEADER}\r\na,1,x`], "rules.csv", { type: "text/csv" });
     expect(rowsOf(await readCsvFile(file, { columns: COLUMNS, maxBytes: 5 * 1048576 }))).toEqual([
       { rowNumber: 2, values: { Name: "a", Amount: "1", Note: "x" } },
+    ]);
+  });
+
+  it("readCsvFile passes optional columns through, and returns a read error as it is", async () => {
+    const file = new File(["Name,Amount\r\na,1"], "rules.csv", { type: "text/csv" });
+    expect(rowsOf(await readCsvFile(file, { columns: COLUMNS, optionalColumns: ["Note"] }))).toEqual([
+      { rowNumber: 2, values: { Name: "a", Amount: "1" } },
+    ]);
+    const { file: notCsv } = fileOf(HEADER, 10, "rules.txt");
+    expect(errorsOf(await readCsvFile(notCsv, { columns: COLUMNS }))).toEqual([
+      { rowNumber: null, message: "Only .csv files can be imported." },
     ]);
   });
 });
