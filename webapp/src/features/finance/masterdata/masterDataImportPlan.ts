@@ -242,7 +242,7 @@ function parsePositiveInteger(text: string): number | undefined {
 }
 
 /**
- * A list cell split into its values, trimmed and without repeats.
+ * A code or suffix list cell split into its values, trimmed and without repeats.
  *
  * On commas only — the separator the export writes and the backend stores
  * these lists with, so no stored value can contain one. Line breaks and
@@ -255,6 +255,17 @@ function splitListCell(raw: string): string[] {
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s && !seen.has(s) && seen.add(s));
+}
+
+/**
+ * An email list cell split into its addresses, trimmed and without repeats.
+ *
+ * Unlike codes, an address can hold no comma, semicolon, space or line break,
+ * so any of them separates two — as address lists pasted from a mail client
+ * do, with "a@example.com; b@example.com" or one address per line.
+ */
+function splitEmailCell(raw: string): string[] {
+  return [...new Set(raw.split(/[,;\s]+/).filter(Boolean))];
 }
 
 /** Whether two names are the same, ignoring case and surrounding spaces. */
@@ -430,7 +441,7 @@ function buildForm(
         const storedLeads = new Map((r?.leadEmails ?? []).map((e) => [nameKey(e), e]));
         const values: string[] = [];
         const notOnFile: string[] = [];
-        for (const e of splitListCell(leads)) {
+        for (const e of splitEmailCell(leads)) {
           const found = storedLeads.get(nameKey(e)) ?? lookups.employeeEmails.get(nameKey(e));
           if (found) values.push(found);
           else notOnFile.push(e);

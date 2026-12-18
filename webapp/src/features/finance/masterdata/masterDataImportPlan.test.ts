@@ -418,6 +418,20 @@ describe("planImport — other tabs", () => {
       expect(errorsOn(actions, 3)).toMatch(/not on file: d@example.com/);
     });
 
+    it.each([
+      ["semicolons", "b@example.com; c@example.com"],
+      ["line breaks", "b@example.com\nc@example.com"],
+      ["spaces", "b@example.com  c@example.com"],
+      ["commas", "b@example.com, c@example.com"],
+    ])("reads lead emails separated by %s as separate addresses", (_name, leads) => {
+      const grid = [header, ["3", "1234-5678", "SVB", "a@example.com", leads, ""]];
+      const [action] = plan("creditCards", grid, {
+        existing: [card],
+        employeeEmails: ["a@example.com", "b@example.com", "c@example.com"],
+      }).actions;
+      expect(action).toMatchObject({ kind: "update", patch: { leadEmails: ["b@example.com", "c@example.com"] } });
+    });
+
     it("accepts no new address without the directory, but still allows an unchanged one", () => {
       const grid = [
         header,
