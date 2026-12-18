@@ -67,19 +67,16 @@ vi.mock("../api/useAmplifyData", () => ({
     }
     return { data: boardFor(team), isPending: false, isError: false, isFetching: false, refetch: () => undefined };
   },
-}));
-vi.mock("../api/useAmplifyDashboards", () => ({
-  useGroupBoard: () => {
+  // GET /headcount `teams`: the roster keys GET /leaderboard/team takes.
+  useAmplifyDirectoryTeams: () => {
     state.groupsAsked += 1;
     return {
       isPending: false,
       isError: false,
-      data: {
-        entries: [
-          { rank: 1, key: "Water/Rivers/", name: "Rivers", businessUnit: "Water", points: 10, participants: 1, headcount: 1, participationRate: 1 },
-          { rank: 2, key: "Land/Hills/", name: "Hills", businessUnit: "Land", points: 5, participants: 1, headcount: 1, participationRate: 1 },
-        ],
-      },
+      data: [
+        { key: "Water/Rivers/", name: "Rivers", businessUnit: "Water", headcount: 1 },
+        { key: "Land/Hills/", name: "Hills", businessUnit: "Land", headcount: 1 },
+      ],
     };
   },
 }));

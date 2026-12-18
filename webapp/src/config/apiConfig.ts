@@ -2273,6 +2273,7 @@ export const amplifyServiceUrls = {
   // Teams or BUs ranked against each other (open to every employee, ADR-035).
   leaderboardTop: `${amplifyBackendUrl}/leaderboard/top`,
   leaderboardTeam: `${amplifyBackendUrl}/leaderboard/team`,
+  headcount: `${amplifyBackendUrl}/headcount`,
   leaderboardGroups: `${amplifyBackendUrl}/leaderboard/groups`,
   // A closed month's final company board (`YYYY-MM`), CAN_ADMIN only.
   leaderboardMonth: (month: string) => `${amplifyBackendUrl}/admin/leaderboard/months/${encodeURIComponent(month)}`,

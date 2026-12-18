@@ -980,3 +980,11 @@ export interface PastLeaderboard {
   people: number;
   entries: PastLeaderboardEntry[];
 }
+
+/** One team in GET /headcount: `key` is the roster key GET /leaderboard/team takes (BU/department/sub-team). */
+export interface DirectoryTeam {
+  key: string;
+  name: string;
+  businessUnit: string | null;
+  headcount: number;
+}

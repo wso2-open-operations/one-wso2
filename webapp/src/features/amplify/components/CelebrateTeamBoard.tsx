@@ -17,21 +17,21 @@
 import { useMemo, useState } from "react";
 import { Autocomplete, Box, Skeleton, TextField } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useGroupBoard } from "../api/useAmplifyDashboards";
-import { useAmplifyTeamBoard } from "../api/useAmplifyData";
+import { useAmplifyDirectoryTeams, useAmplifyTeamBoard } from "../api/useAmplifyData";
 import { useAmplifyAnyGrant } from "../api/useAmplifyEditorAccess";
 import type { PeopleByEmail } from "../api/useAmplifyPeople";
 import { ANY_TEAM_BOARD_GRANTS, teamOptionLabel } from "../util/teamBoard";
 import { TeamLeaderboardPanel } from "./LeaderboardPanels";
 
 /**
- * The PO team's and admins' team picker: every team from GET /leaderboard/groups?by=TEAM, by name, searchable.
+ * The PO team's and admins' team picker: every team in the people directory (GET /headcount `teams`, the same roster
+ * keys GET /leaderboard/team takes), by name, searchable.
  * Clearing it goes back to the viewer's own team.
  */
 function TeamPicker({ value, onChange }: { value?: string; onChange: (team?: string) => void }) {
-  const groups = useGroupBoard("TEAM", undefined, "name", "asc");
+  const groups = useAmplifyDirectoryTeams();
   const options = useMemo(
-    () => [...(groups.data?.entries ?? [])].sort((a, b) => teamOptionLabel(a).localeCompare(teamOptionLabel(b))),
+    () => [...(groups.data ?? [])].sort((a, b) => teamOptionLabel(a).localeCompare(teamOptionLabel(b))),
     [groups.data],
   );
   const selected = options.find((t) => t.key === value) ?? null;

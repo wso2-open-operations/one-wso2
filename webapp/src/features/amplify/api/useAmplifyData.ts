@@ -35,6 +35,7 @@ import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { amplifyRetry } from "../util/amplifyError";
 import { DEFAULT_POST_LINK_ORIGINS } from "../util/linkedinPost";
 import type {
+  DirectoryTeam,
   ActionRequiredPage,
   AmplifyAppConfig,
   AmplifyMe,
@@ -271,6 +272,20 @@ export function useAmplifyCategories() {
       const body = await authedGet<{ categories: Category[] }>(amplifyServiceUrls.categories, await getAccessToken());
       return [...body.categories].sort((a, b) => a.sortOrder - b.sortOrder);
     },
+    staleTime: 10 * 60 * 1000,
+    retry: amplifyRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+/** Every team in the people directory (GET /headcount `teams`), keyed as GET /leaderboard/team takes them. */
+export function useAmplifyDirectoryTeams(enabled = true) {
+  const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
+  const query = useQuery<DirectoryTeam[]>({
+    queryKey: amplifyKey("directory-teams", userSub),
+    enabled: ready && enabled,
+    queryFn: async () =>
+      (await authedGet<{ teams: DirectoryTeam[] }>(amplifyServiceUrls.headcount, await getAccessToken())).teams,
     staleTime: 10 * 60 * 1000,
     retry: amplifyRetry,
   });
