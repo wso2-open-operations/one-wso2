@@ -54,7 +54,13 @@ import {
 } from "../util/ownPosts";
 import { ClosableDialogTitle } from "./ShareDialog";
 import { amplifyRadiusSx } from "../util/radius";
-import { readOwnPostDraft, writeOwnPostDraft } from "../util/ownPostDraft";
+import {
+  readOwnPostDraft,
+  readOwnPostDraftCategory,
+  writeOwnPostDraft,
+  writeOwnPostDraftCategory,
+} from "../util/ownPostDraft";
+import CategoryPicker from "./CategoryPicker";
 import { keepDraftPhotos, readDraftPhotoList, readDraftPhotos } from "../util/ownPostDraftPhotos";
 
 /** Under the composer: whose name the post goes out under. */
@@ -62,6 +68,9 @@ export const POSTS_AS_YOU_NOTE = "Amplify posts this on your LinkedIn, as you, f
 
 /** Under the box: how hashtags work. */
 export const DRAFT_KEPT_NOTE = "Your draft is kept until you post it or discard it.";
+
+/** The question above the category chips: the same categories the PO team gives campaign posts. */
+export const CATEGORY_QUESTION = "What is your post about?";
 
 /** Why "Anyone" can't be changed: Amplify posts are always public (amplify-api sends `visibility: PUBLIC`). */
 export const ALWAYS_PUBLIC_NOTE = "Amplify posts are always public, so anyone on LinkedIn can see them.";
@@ -113,6 +122,12 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
     setTextState(next);
     writeOwnPostDraft(next);
   };
+  // What the post is about (GET /categories), kept with the draft like its text.
+  const [category, setCategoryState] = useState(readOwnPostDraftCategory);
+  const setCategory = (next: string) => {
+    setCategoryState(next);
+    writeOwnPostDraftCategory(next);
+  };
   const [touched, setTouched] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   // Preview URLs are made when a photo is added and released when it is removed or the dialog goes, never in an
@@ -157,7 +172,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const altTooLong = photos.some((p) => [...p.alt.trim()].length > limits.altMax);
   const tooManyMessage = tooManyPhotosMessage(photos.length, limits.max);
   const tooManyPhotos = tooManyMessage !== null;
-  const canPost = problem === null && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
+  const canPost = problem === null && category !== "" && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
   const length = postLength(shown);
   const person = me ? people.get(me.email.toLowerCase()) : undefined;
   const name = person?.name || me?.displayName || "You";
@@ -187,6 +202,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   };
   const discard = () => {
     setText("");
+    setCategory("");
     photosRef.current.forEach((p) => release(p.url));
     keepPhotos([]);
     resetInput();
@@ -224,6 +240,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
       {
         text: text.trim(),
         requestId,
+        categoryCode: category,
         ...(photos.length
           ? {
               photoRules: { types: limits.types, maxBytes: limits.maxBytes },
@@ -393,6 +410,13 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             >
               {length} / {rules.maxLength}
             </Typography>
+          </Box>
+
+          <Box>
+            <Typography id="own-post-category-label" variant="body2" sx={{ fontWeight: 700, mb: 0.75 }}>
+              {CATEGORY_QUESTION}
+            </Typography>
+            <CategoryPicker value={category} onChange={setCategory} disabled={busy} />
           </Box>
 
           {chips.length > 0 && (

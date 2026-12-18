@@ -16,7 +16,14 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import { SIGNING_OUT_EVENT } from "@constants/appEvents";
-import { OWN_POST_DRAFT_KEY, clearOwnPostDraftIfSent, readOwnPostDraft, writeOwnPostDraft } from "./ownPostDraft";
+import {
+  OWN_POST_DRAFT_KEY,
+  clearOwnPostDraftIfSent,
+  readOwnPostDraft,
+  readOwnPostDraftCategory,
+  writeOwnPostDraft,
+  writeOwnPostDraftCategory,
+} from "./ownPostDraft";
 
 beforeEach(() => window.sessionStorage.clear());
 
@@ -40,5 +47,18 @@ describe("the own-post draft", () => {
     expect(readOwnPostDraft()).toBe("A newer draft");
     clearOwnPostDraftIfSent("  A newer draft ");
     expect(readOwnPostDraft()).toBe("");
+  });
+
+  it("keeps what the draft is about until it is posted or the person signs out", () => {
+    writeOwnPostDraft("The post");
+    writeOwnPostDraftCategory("EVENT");
+    clearOwnPostDraftIfSent("Another post");
+    expect(readOwnPostDraftCategory()).toBe("EVENT");
+    clearOwnPostDraftIfSent("The post");
+    expect(readOwnPostDraftCategory()).toBe("");
+
+    writeOwnPostDraftCategory("PRODUCT");
+    window.dispatchEvent(new Event(SIGNING_OUT_EVENT));
+    expect(readOwnPostDraftCategory()).toBe("");
   });
 });

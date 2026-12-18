@@ -23,6 +23,9 @@ export const OWN_POST_DRAFT_KEY = "amplify.ownPostDraft";
 /** Session storage key for the draft's photo list (order, names, alt text); the files are in IndexedDB. */
 export const OWN_POST_DRAFT_PHOTOS_KEY = "amplify.ownPostDraftPhotos";
 
+/** Session storage key for what the draft is about (a category code from GET /categories). */
+export const OWN_POST_DRAFT_CATEGORY_KEY = "amplify.ownPostDraftCategory";
+
 /** The kept draft, or "" when there is none (or storage is off). */
 export function readOwnPostDraft(): string {
   try {
@@ -41,6 +44,25 @@ export function writeOwnPostDraft(text: string): void {
     // Storage off (private mode): the draft still lasts while the page is open.
   }
   notifyOwnPostDraftChanged();
+}
+
+/** What the kept draft is about (a category code), or "" when none was picked (or storage is off). */
+export function readOwnPostDraftCategory(): string {
+  try {
+    return window.sessionStorage.getItem(OWN_POST_DRAFT_CATEGORY_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Keeps what the draft is about; "" removes it. It goes with the draft: when posted, discarded or on sign-out. */
+export function writeOwnPostDraftCategory(code: string): void {
+  try {
+    if (code) window.sessionStorage.setItem(OWN_POST_DRAFT_CATEGORY_KEY, code);
+    else window.sessionStorage.removeItem(OWN_POST_DRAFT_CATEGORY_KEY);
+  } catch {
+    // Storage off (private mode): the choice still lasts while the page is open.
+  }
 }
 
 // Session storage raises no event in the tab that wrote it, so the draft's writers tell the indicators here.
@@ -95,11 +117,16 @@ export function draftPreview(text: string, max = 60): string {
  * closed (or after the person started another draft) never erases newer text.
  */
 export function clearOwnPostDraftIfSent(sent: string): void {
-  if (readOwnPostDraft().trim() === sent.trim()) writeOwnPostDraft("");
+  if (readOwnPostDraft().trim() !== sent.trim()) return;
+  writeOwnPostDraft("");
+  writeOwnPostDraftCategory("");
 }
 
 // Registered at module load, as the sales access cache does, so a sign-out from anywhere removes the draft before
 // someone else signs in to this tab.
 if (typeof window !== "undefined") {
-  window.addEventListener(SIGNING_OUT_EVENT, () => writeOwnPostDraft(""));
+  window.addEventListener(SIGNING_OUT_EVENT, () => {
+    writeOwnPostDraft("");
+    writeOwnPostDraftCategory("");
+  });
 }

@@ -111,6 +111,7 @@ export const PAGE_DISCONNECT_UNAVAILABLE =
 export const OWN_POST_MESSAGES: Readonly<Record<string, string>> = {
   DUPLICATE_ACTION: "This post is already on its way to LinkedIn.",
   INVALID_PHOTO: "A photo couldn't be attached to the post. Remove the photos, add them again and post.",
+  INVALID_CATEGORY: "That topic isn't available any more. Choose what your post is about again.",
   PAYLOAD_TOO_LARGE: "Your post is too large to send. Shorten it and try again.",
 };
 

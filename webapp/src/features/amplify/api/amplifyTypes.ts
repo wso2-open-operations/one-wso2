@@ -645,6 +645,8 @@ export interface OwnPost {
   photoCount?: number;
   /** LinkedIn refused it with its photo (the photo may have expired): post it again. */
   photoRefused?: boolean;
+  /** What it is about (a category code from GET /categories); null for one written before categories. */
+  categoryCode?: string | null;
 }
 
 /** The rules a new own post must meet, with how much of the weekly limit the caller has used. */

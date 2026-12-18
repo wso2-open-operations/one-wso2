@@ -33,6 +33,14 @@ vi.mock("../api/useMentions", () => ({
   }),
 }));
 vi.mock("../api/useAmplifyData", () => ({
+  useAmplifyCategories: () => ({
+    data: [
+      { code: "PRODUCT", label: "Product", sortOrder: 10 },
+      { code: "EVENT", label: "Event", sortOrder: 40 },
+    ],
+    isPending: false,
+    isError: false,
+  }),
   usePointValues: () => ({ data: undefined }),
   useMyOwnPosts: () => ({ data: h.rules ? { items: [], rules: h.rules } : undefined }),
   useAmplifyMe: () => ({ data: { employee: { employeeId: "e1", email: "Ana@example.com", displayName: "Ana Perera" } } }),
@@ -41,8 +49,8 @@ vi.mock("../api/useAmplifyPeople", () => ({ useAmplifyPeople: () => new Map() })
 
 import { setDraftPhotoFilesForTests, type DraftPhotoFiles } from "../util/ownPostDraftPhotos";
 import { OWN_POST_DRAFT_PHOTOS_KEY } from "../util/ownPostDraft";
-import WriteOwnPostDialog, { DRAFT_KEPT_NOTE, HASHTAG_HINT, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
-import { OWN_POST_DRAFT_KEY } from "../util/ownPostDraft";
+import WriteOwnPostDialog, { CATEGORY_QUESTION, DRAFT_KEPT_NOTE, HASHTAG_HINT, POSTS_AS_YOU_NOTE } from "./WriteOwnPostDialog";
+import { OWN_POST_DRAFT_CATEGORY_KEY, OWN_POST_DRAFT_KEY } from "../util/ownPostDraft";
 
 const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
@@ -60,9 +68,42 @@ const sentRequestId = (call: number) => (mutate.mock.calls[call][0] as { request
 describe("WriteOwnPostDialog", () => {
   beforeEach(() => {
     window.sessionStorage.clear();
+    // Most tests are about the text and photos: the draft already says what it is about.
+    window.sessionStorage.setItem(OWN_POST_DRAFT_CATEGORY_KEY, "PRODUCT");
     h.rules = RULES;
     h.isPending = false;
     mutate.mockReset();
+  });
+
+  it("asks what the post is about, and posts only once a category is chosen", () => {
+    window.sessionStorage.removeItem(OWN_POST_DRAFT_CATEGORY_KEY);
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    expect(screen.getByText(CATEGORY_QUESTION)).toBeTruthy();
+    fireEvent.change(box(), { target: { value: GOOD } });
+    expect(postButton().disabled).toBe(true);
+    const event = screen.getByRole("radio", { name: "Event" });
+    expect(event.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(event);
+    expect(event.getAttribute("aria-checked")).toBe("true");
+    expect(postButton().disabled).toBe(false);
+    fireEvent.click(postButton());
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate.mock.calls[0][0]).toMatchObject({ text: GOOD, categoryCode: "EVENT" });
+  });
+
+  it("keeps the chosen category with the draft, and Discard clears it", () => {
+    window.sessionStorage.removeItem(OWN_POST_DRAFT_CATEGORY_KEY);
+    const { unmount } = render(<WriteOwnPostDialog open onClose={() => {}} />);
+    fireEvent.change(box(), { target: { value: GOOD } });
+    fireEvent.click(screen.getByRole("radio", { name: "Event" }));
+    expect(window.sessionStorage.getItem(OWN_POST_DRAFT_CATEGORY_KEY)).toBe("EVENT");
+    unmount();
+
+    render(<WriteOwnPostDialog open onClose={() => {}} />);
+    expect(screen.getByRole("radio", { name: "Event" }).getAttribute("aria-checked")).toBe("true");
+    expect(postButton().disabled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    expect(window.sessionStorage.getItem(OWN_POST_DRAFT_CATEGORY_KEY)).toBeNull();
   });
 
   it("says which photos to remove when the rules arrive with a lower limit, and keeps Remove working", () => {
@@ -147,6 +188,7 @@ describe("WriteOwnPostDialog", () => {
     expect(mutate.mock.calls[0][0]).toEqual({
       text: GOOD,
       requestId: expect.any(String),
+      categoryCode: "PRODUCT",
       photos: [{ file, altText: "The team on stage" }],
       photoRules: { types: ["image/jpeg", "image/png"], maxBytes: 5 * 1024 * 1024 },
     });
@@ -180,6 +222,7 @@ describe("WriteOwnPostDialog", () => {
     expect(mutate.mock.calls[0][0]).toEqual({
       text: GOOD,
       requestId: expect.any(String),
+      categoryCode: "PRODUCT",
       photos: [{ file: a }, { file: b, altText: "Second" }],
       photoRules: { types: ["image/jpeg", "image/png"], maxBytes: 5 * 1024 * 1024 },
     });
@@ -221,7 +264,7 @@ describe("WriteOwnPostDialog", () => {
     expect(screen.queryByLabelText("Add alt text")).toBeNull();
     fireEvent.change(box(), { target: { value: GOOD } });
     fireEvent.click(postButton());
-    expect(mutate.mock.calls[0][0]).toEqual({ text: GOOD, requestId: expect.any(String) });
+    expect(mutate.mock.calls[0][0]).toEqual({ text: GOOD, requestId: expect.any(String), categoryCode: "PRODUCT" });
   });
 
   it("counts the characters as the API does: code points of the trimmed text", () => {
@@ -261,7 +304,7 @@ describe("WriteOwnPostDialog", () => {
     render(<WriteOwnPostDialog open onClose={onClose} />);
     fireEvent.change(box(), { target: { value: `  ${GOOD}  ` } });
     fireEvent.click(postButton());
-    expect(mutate.mock.calls[0][0]).toEqual({ text: GOOD, requestId: expect.any(String) });
+    expect(mutate.mock.calls[0][0]).toEqual({ text: GOOD, requestId: expect.any(String), categoryCode: "PRODUCT" });
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -276,6 +319,8 @@ describe("WriteOwnPostDialog", () => {
     fireEvent.click(postButton());
     expect(sentRequestId(2)).toBe(sentRequestId(0));
     fireEvent.change(box(), { target: { value: GOOD } });
+    // The post went out with its category: the next draft says what it is about again.
+    fireEvent.click(screen.getByRole("radio", { name: "Product" }));
     fireEvent.click(postButton());
     expect(sentRequestId(3)).not.toBe(sentRequestId(0));
   });
@@ -354,6 +399,7 @@ describe("WriteOwnPostDialog, photos kept with the draft", () => {
   };
   beforeEach(() => {
     window.sessionStorage.clear();
+    window.sessionStorage.setItem(OWN_POST_DRAFT_CATEGORY_KEY, "PRODUCT");
     stored.clear();
     setDraftPhotoFilesForTests(files);
     h.rules = { ...RULES, maxPhotos: 5 };
