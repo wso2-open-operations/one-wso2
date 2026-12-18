@@ -1,0 +1,246 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { toCsv } from "@utils/csv";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RULE_CSV_COLUMNS, rulesToCsvRows } from "./ccTaggingRuleCsv";
+import type { CcTaggingRule } from "./ccTypes";
+import type { CcRuleImportResult, CcRuleImportVars } from "./useCcMutations";
+
+const CARD = "123456";
+
+const rule = (over: Partial<CcTaggingRule> = {}): CcTaggingRule => ({
+  id: 1,
+  creditCardId: 10,
+  ccNumber: CARD,
+  employeeEmail: "jane@wso2.com",
+  supplier: "Uber",
+  account: null,
+  amountMin: null,
+  amountMax: null,
+  expenseCategoryLabel: null,
+  expenseTypeLabel: null,
+  comment: "Client visit",
+  subRegion: null,
+  productUnit: null,
+  businessUnit: null,
+  source: "manual",
+  active: true,
+  outdated: false,
+  ...over,
+});
+
+/** What the mocked hooks answer: the own cards, the rules as loaded and as refetched, and the import. */
+const server = {
+  ownCards: { isLoading: false, isFetching: false, isError: false, error: null as Error | null },
+  retryOwnCards: vi.fn(),
+  loadedRules: [] as CcTaggingRule[],
+  refetch: vi.fn(),
+  /** Each import started, with the steps sent and a way to finish it. */
+  imports: [] as {
+    vars: CcRuleImportVars;
+    finish: (result: CcRuleImportResult) => void;
+    fail: (error: Error) => void;
+  }[],
+};
+
+vi.mock("./useCc", () => ({
+  useCcOwnCards: () => ({
+    ...server.ownCards,
+    cards: server.ownCards.isError ? [] : [{ ccNumber: CARD }],
+    retry: server.retryOwnCards,
+  }),
+  useCcTaggingRules: () => ({ data: server.loadedRules, refetch: server.refetch }),
+}));
+
+vi.mock("./useCcMutations", () => ({
+  useCcImportTaggingRules: () => ({
+    mutate: (
+      vars: CcRuleImportVars,
+      opts?: { onSuccess?: (result: CcRuleImportResult) => void; onError?: (error: Error) => void },
+    ) => {
+      server.imports.push({
+        vars,
+        finish: (result) => opts?.onSuccess?.(result),
+        fail: (error) => opts?.onError?.(error),
+      });
+    },
+  }),
+}));
+
+const { CcTaggingRuleImportDialog } = await import("./CcTaggingRuleImportDialog");
+
+/** A rules file holding `rows`, as a browser would hand it over. jsdom's `File` has no `arrayBuffer()`. */
+function csvFile(rows: string[][], header: readonly string[] = RULE_CSV_COLUMNS): File {
+  const text = toCsv(header, rows);
+  const file = new File([text], "autofill-rules.csv", { type: "text/csv" });
+  const bytes = new TextEncoder().encode(text);
+  Object.defineProperty(file, "arrayBuffer", { value: async () => bytes.buffer });
+  return file;
+}
+
+/** The exported row for `r`, with the cells in `over` changed. */
+function rowFor(r: CcTaggingRule, over: Record<string, string> = {}): string[] {
+  const [cells] = rulesToCsvRows([r]);
+  return RULE_CSV_COLUMNS.map((column, i) => over[column] ?? cells[i]);
+}
+
+/** The rules the refetch answers with. */
+function rulesNow(rules: CcTaggingRule[]) {
+  server.refetch.mockResolvedValue({ data: rules, isError: false, error: null });
+}
+
+const onClose = vi.fn();
+const open = (file: File) => render(<CcTaggingRuleImportDialog file={file} onClose={onClose} />);
+
+beforeEach(() => {
+  server.ownCards = { isLoading: false, isFetching: false, isError: false, error: null };
+  server.loadedRules = [];
+  server.imports.length = 0;
+  vi.clearAllMocks();
+  rulesNow([]);
+});
+
+describe("CcTaggingRuleImportDialog", () => {
+  it("lists row errors and sends nothing", async () => {
+    const blankCard = rowFor(rule(), { "Card Number": "" });
+    const badAmount = rowFor(rule({ supplier: "Lyft" }), { "Min Amount ($)": "lots" });
+    open(csvFile([blankCard, RULE_CSV_COLUMNS.map(() => ""), badAmount]));
+
+    expect(await screen.findByText("Fix these rows and import again. No rules were changed.")).toBeInTheDocument();
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items[0]).toBe("Row 2: Card Number: Enter the card number.");
+    expect(items[1]).toMatch(/^Row 4: Min Amount \(\$\): /);
+    expect(items).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+    expect(server.imports).toHaveLength(0);
+  });
+
+  it("shows the size error for a file over 5 MB", async () => {
+    const file = csvFile([rowFor(rule())]);
+    Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 + 1 });
+    open(file);
+
+    expect(await screen.findByRole("listitem")).toHaveTextContent(/^Files over 5 MB can't be imported\.$/);
+    expect(server.refetch).not.toHaveBeenCalled();
+  });
+
+  it("refetches the rules before planning, so a rule added since load is matched", async () => {
+    server.loadedRules = [];
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" })]));
+
+    expect(await screen.findByText("1 to update · 0 unchanged")).toBeInTheDocument();
+    expect(server.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("previews the counts, then imports on Import", async () => {
+    const same = rule({ id: 1, supplier: "Uber" });
+    const changed = rule({ id: 2, supplier: "Lyft" });
+    rulesNow([same, changed]);
+    open(csvFile([rowFor(same), rowFor(changed, { Comment: "Airport" }), rowFor(rule({ supplier: "Grab" }))]));
+
+    expect(await screen.findByText("1 to add · 1 to update · 1 unchanged")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Import" }));
+
+    expect(server.imports).toHaveLength(1);
+    expect(server.imports[0].vars.steps.map((step) => [step.rowNumber, step.kind])).toEqual([
+      [2, "skip"],
+      [3, "update"],
+      [4, "create"],
+    ]);
+  });
+
+  it("says there is nothing to change and offers no Import when every row is unchanged", async () => {
+    const rules = [rule({ id: 1 }), rule({ id: 2, supplier: "Lyft", active: false })];
+    rulesNow(rules);
+    open(csvFile(rulesToCsvRows(rules)));
+
+    expect(await screen.findByText("Nothing to change. The file matches your rules.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
+  });
+
+  it("shows progress and can't be closed while importing", async () => {
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" }), rowFor(rule({ supplier: "Grab" }))]));
+    await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+    act(() => server.imports[0].vars.onProgress?.(1, 2));
+
+    expect(screen.getByText("Importing 1 of 2…")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("shows the result with each failed row and its message", async () => {
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" }), rowFor(rule({ supplier: "Grab" }))]));
+    await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+    const overlap = "A rule with the same card, supplier and account has an overlapping amount range.";
+    const result = { created: 0, updated: 1, skipped: 0, failed: [{ rowNumber: 3, message: overlap }] };
+    act(() => server.imports[0].finish(result));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("1 updated · 0 unchanged · 1 failed");
+    expect(screen.getByRole("alert")).toHaveClass(/MuiAlert-standardWarning|MuiAlert-colorWarning/);
+    expect(screen.getByText("These rows weren't imported:")).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent(`Row 3: ${overlap}`);
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be closed if the import itself fails", async () => {
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" })]));
+    await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+    act(() => server.imports[0].fail(new Error("Out of memory.")));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The import stopped. Some rules may have changed. Out of memory.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists a repeated header problem once", async () => {
+    open(csvFile([], [...RULE_CSV_COLUMNS, "Notes", "Notes"]));
+
+    expect(await screen.findByRole("listitem")).toHaveTextContent("Row 1: Unknown column: Notes.");
+  });
+
+  it("offers Retry when the rules can't be loaded", async () => {
+    server.ownCards = { ...server.ownCards, isError: true, error: new Error("Cards are down.") };
+    open(csvFile([rowFor(rule(), { Comment: "Airport" })]));
+
+    expect(await screen.findByText(/Couldn't check the file against your rules\./)).toBeInTheDocument();
+    expect(server.refetch).not.toHaveBeenCalled();
+
+    server.ownCards = { ...server.ownCards, isError: false, error: null };
+    server.refetch.mockResolvedValueOnce({ data: undefined, isError: true, error: new Error("Rules are down.") });
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(server.retryOwnCards).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/Rules are down\./)).toBeInTheDocument();
+
+    rulesNow([rule()]);
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("1 to update · 0 unchanged")).toBeInTheDocument();
+  });
+});
