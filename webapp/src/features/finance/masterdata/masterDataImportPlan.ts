@@ -241,11 +241,18 @@ function parsePositiveInteger(text: string): number | undefined {
   return Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 
-/** A list cell split into its values, trimmed and without repeats. */
+/**
+ * A list cell split into its values, trimmed and without repeats.
+ *
+ * On commas only — the separator the export writes and the backend stores
+ * these lists with, so no stored value can contain one. Line breaks and
+ * semicolons are left alone: some stored codes hold them, and splitting
+ * there would turn one code into two.
+ */
 function splitListCell(raw: string): string[] {
   const seen = new Set<string>();
   return raw
-    .split(/[,;\r\n]+/)
+    .split(",")
     .map((s) => s.trim())
     .filter((s) => s && !seen.has(s) && seen.add(s));
 }
@@ -606,6 +613,7 @@ export function planImport(tab: MasterDataTab, rows: SheetRow[], lookups: Import
   if (nonBlankRows.length === 0) throw new MasterDataFileError(FILE_COPY.noData);
   const [header, ...dataRows] = nonBlankRows;
   const indexByField = columnIndexByField(tab, header);
+  const columnByField = new Map(columnsFor(tab).flatMap((c) => (c.field ? [[c.field, c] as const] : [])));
   if (dataRows.length === 0) throw new MasterDataFileError(FILE_COPY.noRows);
   if (dataRows.length > MAX_IMPORT_ROWS) {
     throw new MasterDataFileError(FILE_COPY.tooManyRows(dataRows.length, MAX_IMPORT_ROWS));
@@ -658,15 +666,34 @@ export function planImport(tab: MasterDataTab, rows: SheetRow[], lookups: Import
       lineById.set(id, line);
     }
 
-    const form = buildForm(tab, cell, row, indexed, errors);
+    /**
+     * A cell that still reads as the export wrote it is untouched, and leaves
+     * the record's own value — exactly, rather than re-read. Stored values
+     * carry trailing spaces, whitespace-only descriptions and line breaks
+     * inside codes that the cell's trimmed and split reading would not give
+     * back, and every untouched row of the table would read as an edit.
+     */
+    const editedCell = (field: string): string | undefined => {
+      const text = cell(field);
+      const column = columnByField.get(field);
+      if (text === undefined || !row || !column) return text;
+      return text === column.readCell(row).trim() ? undefined : text;
+    };
+
+    const form = buildForm(tab, editedCell, row, indexed, errors);
     const label = recordLabel(tab, form) || (row ? String(row.id) : MASTER_DATA_TRANSFER_COPY.rowLabel(line));
+    // A row that changes nothing is not sent, so it is not checked either:
+    // a record that already breaks a rule the forms now enforce — an old card
+    // number, an expense type with no codes — is left as it is.
+    if (row && errors.length === 0 && Object.keys(changedFields(row, form)).length === 0) {
+      return { kind: "unchanged", line, label, id: row.id };
+    }
     if (errors.length === 0) errors.push(...formErrors(tab, form, row));
     if (errors.length > 0) return { kind: "invalid", line, label, errors };
 
     if (row) {
       const patch = changedFields(row, form);
       const fields = Object.keys(patch);
-      if (fields.length === 0) return { kind: "unchanged", line, label, id: row.id };
       return {
         kind: "update",
         line,

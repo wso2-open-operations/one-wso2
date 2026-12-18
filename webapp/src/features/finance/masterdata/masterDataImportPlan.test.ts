@@ -102,9 +102,9 @@ describe("planImport — expense types", () => {
     });
   });
 
-  it("compares lists as sets and reads semicolons as separators", () => {
+  it("compares lists as sets", () => {
     const grid = exported("expenseTypes", [lucid]);
-    grid[1][grid[0].indexOf("Engagement Codes")] = "RND-GEN; SAL-GEN";
+    grid[1][grid[0].indexOf("Engagement Codes")] = "RND-GEN,SAL-GEN";
     expect(plan("expenseTypes", grid, expenseLookups()).counts.unchanged).toBe(1);
   });
 
@@ -224,6 +224,48 @@ describe("planImport — expense types", () => {
   it("matches headers regardless of case and punctuation, and keeps the sheet's row numbers", () => {
     const [action] = plan("expenseTypes", [[], ["id", "STATUS"], [], ["7", "inactive"]], expenseLookups()).actions;
     expect(action).toMatchObject({ kind: "update", line: 4 });
+  });
+});
+
+describe("planImport — untouched rows of real, older data", () => {
+  // Shapes found in the live table: each one, exported and imported back
+  // untouched, must change nothing and be refused for nothing.
+  it.each([
+    ["a name with a trailing space", { expenseType: "DR Site " }],
+    ["a description that is only a space", { expenseTypeDescription: " " }],
+    ["no engagement codes or suffixes at all", { engagementCodes: [], engagementCodeSuffixes: [] }],
+    ["a code with a line break inside it", { engagementCodes: ["MKT-REG_A\n  F-EVT", "SAL-GEN"] }],
+    ["a code with a semicolon inside it", { engagementCodes: ["A;B"] }],
+  ])("leaves an expense type with %s unchanged", (_name, override) => {
+    const record = { ...lucid, ...override };
+    const result = plan("expenseTypes", exported("expenseTypes", [record]), expenseLookups([record]));
+    expect(result.counts).toEqual({ create: 0, update: 0, unchanged: 1, invalid: 0 });
+  });
+
+  it("still sends only the edited field of such a record, keeping its stored values", () => {
+    const record = { ...lucid, expenseType: "DR Site ", expenseTypeDescription: " " };
+    const grid = exported("expenseTypes", [record]);
+    grid[1][grid[0].indexOf("Status")] = "inactive";
+    const [action] = plan("expenseTypes", grid, expenseLookups([record])).actions;
+    expect(action).toMatchObject({ kind: "update", patch: { status: "inactive" } });
+    expect(Object.keys((action as { patch: object }).patch)).toEqual(["status"]);
+  });
+
+  it("leaves a card whose stored number breaks today's format unchanged when untouched", () => {
+    const card: CreditCard = {
+      id: 9,
+      ccNumber: "124-12785",
+      ccProviderCode: "SVB",
+      comment: null,
+      employeeEmail: "a@example.com",
+      leadEmails: ["b@example.com", "c@example.com"],
+      status: "active",
+    };
+    const result = plan("creditCards", exported("creditCards", [card]), {
+      existing: [card],
+      employeeEmails: ["a@example.com", "b@example.com", "c@example.com"],
+    });
+    expect(result.counts).toEqual({ create: 0, update: 0, unchanged: 1, invalid: 0 });
   });
 });
 
