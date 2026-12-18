@@ -178,6 +178,28 @@ export interface Leaderboard {
   teamStatus: "OK" | "NO_TEAM" | "UNAVAILABLE";
 }
 
+/** One member of a team board (GET /leaderboard/team): My Team's row without the company rank. */
+export type TeamBoardEntry = Omit<TeamEntry, "companyRank">;
+
+/**
+ * GET /leaderboard/team: one team's Celebrate board for a calendar month (the current one by default, from the 1st
+ * 00:00 UTC), every member with their points in that month. The caller's own team, or any team for the PO team and
+ * admins (`CAN_ADJUST_POINTS` / `CAN_ADMIN`).
+ */
+export interface TeamBoard {
+  /** `YYYY-MM`. */
+  period: string;
+  /** The team key (as in GET /leaderboard/groups); null unless `teamStatus` is OK. */
+  team: string | null;
+  teamName: string | null;
+  businessUnit?: string | null;
+  headcount: number;
+  /** Members with points in the month. */
+  activeCount: number;
+  entries: TeamBoardEntry[];
+  teamStatus: "OK" | "NO_TEAM" | "UNAVAILABLE";
+}
+
 /** GET /leaderboard/top: the Celebrate top three and the caller's own line, company wide. */
 export interface TopBoard {
   /** MONTH = this calendar month (UTC); ALL = all time. Set by `leaderboard.top_scope`. */

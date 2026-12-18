@@ -15,7 +15,8 @@
 // under the License.
 
 import { Avatar, Box, Chip, Divider, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
-import type { Leaderboard, TopBoard } from "../api/amplifyTypes";
+import type { ReactNode } from "react";
+import type { TeamBoard, TopBoard } from "../api/amplifyTypes";
 import type { PeopleByEmail } from "../api/useAmplifyPeople";
 import { AmplifyPanel } from "./AmplifyShell";
 import { nameOrUnknown } from "../api/usePersonLookup";
@@ -157,14 +158,30 @@ export function TopAmplifiersPanel({ board, people }: { board: TopBoard; people:
   );
 }
 
-/** My Team, ranked within the caller's team. */
-export function TeamLeaderboardPanel({ board, people }: { board: Leaderboard; people: PeopleByEmail }) {
-  const team = board.myTeam;
+/**
+ * A team's board for this month (GET /leaderboard/team): the caller's own team, or the team the PO team or an admin
+ * picked (`picker`, shown above the table). `isMine` is false when someone else's team is shown.
+ */
+export function TeamLeaderboardPanel({
+  board,
+  people,
+  picker,
+  isMine = true,
+}: {
+  board: TeamBoard;
+  people: PeopleByEmail;
+  picker?: ReactNode;
+  isMine?: boolean;
+}) {
+  const team = board.teamStatus === "OK" ? board : null;
   return (
-    <AmplifyPanel title={team ? `Team leaderboard · ${team.teamName}` : "Team leaderboard"}>
+    <AmplifyPanel
+      title={team?.teamName ? `Team leaderboard this month · ${team.teamName}` : "Team leaderboard this month"}
+    >
+      {picker}
       {board.teamStatus === "UNAVAILABLE" && (
         <Typography variant="body2" color="text.secondary">
-          Your team&apos;s board isn&apos;t available right now. Try again later.
+          {isMine ? "Your team's board isn't available right now. Try again later." : "This team's board isn't available right now. Try again later."}
         </Typography>
       )}
       {board.teamStatus === "NO_TEAM" && (
@@ -172,9 +189,14 @@ export function TeamLeaderboardPanel({ board, people }: { board: Leaderboard; pe
           We couldn&apos;t find your team.
         </Typography>
       )}
-      {board.teamStatus === "OK" && team && (
+      {team && team.entries.length === 0 && (
+        <Typography variant="body2" color="text.secondary">
+          No one in this team yet.
+        </Typography>
+      )}
+      {team && team.entries.length > 0 && (
         <Box sx={{ overflowX: "auto" }}>
-          <Table size="small" aria-label="Team leaderboard">
+          <Table size="small" aria-label={team.teamName ? `Team leaderboard: ${team.teamName}` : "Team leaderboard"}>
             <TableHead>
               <TableRow>
                 <TableCell sx={{ width: 56 }}>#</TableCell>

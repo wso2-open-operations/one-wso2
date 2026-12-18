@@ -55,6 +55,7 @@ import type {
   CoinsServiceStatus,
   SettingList,
   Share,
+  TeamBoard,
   TopBoard,
 } from "./amplifyTypes";
 import { isAmplifyPhase3Enabled } from "../util/phase3";
@@ -212,6 +213,29 @@ export function useAmplifyLeaderboard() {
     // again, so this board reloads (when stale) on either.
     refetchOnMount: true,
     refetchOnWindowFocus: true,
+    retry: amplifyRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+/**
+ * One team's board for this month (Celebrate): the caller's own team, or `team` (a GET /leaderboard/groups key) for
+ * the PO team and admins. Keyed under "leaderboard", so the refreshes after points change (a published repost, a PO
+ * correction) reload it too. The previous team stays on screen while another loads.
+ */
+export function useAmplifyTeamBoard(team?: string) {
+  const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
+  const url = team
+    ? `${amplifyServiceUrls.leaderboardTeam}?${new URLSearchParams({ team })}`
+    : amplifyServiceUrls.leaderboardTeam;
+  const query = useQuery<TeamBoard>({
+    queryKey: amplifyKey("leaderboard", userSub, "team", team ?? ""),
+    enabled: ready,
+    queryFn: async () => authedGet<TeamBoard>(url, await getAccessToken()),
+    staleTime: 30 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    placeholderData: keepPreviousData,
     retry: amplifyRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
