@@ -79,6 +79,18 @@ describe("TopAmplifiersPanel", () => {
     expect(screen.getByText("250")).toBeTruthy();
   });
 
+  it("is titled the monthly leaderboard, with a help button, on the monthly scope", () => {
+    render(<TopAmplifiersPanel board={topBoard(null)} people={new Map()} />);
+    expect(screen.getByRole("heading", { name: "Monthly leaderboard · Top three amplifiers 🏆🎉" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "How the monthly leaderboard works" })).toBeTruthy();
+  });
+
+  it("has no monthly title or help on the all-time scope", () => {
+    render(<TopAmplifiersPanel board={{ ...topBoard(null), period: "ALL" }} people={new Map()} />);
+    expect(screen.getByRole("heading", { name: "Top three amplifiers 🏆🎉" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "How the monthly leaderboard works" })).toBeNull();
+  });
+
   it("gives the time they reached their points on hover, only when the API sent it", () => {
     const withTimes = topBoard(null);
     withTimes.company[0].reachedAt = "2026-11-10T08:36:49Z";

@@ -20,6 +20,7 @@ import type { PeopleByEmail } from "../api/useAmplifyPeople";
 import { AmplifyPanel } from "./AmplifyShell";
 import { nameOrUnknown } from "../api/usePersonLookup";
 import HowWinnersAreChosen from "./HowWinnersAreChosen";
+import MonthlyLeaderboardHelp from "./MonthlyLeaderboardHelp";
 import PersonLink from "./PersonLink";
 import TopAmplifiersPodium from "./TopAmplifiersPodium";
 
@@ -140,12 +141,16 @@ function MyPosition({ board }: { board: TopBoard }) {
  */
 const DEFAULT_MIN_POINTS = 100;
 
-/** One box: the company's top three, a rule, then the caller's own position. */
+/**
+ * One box: the company's top three, a rule, then the caller's own position. On the monthly scope (the default) it is
+ * titled the monthly leaderboard, with a "?" that explains the monthly reset.
+ */
 export function TopAmplifiersPanel({ board, people }: { board: TopBoard; people: PeopleByEmail }) {
   return (
     <AmplifyPanel
-      title={board.period === "MONTH" ? "Top three amplifiers this month 🏆🎉" : "Top three amplifiers 🏆🎉"}
+      title={board.period === "MONTH" ? "Monthly leaderboard · Top three amplifiers 🏆🎉" : "Top three amplifiers 🏆🎉"}
       ariaLabel="top-amplifiers"
+      titleAdornment={board.period === "MONTH" ? <MonthlyLeaderboardHelp /> : undefined}
     >
       <TopThree board={board} people={people} />
       {board.period === "MONTH" && (
