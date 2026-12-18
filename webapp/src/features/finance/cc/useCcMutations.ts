@@ -27,6 +27,7 @@ import { ccServiceUrls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fileExtension, putBinaryFile } from "../util/financeReceipts";
+import { type CcRuleImportStep, ruleImportCounts } from "./ccTaggingRuleCsv";
 import type {
   CcAttachmentType,
   CcTaggingRule,
@@ -35,6 +36,7 @@ import type {
   CcTransaction,
   CcTransactionUploadGroup,
 } from "./ccTypes";
+import { describeRuleError } from "./ccUiText";
 
 function invalidate(qc: ReturnType<typeof useQueryClient>) {
   return Promise.all([
@@ -263,5 +265,64 @@ export function useCcDeleteTaggingRule() {
     mutationFn: async (id) => authedDelete(ccServiceUrls.taggingRule(id), await getAccessToken()),
     onSuccess: () =>
       Promise.all([invalidateRules(qc), qc.invalidateQueries({ queryKey: ["cc-transactions"] })]),
+  });
+}
+
+/** What an import did: rules added, changed and left alone, and each row whose request failed. */
+export interface CcRuleImportResult {
+  /** Rules added. */
+  created: number;
+  /** Rules changed. */
+  updated: number;
+  /** Rows that matched a rule exactly, so nothing was sent. */
+  skipped: number;
+  /** Each row whose request failed, and why, in the UI's words. */
+  failed: { rowNumber: number; message: string }[];
+}
+
+/** The steps to import, and who to tell as they are sent. */
+export interface CcRuleImportVars {
+  /** The import steps, in row order. */
+  steps: CcRuleImportStep[];
+  /** Called after each request, with the requests sent so far and the total to send (skips excluded). */
+  onProgress?: (sent: number, total: number) => void;
+}
+
+/**
+ * POST /tagging-rules and PATCH /tagging-rules/{id} — imports rules: sends each create and update one at a time
+ * and in order, and nothing for a skip. A row that fails is recorded and the rest are still sent. The rules are
+ * refreshed once, when the import ends, whether or not rows failed.
+ */
+export function useCcImportTaggingRules() {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<CcRuleImportResult, Error, CcRuleImportVars>({
+    mutationFn: async ({ steps, onProgress }) => {
+      const result: CcRuleImportResult = { created: 0, updated: 0, skipped: 0, failed: [] };
+      const { create, update } = ruleImportCounts(steps);
+      const total = create + update;
+      let sent = 0;
+      for (const step of steps) {
+        if (step.kind === "skip") {
+          result.skipped++;
+          continue;
+        }
+        try {
+          if (step.kind === "create") {
+            await authedPost(ccServiceUrls.taggingRules, await getAccessToken(), step.input);
+            result.created++;
+          } else {
+            await authedPatch(ccServiceUrls.taggingRule(step.id), await getAccessToken(), step.patch);
+            result.updated++;
+          }
+        } catch (error) {
+          result.failed.push({ rowNumber: step.rowNumber, message: describeRuleError(error) });
+        }
+        sent++;
+        onProgress?.(sent, total);
+      }
+      return result;
+    },
+    onSettled: () => invalidateRules(qc),
   });
 }

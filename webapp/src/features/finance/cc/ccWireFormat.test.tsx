@@ -33,12 +33,18 @@ const responses = {
   cardsFail: false,
   rules: [] as unknown[],
   rule: {} as unknown,
+  /** What each POST or PATCH does in turn: rejects with the error, or resolves when there is none. */
+  writeFailures: [] as (Error | undefined)[],
 };
 
 // A 4xx, which `financeRetry` doesn't retry, so a failure shows at once.
 const { MockHttpError } = vi.hoisted(() => ({
   MockHttpError: class extends Error {
-    constructor(public status: number) {
+    /** An HTTP failure with `status`, and the body the server sent, if any. */
+    constructor(
+      public status: number,
+      public responseBody = "",
+    ) {
       super(`HTTP ${status}`);
     }
   },
@@ -55,11 +61,13 @@ vi.mock("@api/http", () => ({
   },
   authedPost: (url: string, _token: string, body: unknown) => {
     requests.push({ method: "POST", url, body });
-    return Promise.resolve(responses.rule);
+    const failure = responses.writeFailures.shift();
+    return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
   },
   authedPatch: (url: string, _token: string, body: unknown) => {
     requests.push({ method: "PATCH", url, body });
-    return Promise.resolve(responses.rule);
+    const failure = responses.writeFailures.shift();
+    return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
   },
   authedDelete: (url: string) => {
     requests.push({ method: "DELETE", url });
@@ -101,9 +109,8 @@ const {
   useCcTaggingRules,
   useCcTaggingRule,
 } = await import("./useCc");
-const { useCcCreateTaggingRule, useCcUpdateTaggingRule, useCcDeleteTaggingRule } = await import(
-  "./useCcMutations"
-);
+const { useCcCreateTaggingRule, useCcUpdateTaggingRule, useCcDeleteTaggingRule, useCcImportTaggingRules } =
+  await import("./useCcMutations");
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -120,6 +127,7 @@ beforeEach(() => {
   responses.cardsFail = false;
   responses.rules = [];
   responses.rule = {};
+  responses.writeFailures = [];
 });
 
 // creditCard.ts:57-62 keeps only active cards unless asked otherwise. The flag
@@ -397,7 +405,7 @@ describe("the autofill rule changes", () => {
       Object.entries(cached)
         .filter(([, key]) => client.getQueryState(key)?.isInvalidated)
         .map(([name]) => name);
-    return { result, invalidated };
+    return { result, invalidated, client };
   }
 
   beforeEach(() => {
@@ -443,5 +451,94 @@ describe("the autofill rule changes", () => {
     const { result, invalidated } = withClient(() => useCcDeleteTaggingRule());
     await act(() => result.current.mutateAsync(7));
     expect(invalidated()).toEqual(["rules", "rule", "userInfo", "transactions"]);
+  });
+
+  const overlapBody = JSON.stringify({
+    message: "A tagging rule with the same card, supplier and account has an overlapping amount range.",
+  });
+
+  it("useCcImportTaggingRules sends creates and updates in order and skips skips", async () => {
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const outcome = await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "update", id: 7, patch: { comment: "Taxi" } },
+          { rowNumber: 3, kind: "skip", id: 8 },
+          { rowNumber: 4, kind: "create", input: input },
+          { rowNumber: 5, kind: "update", id: 9, patch: { active: false } },
+        ],
+      }),
+    );
+    expect(requests).toEqual([
+      { method: "PATCH", url: "https://cc.test/tagging-rules/7", body: { comment: "Taxi" } },
+      { method: "POST", url: "https://cc.test/tagging-rules", body: input },
+      { method: "PATCH", url: "https://cc.test/tagging-rules/9", body: { active: false } },
+    ]);
+    expect(outcome).toEqual({ created: 1, updated: 2, skipped: 1, failed: [] });
+  });
+
+  it("useCcImportTaggingRules records a failed row with its message and sends the rest", async () => {
+    responses.writeFailures = [undefined, new MockHttpError(409, overlapBody)];
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const outcome = await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "create", input: input },
+          { rowNumber: 3, kind: "create", input: { ...input, supplier: "Lyft" } },
+          { rowNumber: 4, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+      }),
+    );
+    expect(requests).toHaveLength(3);
+    expect(requests[2]).toEqual({ method: "PATCH", url: "https://cc.test/tagging-rules/7", body: { comment: "Taxi" } });
+    expect(outcome).toEqual({
+      created: 1,
+      updated: 1,
+      skipped: 0,
+      failed: [
+        { rowNumber: 3, message: "A rule with the same card, supplier and account has an overlapping amount range." },
+      ],
+    });
+  });
+
+  it("useCcImportTaggingRules refreshes the rules once, after the last request", async () => {
+    responses.writeFailures = [new MockHttpError(409, overlapBody)];
+    const { result, client } = withClient(() => useCcImportTaggingRules());
+    const requestsAtRefresh: number[] = [];
+    vi.spyOn(client, "invalidateQueries").mockImplementation(async (filters) => {
+      if (filters?.queryKey?.[0] === "cc-tagging-rules") requestsAtRefresh.push(requests.length);
+    });
+    await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "create", input: input },
+          { rowNumber: 3, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+      }),
+    );
+    expect(requestsAtRefresh).toEqual([2]);
+  });
+
+  it("useCcImportTaggingRules reports progress excluding skips", async () => {
+    responses.writeFailures = [undefined, new MockHttpError(409, overlapBody)];
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const onProgress = vi.fn();
+    await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "skip", id: 8 },
+          { rowNumber: 3, kind: "create", input: input },
+          { rowNumber: 4, kind: "create", input: { ...input, supplier: "Lyft" } },
+          { rowNumber: 5, kind: "skip", id: 9 },
+          { rowNumber: 6, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+        onProgress,
+      }),
+    );
+    expect(onProgress.mock.calls).toEqual([
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
   });
 });
