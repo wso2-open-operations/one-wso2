@@ -667,17 +667,18 @@ export function planImport(tab: MasterDataTab, rows: SheetRow[], lookups: Import
     }
 
     /**
-     * A cell that still reads as the export wrote it is untouched, and leaves
-     * the record's own value — exactly, rather than re-read. Stored values
+     * A cell whose raw text is exactly what the export wrote is untouched, and
+     * leaves the record's own value rather than being re-read. Stored values
      * carry trailing spaces, whitespace-only descriptions and line breaks
-     * inside codes that the cell's trimmed and split reading would not give
-     * back, and every untouched row of the table would read as an edit.
+     * inside codes that the trimmed and split reading would not give back.
+     * Compared before trimming, so removing that trailing space or clearing
+     * that whitespace-only description is still an edit.
      */
     const editedCell = (field: string): string | undefined => {
-      const text = cell(field);
+      const i = indexByField.get(field);
       const column = columnByField.get(field);
-      if (text === undefined || !row || !column) return text;
-      return text === column.readCell(row).trim() ? undefined : text;
+      if (row && column && i !== undefined && cells[i] === column.readCell(row)) return undefined;
+      return cell(field);
     };
 
     const form = buildForm(tab, editedCell, row, indexed, errors);

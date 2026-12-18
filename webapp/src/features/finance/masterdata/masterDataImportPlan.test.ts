@@ -251,6 +251,23 @@ describe("planImport — untouched rows of real, older data", () => {
     expect(Object.keys((action as { patch: object }).patch)).toEqual(["status"]);
   });
 
+  it.each([
+    ["removes the trailing space from a name", "Expense Type", { expenseType: "DR Site " }, "DR Site", "expenseType"],
+    [
+      "clears a whitespace-only description",
+      "Expense Type Description",
+      { expenseTypeDescription: " " },
+      "",
+      "expenseTypeDescription",
+    ],
+  ])("still sees the edit when someone %s", (_name, heading, override, edited, field) => {
+    const record = { ...lucid, ...override };
+    const grid = exported("expenseTypes", [record]);
+    grid[1][grid[0].indexOf(heading)] = edited;
+    const [action] = plan("expenseTypes", grid, expenseLookups([record])).actions;
+    expect(action).toMatchObject({ kind: "update", patch: { [field]: edited } });
+  });
+
   it("leaves a card whose stored number breaks today's format unchanged when untouched", () => {
     const card: CreditCard = {
       id: 9,
