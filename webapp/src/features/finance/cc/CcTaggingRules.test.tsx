@@ -337,11 +337,11 @@ describe("CcTaggingRules", () => {
     expect(downloadCsv).toHaveBeenCalledExactlyOnceWith(expect.any(String), RULE_CSV_COLUMNS, []);
   });
 
-  it("Export and Import are disabled while the rules load", () => {
+  it("Import and Export are disabled while the rules load", () => {
     state.loading = true;
     renderList();
-    expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
   });
 
   it("picking a CSV calls onImport with the file", async () => {
@@ -353,11 +353,11 @@ describe("CcTaggingRules", () => {
     expect(handlers.onImport).toHaveBeenCalledExactlyOnceWith(file);
   });
 
-  it("orders the toolbar How it works, Export, Import, then Add Rule", () => {
+  it("orders the toolbar How it works, Import, Export, then Add Rule", () => {
     renderList();
     const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
-    const toolbar = names.filter((n) => ["How it works", "Export", "Import", "Add Rule"].includes(n ?? ""));
-    expect(toolbar).toEqual(["How it works", "Export", "Import", "Add Rule"]);
+    const toolbar = names.filter((n) => ["How it works", "Import", "Export", "Add Rule"].includes(n ?? ""));
+    expect(toolbar).toEqual(["How it works", "Import", "Export", "Add Rule"]);
   });
 });
 

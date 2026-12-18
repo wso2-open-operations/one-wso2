@@ -248,25 +248,25 @@ export function CcTaggingRules({
             <CircleHelpIcon size={22} />
           </IconButton>
         </Tooltip>
-        <Button
-          variant="outlined"
-          size="small"
-          startIcon={<DownloadIcon size={14} />}
-          disabled={!rules.data}
-          onClick={() => rules.data && downloadCsv(ruleCsvFileName(), RULE_CSV_COLUMNS, rulesToCsvRows(rules.data))}
-        >
-          Export
-        </Button>
         <FilePickButton
           accept=".csv,text/csv"
           onPick={onImport}
           variant="outlined"
           size="small"
-          startIcon={<UploadIcon size={14} />}
+          startIcon={<DownloadIcon size={14} />}
           disabled={!rules.data}
         >
           Import
         </FilePickButton>
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<UploadIcon size={14} />}
+          disabled={!rules.data}
+          onClick={() => rules.data && downloadCsv(ruleCsvFileName(), RULE_CSV_COLUMNS, rulesToCsvRows(rules.data))}
+        >
+          Export
+        </Button>
         <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} onClick={onAdd}>
           Add Rule
         </Button>
