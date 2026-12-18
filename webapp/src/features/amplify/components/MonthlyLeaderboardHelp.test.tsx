@@ -48,6 +48,7 @@ describe("MonthlyLeaderboardHelp", () => {
     render(<MonthlyLeaderboardHelp />);
     const tip = await openHelp();
     expect(tip.textContent).toBe(`${MONTHLY_LEADERBOARD_NOTE} ${MONTHLY_LEADERBOARD_COINS_NOTE}`);
-    expect(MONTHLY_LEADERBOARD_COINS_NOTE).toContain("carry over to the next conversion");
+    expect(MONTHLY_LEADERBOARD_COINS_NOTE).toContain("monthly Coins target");
+    expect(MONTHLY_LEADERBOARD_COINS_NOTE).toContain("nothing carries over to the next month");
   });
 });

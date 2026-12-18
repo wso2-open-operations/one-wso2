@@ -112,12 +112,17 @@ export function activityText(
 }
 
 /** The status an activity row shows: its Coins status, or REVERSED / CORRECTED for the PO team's rows. */
-export type ActivityStatus = LedgerSettlement | "REVERSED" | "CORRECTED";
+export type ActivityStatus = LedgerSettlement | "REVERSED" | "CORRECTED" | "EARLIER_PAID" | "EARLIER_EXPIRED";
 
 /** Each status in the employee's words. */
 export const ACTIVITY_STATUS_LABELS: Readonly<Record<ActivityStatus, string>> = {
   HELD: "Counts toward next Coins",
   PAID: "Coins sent",
+  // The monthly rule (amplify-api V043): its month closed below the target, or before it could convert.
+  EXPIRED: "Not converted: month closed",
+  // The one-time catch-up (amplify-api V043): points earned before the monthly rule, decided together once.
+  EARLIER_PAID: "Converted: earlier points",
+  EARLIER_EXPIRED: "Not converted: earlier points under the target",
   ACTION_REQUIRED: "Waiting for the PO team",
   REVERSED: "Reversed",
   CORRECTED: "Corrected",
@@ -129,9 +134,11 @@ export const ACTIVITY_STATUS_LABELS: Readonly<Record<ActivityStatus, string>> = 
  * row has none.
  */
 export function activityStatus(
-  entry: Pick<LedgerEntry, "reversedBy" | "settlement"> & Partial<Pick<LedgerEntry, "sourceType">>,
+  entry: Pick<LedgerEntry, "reversedBy" | "settlement"> & Partial<Pick<LedgerEntry, "sourceType" | "earlierPoints">>,
 ): ActivityStatus | null {
   if (entry.reversedBy || entry.sourceType === "REVERSAL") return "REVERSED";
+  if (entry.earlierPoints && entry.settlement === "PAID") return "EARLIER_PAID";
+  if (entry.earlierPoints && entry.settlement === "EXPIRED") return "EARLIER_EXPIRED";
   if (entry.sourceType === "ADJUSTMENT") return entry.settlement ?? "CORRECTED";
   return entry.settlement ?? null;
 }

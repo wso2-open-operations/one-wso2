@@ -27,12 +27,14 @@ export const MONTHLY_LEADERBOARD_NOTE =
   "the month you earned them; they don't carry over to next month's leaderboard.";
 
 /**
- * Coins are separate from the board (shown only where Coins are on): converted points are taken in whole Coins
- * blocks on the Coins schedule, and the rest carries to the next conversion (scoring_coin_issue carry_out).
+ * Coins follow the month too (shown only where Coins are on; amplify-api V043): a month whose points reach the
+ * Coins target converts in full on the conversion day of the next month; below it nothing converts, and nothing
+ * carries over. The target and the date are on My points & Coins (they are admin settings).
  */
 export const MONTHLY_LEADERBOARD_COINS_NOTE =
-  "Your points still count toward Coins: they're converted on the Coins schedule, and any points short of a full " +
-  "Coins block carry over to the next conversion, so none are lost.";
+  "Coins work by the month too: when your points for a month reach the monthly Coins target, all of that month's " +
+  "points become Coins early the next month. Below the target, that month's points don't become Coins, and nothing " +
+  "carries over to the next month. See My points & Coins for the target and your progress.";
 
 /** The leaderboard's "?" help: the note on hover, keyboard focus and tap; screen readers read it as the description. */
 export default function MonthlyLeaderboardHelp() {

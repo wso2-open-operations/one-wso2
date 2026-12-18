@@ -740,10 +740,10 @@ export interface PointRule {
 }
 
 /**
- * Where a history row stands for Coins: HELD counts toward the next Coins, PAID became Coins, ACTION_REQUIRED waits
- * for the PO team.
+ * Where a history row stands for Coins: HELD counts toward its month's Coins, PAID became Coins, EXPIRED its month
+ * closed without it becoming Coins (never paid), ACTION_REQUIRED waits for the PO team.
  */
-export type LedgerSettlement = "HELD" | "PAID" | "ACTION_REQUIRED";
+export type LedgerSettlement = "HELD" | "PAID" | "EXPIRED" | "ACTION_REQUIRED";
 
 /** One points ledger row. A reversal row cancels the row named in `reversesReference`. */
 export interface LedgerEntry {
@@ -770,6 +770,11 @@ export interface LedgerEntry {
   reversedBy?: string | null;
   /** History rows only: where the row stands for Coins. */
   settlement?: LedgerSettlement;
+  /**
+   * History rows only, true on rows of the one-time catch-up (points earned before the monthly rule): they converted
+   * together (PAID) or closed under the target (EXPIRED).
+   */
+  earlierPoints?: boolean;
   /** Pre-coin verification: UNVERIFIABLE rows couldn't be checked on LinkedIn and wait for the PO team. */
   verification?: LedgerVerification | null;
   /** UNVERIFIABLE only: why the row couldn't be checked. */
@@ -910,6 +915,23 @@ export interface CoinsStanding {
   coinsReceived: number;
   /** The captured wallet (masked); null until POST /me/coins/wallet has found one. */
   wallet: CoinWallet | null;
+  /**
+   * The monthly rule (amplify-api V043): a month's points convert in full once they reach `thresholdPoints`, on
+   * `conversionDay` of the next month; nothing carries over. Absent from an older Backend (the block rule then).
+   */
+  rule?: "MONTHLY_THRESHOLD";
+  /** Points a month must reach for its points to become Coins. */
+  thresholdPoints?: number;
+  /** Points earned this UTC month, as the monthly leaderboard counts them. */
+  monthPoints?: number;
+  /** Points still needed this month (0 once reached). */
+  pointsToThreshold?: number;
+  /** Day of the next month (1-28) a month's Coins are sent. */
+  conversionDay?: number;
+  /** When this month's points convert, `YYYY-MM-DD`. */
+  nextConversionOn?: string;
+  /** Points of closed months that didn't become Coins. */
+  expiredPoints?: number;
 }
 
 /** GET /me/points: the caller's standing for one period, and their Coins. */

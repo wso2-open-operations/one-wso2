@@ -148,6 +148,24 @@ describe("PointsTiles", () => {
     expect(tile("Next Coins").textContent).not.toContain("more for");
   });
 
+  it("shows this month against the target under the monthly rule", () => {
+    const on = loaded("ALL", 1240, 12);
+    const monthly = { rule: "MONTHLY_THRESHOLD" as const, thresholdPoints: 100, monthPoints: 60, conversionDay: 5, nextConversionOn: "2027-01-05" };
+    h.all = { ...on, data: { ...on.data!, coins: { ...coins, ...monthly } } };
+    const { unmount } = render(<PointsTiles />);
+    expect(tile("Coins this month").textContent).toContain("60 / 100 points");
+    expect(tile("Coins this month").textContent).toContain("40 more this month for Coins");
+    const bar = within(tile("Coins this month")).getByRole("progressbar", { name: "Progress to this month's Coins" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("60");
+    expect(screen.queryByRole("region", { name: "Next Coins" })).toBeNull();
+    unmount();
+
+    h.all = { ...on, data: { ...on.data!, coins: { ...coins, ...monthly, monthPoints: 150 } } };
+    render(<PointsTiles />);
+    expect(tile("Coins this month").textContent).toContain("15 Coins so far");
+    expect(tile("Coins this month").textContent).toContain("This month's points become Coins on Jan 5");
+  });
+
   it("counts the carry and says when ready Coins wait for wallets", () => {
     const off = loaded("ALL", 240, 12);
     h.all = { ...off, data: { ...off.data!, coins: { ...coins, heldPoints: 230, carryPoints: 10, pointsTowardNext: 40 } } };

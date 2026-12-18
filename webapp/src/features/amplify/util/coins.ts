@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { CoinSchedule, CoinWallet } from "../api/amplifyTypes";
+import type { CoinSchedule, CoinWallet, CoinsStanding } from "../api/amplifyTypes";
 import { num } from "./dashboardFormat";
 
 /** Shown while Coins aren't sent to wallets yet (`coins.walletsEnabled` false). */
@@ -79,6 +79,81 @@ export function convertPoints(points: number, blockPoints: number, blockCoins: n
  */
 export function coinsReady(coins: { heldPoints: number; carryPoints: number; blockPoints: number; blockCoins: number }): number {
   return convertPoints(coins.heldPoints + coins.carryPoints, coins.blockPoints, coins.blockCoins).coins;
+}
+
+// ---- The monthly rule (amplify-api V043) ----------------------------------------------------------------
+
+/** The caller's Coins under the monthly rule, as the tiles show them. */
+export interface MonthlyCoins {
+  /** Points a month must reach. */
+  threshold: number;
+  /** Points earned this month so far (never below 0). */
+  monthPoints: number;
+  /** Points still needed this month (0 once reached). */
+  toGo: number;
+  /** This month reached the threshold. */
+  reached: boolean;
+  /** The Coins this month's points make at the rate once reached (0 below the threshold). */
+  coins: number;
+  /** When this month's points convert, `YYYY-MM-DD`, or null when unknown. */
+  convertsOn: string | null;
+  /** Day of the next month the month converts. */
+  conversionDay: number;
+  /** Points of closed months that didn't become Coins. */
+  expiredPoints: number;
+}
+
+/** Whether amplify-api answers the monthly rule (an older Backend has the block rule). */
+export function isMonthlyRule(coins: CoinsStanding): boolean {
+  return coins.rule === "MONTHLY_THRESHOLD" && typeof coins.thresholdPoints === "number";
+}
+
+/**
+ * All of `points` at `blockPoints` points = `blockCoins` Coins, truncated to whole cents (never rounded up), as the
+ * monthly conversion sends them: 150 at 100 = 10 is 15. Zero for a rate without a positive block.
+ */
+export function monthCoins(points: number, blockPoints: number, blockCoins: number): number {
+  if (!(blockPoints > 0) || !(points > 0)) return 0;
+  // In whole cents: 37 x 0.01 is 37 cents, not 0.37000000000000005 Coins.
+  const cents = Math.floor((Math.round(points) * Math.round(blockCoins * 100)) / blockPoints + 1e-9);
+  return cents / 100;
+}
+
+/** The caller's monthly Coins, or null for an older Backend (the block rule). */
+export function monthlyCoins(coins: CoinsStanding): MonthlyCoins | null {
+  if (!isMonthlyRule(coins)) return null;
+  const threshold = Math.max(1, coins.thresholdPoints ?? 1);
+  const monthPoints = Math.max(0, coins.monthPoints ?? 0);
+  const reached = monthPoints >= threshold;
+  return {
+    threshold,
+    monthPoints,
+    toGo: Math.max(0, threshold - monthPoints),
+    reached,
+    coins: reached ? monthCoins(monthPoints, coins.blockPoints, coins.blockCoins) : 0,
+    convertsOn: coins.nextConversionOn ?? null,
+    conversionDay: coins.conversionDay ?? 5,
+    expiredPoints: Math.max(0, coins.expiredPoints ?? 0),
+  };
+}
+
+/** "5th", "1st", "22nd". */
+export function ordinal(day: number): string {
+  const tens = day % 100;
+  if (tens >= 11 && tens <= 13) return `${day}th`;
+  return `${day}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th"}`;
+}
+
+/**
+ * The monthly rule in plain words, e.g. "Earn 100 points in a month and all of that month's points become Coins
+ * (100 points = 10 Coins) on the 5th of the next month. Points don't carry over to the next month."
+ */
+export function monthlyRuleSentence(threshold: number, blockPoints: number, blockCoins: number, conversionDay: number): string {
+  return (
+    `Earn ${pointsText(threshold)} in a month and all of that month's points become Coins ` +
+    `(${pointsText(blockPoints)} = ${coinsText(blockCoins)}) on the ${ordinal(conversionDay)} of the next month. ` +
+    "Points don't carry over to the next month."
+  );
 }
 
 /** When ready Coins are sent: at the next conversion, or once Coins go to wallets. */

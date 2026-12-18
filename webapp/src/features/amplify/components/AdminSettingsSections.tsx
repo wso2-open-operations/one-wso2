@@ -31,13 +31,15 @@ import {
 import { useAmplifyGrant } from "../api/useAmplifyEditorAccess";
 import { useSaveSettings, useSetPointRule } from "../api/useAmplifyMutations";
 import { SETTINGS_CONFLICT_MESSAGE, describeAmplifyError } from "../util/amplifyError";
-import { SCHEDULE_LABELS, coinNum, isCoinSchedule, rateExample, walletsStatusText } from "../util/coins";
+import { SCHEDULE_LABELS, coinNum, isCoinSchedule, monthCoins, ordinal, rateExample, walletsStatusText } from "../util/coins";
 import { num } from "../util/dashboardFormat";
 import { MAX_RULE_POINTS, parseRulePoints } from "../util/points";
 import {
   COIN_BLOCK_COINS,
   COIN_BLOCK_POINTS,
+  COIN_CONVERSION_DAY,
   COIN_MAX_PER_PERSON,
+  COIN_MONTH_THRESHOLD,
   COIN_MAX_PER_RUN,
   COIN_SCHEDULE,
   COIN_VERIFY_BUDGET,
@@ -357,6 +359,15 @@ export const PARTLY_SAVED_MESSAGE = "Some changes were saved; the ones still sho
 
 const SCHEDULES = Object.keys(SCHEDULE_LABELS) as CoinSchedule[];
 
+/** The monthly rule's target (`coin.month_threshold_points`). */
+export const MONTH_TARGET_LABEL = "Monthly target";
+export const MONTH_TARGET_HELP =
+  "Points a person must earn in a month for that month's points to become Coins. Below it, that month's points don't become Coins.";
+/** The day a month converts (`coin.conversion_day`). */
+export const CONVERSION_DAY_LABEL = "Convert on day";
+export const CONVERSION_DAY_HELP =
+  "The day of the next month (1 to 28) when a month's points become Coins. Nothing carries over to the next month.";
+
 /**
  * The point values, in the order the Amplify settings draws them (two columns). The own-post "featured" extra
  * (`OWN_POST_AMPLIFIED`) is not offered: nothing awards it since own posts stopped being reviewed.
@@ -613,6 +624,11 @@ function AdminForm({
   const savedPosting = scope === "admin" ? booleanSetting(settings, SHARING_ENABLED) : null;
   const savedPerPerson = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_PERSON) : null;
   const savedPerRun = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_RUN) : null;
+  // The monthly rule (amplify-api V043, admins only): the month's target and the day it converts.
+  const savedThreshold = scope === "admin" ? numberSetting(settings, COIN_MONTH_THRESHOLD) : null;
+  const savedDay = scope === "admin" ? numberSetting(settings, COIN_CONVERSION_DAY) : null;
+  const [thresholdText, setThresholdText] = useState(savedThreshold === null ? "" : String(savedThreshold));
+  const [dayText, setDayText] = useState(savedDay === null ? "" : String(savedDay));
   const [pointsText, setPointsText] = useState(savedPoints === null ? "" : String(savedPoints));
   const [coinsText, setCoinsText] = useState(savedCoins === null ? "" : String(savedCoins));
   const [schedule, setSchedule] = useState<CoinSchedule>(isCoinSchedule(savedSchedule) ? savedSchedule : "MONTHLY");
@@ -677,6 +693,8 @@ function AdminForm({
     spreadText,
     perPersonText,
     perRunText,
+    thresholdText,
+    dayText,
     valueTexts,
     recheck,
     everyText,
@@ -684,7 +702,9 @@ function AdminForm({
     extraTexts,
   }));
 
-  const coinsAvailable = savedPoints !== null && savedCoins !== null && isCoinSchedule(savedSchedule);
+  const coinsAvailable = savedPoints !== null && savedCoins !== null;
+  // An older Backend still lists how often points convert; the monthly rule lists the target and the day instead.
+  const scheduleListed = isCoinSchedule(savedSchedule);
   const blockPoints = parseWholeNumber(pointsText, SETTING_RANGES[COIN_BLOCK_POINTS]);
   const blockCoins = parseCoinAmount(coinsText, SETTING_RANGES[COIN_BLOCK_COINS]);
   // At most 1 Coin per point (amplify-api checks the pair too).
@@ -725,6 +745,12 @@ function AdminForm({
   const capsValid = (savedPerPerson === null || perPerson !== null) && (savedPerRun === null || perRun !== null);
   const perPersonEdited = perPersonText.trim() !== start.perPersonText.trim();
   const perRunEdited = perRunText.trim() !== start.perRunText.trim();
+  const threshold = savedThreshold === null ? null : parseWholeNumber(thresholdText, SETTING_RANGES[COIN_MONTH_THRESHOLD]);
+  const day = savedDay === null ? null : parseWholeNumber(dayText, SETTING_RANGES[COIN_CONVERSION_DAY]);
+  const thresholdEdited = thresholdText.trim() !== start.thresholdText.trim();
+  const dayEdited = dayText.trim() !== start.dayText.trim();
+  // Only an edited value blocks Save, like the caps.
+  const monthlyValid = (threshold !== null || !thresholdEdited) && (day !== null || !dayEdited);
 
   const recheckEdited = recheck !== start.recheck;
   const everyEdited = everyText.trim() !== start.everyText.trim();
@@ -746,12 +772,19 @@ function AdminForm({
   const extraFieldsEdited = extraFields.some((f) => extraEdited(f, extraTexts[f.key] ?? "", start.extraTexts[f.key]));
 
   const settingsChanges =
-    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && recheckValid && extraValid
+    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && monthlyValid && recheckValid &&
+    extraValid
       ? settingChanges(settings, {
           // Only what was edited is sent, so a value someone else changed since isn't put back with its new version.
           ...(coinsAvailable && rateEdited && blockPoints !== null && blockCoins !== null
-            ? { [COIN_BLOCK_POINTS]: blockPoints, [COIN_BLOCK_COINS]: blockCoins, [COIN_SCHEDULE]: schedule }
+            ? {
+                [COIN_BLOCK_POINTS]: blockPoints,
+                [COIN_BLOCK_COINS]: blockCoins,
+                ...(scheduleListed ? { [COIN_SCHEDULE]: schedule } : {}),
+              }
             : {}),
+          ...(threshold !== null && thresholdEdited ? { [COIN_MONTH_THRESHOLD]: threshold } : {}),
+          ...(day !== null && dayEdited ? { [COIN_CONVERSION_DAY]: day } : {}),
           ...(canSwitch && walletsEdited ? { [COIN_WALLETS_ENABLED]: wallets } : {}),
           ...(perPerson !== null && perPersonEdited ? { [COIN_MAX_PER_PERSON]: perPerson } : {}),
           ...(perRun !== null && perRunEdited ? { [COIN_MAX_PER_RUN]: perRun } : {}),
@@ -782,8 +815,8 @@ function AdminForm({
       : [];
   const ruleChanges = canEditValues ? pointValueChanges(savedValues, valueTexts, start.valueTexts) : [];
   const valid =
-    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && recheckValid && extraValid &&
-    ruleChanges !== null;
+    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && monthlyValid && recheckValid &&
+    extraValid && ruleChanges !== null;
   const dirty = settingsChanges.length > 0 || (ruleChanges?.length ?? 0) > 0;
   // A draft can be invalid (nothing to save) and still be something to discard.
   const drafted =
@@ -796,12 +829,25 @@ function AdminForm({
     spreadEdited ||
     perPersonEdited ||
     perRunEdited ||
+    thresholdEdited ||
+    dayEdited ||
     recheckEdited ||
     everyEdited ||
     recheckNumbersEdited ||
     extraFieldsEdited ||
     VALUE_FIELDS.some(({ key }) => valueTexts[key].trim() !== start.valueTexts[key].trim());
-  const example = blockPoints !== null && blockCoins !== null ? rateExample(blockPoints, blockCoins) : null;
+  const example =
+    blockPoints !== null && blockCoins !== null && savedThreshold === null ? rateExample(blockPoints, blockCoins) : null;
+  // The monthly rule's example: a month above the target converts in full, one below it converts nothing.
+  const exampleTarget = threshold ?? savedThreshold;
+  const monthlyExample =
+    savedThreshold !== null && exampleTarget !== null && blockPoints !== null && blockCoins !== null
+      ? {
+          above: Math.ceil(exampleTarget * 1.5),
+          aboveCoins: monthCoins(Math.ceil(exampleTarget * 1.5), blockPoints, blockCoins),
+          below: Math.max(0, Math.floor(exampleTarget * 0.6)),
+        }
+      : null;
 
   const save = async () => {
     if (!valid || !dirty || busy) return;
@@ -854,7 +900,11 @@ function AdminForm({
             <Row
               first
               label="Conversion rate"
-              help="Points turn into Coins in whole blocks; the rest carries over. Coins can have 2 decimal places, e.g. 1 point = 0.01 Coins."
+              help={
+                savedThreshold !== null
+                  ? "What points are worth in Coins. Coins can have 2 decimal places, e.g. 1 point = 0.01 Coins."
+                  : "Points turn into Coins in whole blocks; the rest carries over. Coins can have 2 decimal places, e.g. 1 point = 0.01 Coins."
+              }
             >
               <NumberBox
                 label="Points"
@@ -885,23 +935,25 @@ function AdminForm({
                   : "Points: a whole number from 1 to 10,000. Coins: 0.01 to 1,000, with at most 2 decimal places."}
               </Typography>
             )}
-            <Row label="Convert automatically" help="No approval step: points convert on this schedule.">
-              <TextField
-                select
-                size="small"
-                value={schedule}
-                onChange={(e) => setSchedule(e.target.value as CoinSchedule)}
-                disabled={busy}
-                sx={{ minWidth: 240 }}
-                slotProps={{ select: { native: true }, htmlInput: { "aria-label": "Convert automatically" } }}
-              >
-                {SCHEDULES.map((s) => (
-                  <option key={s} value={s}>
-                    {SCHEDULE_LABELS[s]}
-                  </option>
-                ))}
-              </TextField>
-            </Row>
+            {scheduleListed && (
+              <Row label="Convert automatically" help="No approval step: points convert on this schedule.">
+                <TextField
+                  select
+                  size="small"
+                  value={schedule}
+                  onChange={(e) => setSchedule(e.target.value as CoinSchedule)}
+                  disabled={busy}
+                  sx={{ minWidth: 240 }}
+                  slotProps={{ select: { native: true }, htmlInput: { "aria-label": "Convert automatically" } }}
+                >
+                  {SCHEDULES.map((s) => (
+                    <option key={s} value={s}>
+                      {SCHEDULE_LABELS[s]}
+                    </option>
+                  ))}
+                </TextField>
+              </Row>
+            )}
           </>
         ) : (
           <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
@@ -963,6 +1015,53 @@ function AdminForm({
           <Typography variant="caption" color="error" sx={{ display: "block", mb: 1 }}>
             Use a whole number of at least 1.
           </Typography>
+        )}
+        {savedThreshold !== null && (
+          <Row label={MONTH_TARGET_LABEL} help={MONTH_TARGET_HELP}>
+            <NumberBox
+              label={MONTH_TARGET_LABEL}
+              value={thresholdText}
+              onChange={setThresholdText}
+              error={threshold === null}
+              disabled={busy}
+              min={SETTING_RANGES[COIN_MONTH_THRESHOLD].min}
+              max={SETTING_RANGES[COIN_MONTH_THRESHOLD].max}
+            />
+            <Typography variant="body2">points in a month</Typography>
+          </Row>
+        )}
+        {savedDay !== null && (
+          <Row label={CONVERSION_DAY_LABEL} help={CONVERSION_DAY_HELP}>
+            <NumberBox
+              label={CONVERSION_DAY_LABEL}
+              value={dayText}
+              onChange={setDayText}
+              error={day === null}
+              disabled={busy}
+              min={SETTING_RANGES[COIN_CONVERSION_DAY].min}
+              max={SETTING_RANGES[COIN_CONVERSION_DAY].max}
+            />
+            <Typography variant="body2">
+              {day !== null ? `the ${ordinal(day)} of the next month` : "of the next month (1 to 28)"}
+            </Typography>
+          </Row>
+        )}
+        {!monthlyValid && (
+          <Typography variant="caption" color="error" sx={{ display: "block", mb: 1 }}>
+            Target: a whole number from 1 to 100,000. Day: 1 to 28.
+          </Typography>
+        )}
+        {monthlyExample && (
+          <Box
+            role="status"
+            sx={{ border: "1px solid", borderColor: "warning.light", bgcolor: "action.hover", borderRadius: AMPLIFY_RADIUS, px: 2, py: 1.5, mt: 0.5 }}
+          >
+            <Typography variant="body2">
+              <strong>Example:</strong> {num(monthlyExample.above)} points in a month →{" "}
+              <strong>{coinNum(monthlyExample.aboveCoins)} Coins</strong>; {num(monthlyExample.below)} points → no Coins.
+              Nothing carries over to the next month.
+            </Typography>
+          </Box>
         )}
         {example && (
           <Box
