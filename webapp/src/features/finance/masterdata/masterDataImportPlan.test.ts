@@ -242,6 +242,18 @@ describe("planImport — untouched rows of real, older data", () => {
     expect(result.counts).toEqual({ create: 0, update: 0, unchanged: 1, invalid: 0 });
   });
 
+  it("keeps a stored multi-line code whole when a code is added to its cell", () => {
+    const record = { ...lucid, engagementCodes: ["MKT-REG_A\n  F-EVT", "SAL-GEN"] };
+    const grid = exported("expenseTypes", [record]);
+    const col = grid[0].indexOf("Engagement Codes");
+    grid[1][col] = `${grid[1][col]}, NEW`;
+    const [action] = plan("expenseTypes", grid, expenseLookups([record])).actions;
+    expect(action).toMatchObject({
+      kind: "update",
+      patch: { engagementCodes: ["MKT-REG_A\n  F-EVT", "SAL-GEN", "NEW"] },
+    });
+  });
+
   it("still sends only the edited field of such a record, keeping its stored values", () => {
     const record = { ...lucid, expenseType: "DR Site ", expenseTypeDescription: " " };
     const grid = exported("expenseTypes", [record]);
@@ -266,6 +278,44 @@ describe("planImport — untouched rows of real, older data", () => {
     grid[1][grid[0].indexOf(heading)] = edited;
     const [action] = plan("expenseTypes", grid, expenseLookups([record])).actions;
     expect(action).toMatchObject({ kind: "update", patch: { [field]: edited } });
+  });
+
+  it("leaves an untouched mapping with a multi-line code unchanged, and keeps it whole when edited", () => {
+    const mapping: InvoiceAccountMapping = {
+      id: 21,
+      internalId: "351",
+      accountNumber: "61033-003",
+      accountClassification: "Travel - Air Ticket",
+      engagementCodes: ["MKT-REG_APAC-EVT", "MKT-REG_A\n  F-EVT"],
+      engagementCodeSuffixes: [],
+      invCostTypeId: 1,
+      costType: "Air Ticket",
+      department: "Engineering",
+      status: "active",
+    };
+    const lookups = {
+      existing: [mapping],
+      glCodes: [
+        {
+          id: 12,
+          internalId: 351,
+          glCode: "61033-003",
+          glAccountName: "Travel - Air Ticket",
+          costCenter: "Engineering",
+        },
+      ],
+      costTypes: [{ id: 1, name: "Air Ticket" }],
+    };
+    const grid = exported("invoiceAccountMappings", [mapping]);
+    expect(plan("invoiceAccountMappings", grid, lookups).counts.unchanged).toBe(1);
+
+    const col = grid[0].indexOf("Engagement Codes");
+    grid[1][col] = `${grid[1][col]}, MKT-NEW`;
+    const [action] = plan("invoiceAccountMappings", grid, lookups).actions;
+    expect(action).toMatchObject({
+      kind: "update",
+      patch: { engagementCodes: ["MKT-REG_APAC-EVT", "MKT-REG_A\n  F-EVT", "MKT-NEW"] },
+    });
   });
 
   it("leaves a card whose stored number breaks today's format unchanged when untouched", () => {
@@ -430,6 +480,16 @@ describe("planImport — other tabs", () => {
         employeeEmails: ["a@example.com", "b@example.com", "c@example.com"],
       }).actions;
       expect(action).toMatchObject({ kind: "update", patch: { leadEmails: ["b@example.com", "c@example.com"] } });
+    });
+
+    it("saves one address once, however it is spelt", () => {
+      const leads = "c@example.com; C@Example.com, b@example.com";
+      const grid = [header, ["3", "1234-5678", "SVB", "a@example.com", leads, ""]];
+      const [action] = plan("creditCards", grid, {
+        existing: [card],
+        employeeEmails: ["a@example.com", "b@example.com", "c@example.com"],
+      }).actions;
+      expect(action).toMatchObject({ kind: "update", patch: { leadEmails: ["c@example.com", "b@example.com"] } });
     });
 
     it("accepts no new address without the directory, but still allows an unchanged one", () => {

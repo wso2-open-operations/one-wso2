@@ -29,7 +29,7 @@ import type {
   Subsidiary,
 } from "./masterDataTypes";
 
-/** How a list cell is written. Read back on commas, semicolons or line breaks. */
+/** How a list cell is written. See `splitListCell` and `splitEmailCell` for how one is read back. */
 const LIST_SEPARATOR = ", ";
 
 /** One column of a tab's sheet. */

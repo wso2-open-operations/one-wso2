@@ -244,10 +244,8 @@ function parsePositiveInteger(text: string): number | undefined {
 /**
  * A code or suffix list cell split into its values, trimmed and without repeats.
  *
- * On commas only — the separator the export writes and the backend stores
- * these lists with, so no stored value can contain one. Line breaks and
- * semicolons are left alone: some stored codes hold them, and splitting
- * there would turn one code into two.
+ * Split on commas only; semicolons and line breaks stay part of a value.
+ * Commas are the stored list separator.
  */
 function splitListCell(raw: string): string[] {
   const seen = new Set<string>();
@@ -258,14 +256,19 @@ function splitListCell(raw: string): string[] {
 }
 
 /**
- * An email list cell split into its addresses, trimmed and without repeats.
+ * An email list cell split into its addresses, trimmed, without repeats in
+ * any letter case.
  *
  * Unlike codes, an address can hold no comma, semicolon, space or line break,
  * so any of them separates two — as address lists pasted from a mail client
  * do, with "a@example.com; b@example.com" or one address per line.
  */
 function splitEmailCell(raw: string): string[] {
-  return [...new Set(raw.split(/[,;\s]+/).filter(Boolean))];
+  const byKey = new Map<string, string>();
+  for (const email of raw.split(/[,;\s]+/)) {
+    if (email && !byKey.has(nameKey(email))) byKey.set(nameKey(email), email);
+  }
+  return [...byKey.values()];
 }
 
 /** Whether two names are the same, ignoring case and surrounding spaces. */
@@ -443,8 +446,8 @@ function buildForm(
         const notOnFile: string[] = [];
         for (const e of splitEmailCell(leads)) {
           const found = storedLeads.get(nameKey(e)) ?? lookups.employeeEmails.get(nameKey(e));
-          if (found) values.push(found);
-          else notOnFile.push(e);
+          if (!found) notOnFile.push(e);
+          else if (!values.includes(found)) values.push(found);
         }
         if (notOnFile.length > 0) errors.push(ROW_COPY.leadsNotOnFile(notOnFile));
         form.leadEmails = values;
@@ -678,12 +681,12 @@ export function planImport(tab: MasterDataTab, rows: SheetRow[], lookups: Import
     }
 
     /**
-     * A cell whose raw text is exactly what the export wrote is untouched, and
-     * leaves the record's own value rather than being re-read. Stored values
-     * carry trailing spaces, whitespace-only descriptions and line breaks
-     * inside codes that the trimmed and split reading would not give back.
-     * Compared before trimming, so removing that trailing space or clearing
-     * that whitespace-only description is still an edit.
+     * A field's cell as an edit to the record, or undefined when it is not one.
+     *
+     * The raw cell is compared, before trimming, with the text an export of the
+     * record would write now. An exact match is untouched and returns
+     * undefined, so the record keeps its stored value; anything else returns
+     * the cell's trimmed text.
      */
     const editedCell = (field: string): string | undefined => {
       const i = indexByField.get(field);
@@ -697,14 +700,14 @@ export function planImport(tab: MasterDataTab, rows: SheetRow[], lookups: Import
     // A row that changes nothing is not sent, so it is not checked either:
     // a record that already breaks a rule the forms now enforce — an old card
     // number, an expense type with no codes — is left as it is.
-    if (row && errors.length === 0 && Object.keys(changedFields(row, form)).length === 0) {
+    const patch = row ? changedFields(row, form) : {};
+    if (row && errors.length === 0 && Object.keys(patch).length === 0) {
       return { kind: "unchanged", line, label, id: row.id };
     }
     if (errors.length === 0) errors.push(...formErrors(tab, form, row));
     if (errors.length > 0) return { kind: "invalid", line, label, errors };
 
     if (row) {
-      const patch = changedFields(row, form);
       const fields = Object.keys(patch);
       return {
         kind: "update",
