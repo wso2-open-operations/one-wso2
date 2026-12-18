@@ -17,8 +17,8 @@
 import type { LetterKey } from "../meddpicc/types";
 
 /** The meeting page's tabs. */
-export type MeetingTab = "summary" | "meddpicc" | "transcript";
-export const MEETING_TABS: readonly MeetingTab[] = ["summary", "meddpicc", "transcript"];
+export type MeetingTab = "summary" | "meddpicc" | "transcript" | "share";
+export const MEETING_TABS: readonly MeetingTab[] = ["summary", "meddpicc", "transcript", "share"];
 
 /**
  * Where a meeting lives. `tab` opens it on one of its tabs (Summary when left out);
