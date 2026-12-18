@@ -14,10 +14,17 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useState, type JSX, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type JSX, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Badge, Box, GlobalStyles, Link, List, Sidebar, Typography, useSidebar } from "@wso2/oxygen-ui";
-import { ArrowUpRightIcon, BookOpenIcon, ExternalLinkIcon, SettingsIcon } from "@wso2/oxygen-ui-icons-react";
+import {
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  ChevronsLeftIcon,
+  ChevronsRightIcon,
+  ExternalLinkIcon,
+  SettingsIcon,
+} from "@wso2/oxygen-ui-icons-react";
 import { Link as RouterLink, matchPath, useLocation, useNavigate } from "react-router";
 import ScreenBadgeLabel from "@components/screen-badge/ScreenBadgeLabel";
 import { screenBadgePillSx, VISUALLY_HIDDEN_SX } from "@components/screen-badge/screenBadgeSx";
@@ -37,6 +44,10 @@ import {
 } from "./railBadge";
 import { usePerspectiveVisibility } from "./usePerspectiveVisibility";
 import { useRailBadges } from "./useRailBadges";
+import { withEmbeddedMenu, type EmbeddedMenu } from "./embeddedMenu";
+import { menuFor, useEmbeddedApp } from "@/remotes/embeddedApp";
+import { ensureDefaultNav } from "@/remotes/defaultNav";
+import { connectedEmbeddedApps } from "@config/microfrontends";
 
 // Context-sensitive left rail, built on Oxygen's compound `Sidebar`.
 //
@@ -60,6 +71,8 @@ import { useRailBadges } from "./useRailBadges";
 
 interface SideRailProps {
   collapsed: boolean;
+  /** Collapses or expands the rail, from the button at its foot; no button without it. */
+  onToggleCollapsed?: () => void;
 }
 
 /** Id for the perspective's own landing route. */
@@ -151,25 +164,29 @@ const BADGED_LABEL_SX = { ...ELLIPSIS_SX, mr: 1 } as const;
 /**
  * The left rail of the active perspective. Novera's rows are its saved chats,
  * known only at runtime, so its rail is built by useNoveraRail; every other
- * app's comes from the registry.
+ * app's comes from the registry, with any loaded app's own menu in it.
  */
-export default function SideRail({ collapsed }: SideRailProps): JSX.Element {
+export default function SideRail({ collapsed, onToggleCollapsed }: SideRailProps): JSX.Element {
   const active = useActivePerspective();
   return active.key === NOVERA_PERSPECTIVE_KEY ? (
-    <NoveraSideRail collapsed={collapsed} />
+    <NoveraSideRail collapsed={collapsed} onToggleCollapsed={onToggleCollapsed} />
   ) : (
-    <PerspectiveRail collapsed={collapsed} />
+    <PerspectiveRail collapsed={collapsed} onToggleCollapsed={onToggleCollapsed} />
   );
 }
 
 /** Novera's rail: New chat, then the saved chats grouped by day. */
-function NoveraSideRail({ collapsed }: SideRailProps): JSX.Element {
+function NoveraSideRail({ collapsed, onToggleCollapsed }: SideRailProps): JSX.Element {
   const rail = useNoveraRail();
-  return <PerspectiveRail collapsed={collapsed} novera={rail} />;
+  return <PerspectiveRail collapsed={collapsed} onToggleCollapsed={onToggleCollapsed} novera={rail} />;
 }
 
 /** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
-function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: NoveraRail }): JSX.Element {
+function PerspectiveRail({
+  collapsed,
+  onToggleCollapsed,
+  novera,
+}: SideRailProps & { novera?: NoveraRail }): JSX.Element {
   const active = useActivePerspective();
   const navigate = useNavigate();
   const location = useLocation();
@@ -183,9 +200,51 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
   const { resolveVisible } = usePerspectiveVisibility();
   const { resolveBadge } = useRailBadges();
 
-  // Memoised because `?? []` would otherwise hand a fresh array to the
-  // dependency lists below on every render, defeating both useMemos.
-  const sections = useMemo(() => novera?.sections ?? active.sections ?? [], [novera?.sections, active.sections]);
+  // Apps loaded from their own deployment that this perspective lists: each
+  // one's row becomes a group of its own menu, as soon as that is known (the
+  // live menu while the app runs, else the one its deployment lists; see
+  // defaultNav). Fetched when the perspective is shown, and only for an app
+  // whose row this user can see: fetching it runs the app's code in this page
+  // and tells its host about the visit. While visibility is still resolving
+  // the row reads as hidden, so nothing is fetched until it is known.
+  const perspectiveApps = useMemo(
+    () => connectedEmbeddedApps.filter((app) => app.perspective === active.key),
+    [active.key],
+  );
+  const visibleAppIds = perspectiveApps
+    .filter((app) => {
+      const row = (active.sections ?? []).find((s) => s.path === app.basePath);
+      return row !== undefined && resolveVisible(row);
+    })
+    .map((app) => app.id)
+    .join(",");
+  useEffect(() => {
+    const ids = new Set(visibleAppIds.split(","));
+    for (const app of perspectiveApps) if (ids.has(app.id)) ensureDefaultNav(app);
+  }, [perspectiveApps, visibleAppIds]);
+  // Only the fields the menus are built from, so a change elsewhere in the store
+  // (every keystroke in the search box, say) does not re-render the rail.
+  const activeAppId = useEmbeddedApp((s) => s.activeAppId);
+  const liveNav = useEmbeddedApp((s) => s.nav);
+  const navRejected = useEmbeddedApp((s) => s.navRejected);
+  const defaultNavs = useEmbeddedApp((s) => s.defaultNavs);
+  const menus = useMemo<EmbeddedMenu[]>(
+    () =>
+      perspectiveApps.flatMap((app) => {
+        const items = menuFor({ activeAppId, nav: liveNav, navRejected, defaultNavs }, app.id);
+        return items ? [{ basePath: app.basePath, items }] : [];
+      }),
+    [perspectiveApps, activeAppId, liveNav, navRejected, defaultNavs],
+  );
+  // `resolveVisible` is a new function on every render, so the sections depend
+  // on the ids it let through instead (the same rows it was asked about).
+  const noveraSections = novera?.sections;
+  const sections = useMemo(() => {
+    if (noveraSections) return noveraSections;
+    const shown = new Set(visibleAppIds.split(","));
+    const appIdAt = (path: string | undefined) => perspectiveApps.find((app) => app.basePath === path)?.id;
+    return withEmbeddedMenu(active.sections ?? [], menus, (section) => shown.has(appIdAt(section.path) ?? ""));
+  }, [noveraSections, active.sections, menus, perspectiveApps, visibleAppIds]);
 
   // The GRC user guide link, served by the GRC backend rather than carried in
   // this perspective's own registry data — see useUserGuideUrl. Fetched only
@@ -209,8 +268,8 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
   // hide the row marking where you are — but that is now a state the user chose,
   // which is how every other accordion behaves.
   const activeGroupIds = useMemo(
-    () => activeGroupIdsFor(sections, location.pathname),
-    [sections, location.pathname],
+    () => activeGroupIdsFor(sections, location.pathname, location.search),
+    [sections, location.pathname, location.search],
   );
 
   // Oxygen wants a Record, not a Set.
@@ -239,10 +298,11 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
     return activeItemIdFor({
       sections,
       pathname: location.pathname,
+      search: location.search,
       overviewPath: active.path,
       overviewId: OVERVIEW_ID,
     });
-  }, [sections, active.path, location.pathname, novera]);
+  }, [sections, active.path, location.pathname, location.search, novera]);
 
   // Scroll a canvas anchor into view. If we're on a sub-route of the
   // perspective (e.g. a Leave screen) rather than its overview page, jump to
@@ -433,6 +493,15 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
           </Sidebar.ItemIcon>
           <Sidebar.ItemLabel>Settings</Sidebar.ItemLabel>
         </Sidebar.Item>
+        {onToggleCollapsed && (
+          <Sidebar.CollapseToggle
+            onToggle={onToggleCollapsed}
+            collapseLabel="Collapse"
+            expandLabel="Expand"
+            collapseIcon={<ChevronsLeftIcon />}
+            expandIcon={<ChevronsRightIcon />}
+          />
+        )}
         </Box>
       </Sidebar.Footer>
     </Sidebar>

@@ -15,6 +15,7 @@
 // under the License.
 
 import { otherAppGroups, otherAppPaths, otherAppUrls } from "@config/apiConfig";
+import { isAtOrUnderPath } from "@config/microfrontends";
 import {
   BookUserIcon,
   ChartLineIcon,
@@ -434,6 +435,25 @@ export function otherAppsSections(
   });
   const items = apps.filter((app) => !app.group).flatMap((app) => itemFor(app, urls, paths));
   return [...groups, ...items];
+}
+
+/**
+ * The perspective that lists an app loaded inside One WSO2, for a path at or
+ * under where that app is mounted (CSM at /csm).
+ *
+ * @param pathname - The current path.
+ * @param paths - App id → in-app path; defaults to `otherAppPaths`.
+ * @returns The perspective's key, or undefined when no loaded app owns the path.
+ */
+export function perspectiveOfLoadedApp(
+  pathname: string,
+  paths: Readonly<Record<string, string>> = otherAppPaths,
+): OtherAppPerspective | undefined {
+  for (const [id, path] of Object.entries(paths)) {
+    if (!isAtOrUnderPath(pathname, path)) continue;
+    return OTHER_APPS.find((app) => app.id === id)?.perspective;
+  }
+  return undefined;
 }
 
 /**
