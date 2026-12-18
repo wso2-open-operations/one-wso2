@@ -854,6 +854,30 @@ describe("reach, reactions and comments", () => {
     expect(onSelect).toHaveBeenCalledWith("c2");
   });
 
+  it("adds LinkedIn's counts on employees' own posts when the API sends them, labelled approximate", () => {
+    const counted = { ...reach(168_000), reactions: 310, comments: 41, reshares: 9 };
+    const withCounts: DashboardCampaigns = {
+      ...withReach,
+      campaigns: [{ ...withReach.campaigns[0], reach: counted }, withReach.campaigns[1]],
+      monthTotals: { ...withReach.monthTotals!, reach: { ...reach(412_000), reactions: 1200, comments: 150, reshares: 30 } },
+    };
+    render(<PostPerformanceBoard data={withCounts} onSelect={() => {}} />);
+    const tile = screen.getByRole("region", { name: "On employees' posts" });
+    expect(within(tile).getByText("1,200 reactions")).toBeTruthy();
+    expect(within(tile).getByText(/150 comments · 30 reshares on employees' LinkedIn posts \(approx\., Reach-connected only\)/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Reactions, comments and reach per post" });
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[0]).getByText("Reshares of reposts")).toBeTruthy();
+    expect(rows[1].textContent).toBe("Launch11264088168k310419");
+    expect(rows[2].textContent).toBe("Hiring2200————");
+  });
+
+  it("keeps the older layout when the API sends no counts on employees' posts", () => {
+    render(<PostPerformanceBoard data={withReach} onSelect={() => {}} />);
+    expect(screen.queryByRole("region", { name: "On employees' posts" })).toBeNull();
+    expect(screen.queryByText("Reshares of reposts")).toBeNull();
+  });
+
   it("leaves the tiles and the table out while the amplifyPhase3 preview flag is off, whatever the API sends", () => {
     flag.phase3 = false;
     try {

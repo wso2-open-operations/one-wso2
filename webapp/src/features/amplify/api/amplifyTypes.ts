@@ -287,6 +287,13 @@ export interface DashboardReach {
   impressions: number;
   membersReached: number;
   measuredReposts: number;
+  /**
+   * LinkedIn's totals on the measured employees' own LinkedIn posts (their reposts and own posts), latest reading of
+   * each: reactions, comments and reshares they received. Approximate like reach. Absent from an older API.
+   */
+  reactions?: number;
+  comments?: number;
+  reshares?: number;
   approximate: true;
 }
 
@@ -744,6 +751,22 @@ export interface LedgerEntry {
   paidAt?: string | null;
   /** History rows only: the `CNV-` reference of the conversion that paid this row. */
   coinReference?: string | null;
+  /**
+   * History rows of a repost or an own post only: LinkedIn's latest counts on the employee's post, when they allowed
+   * Reach and it was measured. Counts only, they never change points. Absent or null otherwise.
+   */
+  shareMetrics?: PostEngagement | null;
+}
+
+/** LinkedIn's member post analytics for one of the employee's own LinkedIn posts (latest reading). */
+export interface PostEngagement {
+  impressions: number;
+  membersReached: number;
+  reactions: number;
+  comments: number;
+  reshares: number;
+  /** UTC day of the reading, `YYYY-MM-DD`. */
+  measuredOn: string;
 }
 
 /** Why the PO team removed an invalid activity. */

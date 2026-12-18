@@ -22,7 +22,15 @@ import type { PersonRef } from "../../api/usePersonLookup";
 import AmplifyShell from "../../components/AmplifyShell";
 import { Block, BoardState, Empty, StatCard } from "../../components/DashboardParts";
 import RepostGrid from "../../components/RepostGrid";
-import { commentedReposts, compactNum, num, plainReposts, reachNote, updatedStamp } from "../../util/dashboardFormat";
+import {
+  commentedReposts,
+  compactNum,
+  hasPostCounts,
+  num,
+  plainReposts,
+  reachNote,
+  updatedStamp,
+} from "../../util/dashboardFormat";
 import CampaignDetailDialog from "./CampaignDetailDialog";
 import PersonDetailDialog from "./PersonDetailDialog";
 import { isAmplifyPhase3Enabled } from "../../util/phase3";
@@ -31,12 +39,26 @@ import { isAmplifyPhase3Enabled } from "../../util/phase3";
 export function MonthTiles({ data }: { data: DashboardCampaigns }) {
   const m = data.monthTotals;
   if (!m) return null;
+  const own = hasPostCounts(m.reach) ? m.reach : null;
   return (
-    <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" } }}>
+    <Box
+      sx={{
+        display: "grid",
+        gap: 2,
+        gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: own ? "repeat(5, 1fr)" : "repeat(4, 1fr)" },
+      }}
+    >
       <StatCard label="Reposts" value={num(m.reposts)} detail="This month" />
       <StatCard label="Reactions" value={num(m.reactions)} detail="On Choreo Labs posts, by employees" />
       <StatCard label="Comments" value={num(m.comments)} detail="On Choreo Labs posts, by employees" />
       <StatCard label="Reach" value={compactNum(m.reach.impressions)} detail="Impressions on employee reposts" />
+      {own && (
+        <StatCard
+          label="On employees' posts"
+          value={`${num(own.reactions)} reactions`}
+          detail={`${num(own.comments)} comments · ${num(own.reshares)} reshares on employees' LinkedIn posts (approx., Reach-connected only)`}
+        />
+      )}
     </Box>
   );
 }
@@ -47,6 +69,7 @@ export function MonthTiles({ data }: { data: DashboardCampaigns }) {
  */
 export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; onSelect: (campaignId: string) => void }) {
   if (!data.campaigns.some((c) => c.reactions !== undefined || c.comments !== undefined || c.reach)) return null;
+  const own = data.campaigns.some((c) => hasPostCounts(c.reach));
   return (
     <Block title="Reactions, comments and reach per post">
       <Box sx={{ overflowX: "auto" }}>
@@ -58,6 +81,13 @@ export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; 
               <TableCell align="right">Reactions</TableCell>
               <TableCell align="right">Comments</TableCell>
               <TableCell align="right">Reach</TableCell>
+              {own && (
+                <>
+                  <TableCell align="right">Reactions on reposts</TableCell>
+                  <TableCell align="right">Comments on reposts</TableCell>
+                  <TableCell align="right">Reshares of reposts</TableCell>
+                </>
+              )}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -72,6 +102,13 @@ export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; 
                 <TableCell align="right">{num(c.reactions)}</TableCell>
                 <TableCell align="right">{num(c.comments)}</TableCell>
                 <TableCell align="right">{c.reach ? compactNum(c.reach.impressions) : "—"}</TableCell>
+                {own && (
+                  <>
+                    <TableCell align="right">{hasPostCounts(c.reach) ? num(c.reach.reactions) : "—"}</TableCell>
+                    <TableCell align="right">{hasPostCounts(c.reach) ? num(c.reach.comments) : "—"}</TableCell>
+                    <TableCell align="right">{hasPostCounts(c.reach) ? num(c.reach.reshares) : "—"}</TableCell>
+                  </>
+                )}
               </TableRow>
             ))}
           </TableBody>
@@ -79,6 +116,8 @@ export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; 
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
         {reachNote(data.monthTotals?.reachConsenting)}
+        {own &&
+          " Reactions, comments and reshares on reposts are LinkedIn's counts on employees' LinkedIn posts (approx., Reach-connected only), not the reactions and comments on the Choreo Labs post."}
       </Typography>
     </Block>
   );

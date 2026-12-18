@@ -68,7 +68,7 @@ import {
   type WalletCheck,
   walletLine,
 } from "../util/coins";
-import { localShortDate, num, shortDate } from "../util/dashboardFormat";
+import { localShortDate, num, postCountsLine, shortDate, utcDayShort } from "../util/dashboardFormat";
 import { isAllowedLink } from "../util/linkedinPost";
 import { OWN_POST_STATUS_LABELS } from "../util/ownPosts";
 import { signedPoints } from "../util/points";
@@ -446,10 +446,31 @@ function LedgerRow({ entry }: { entry: LedgerEntry }) {
       date={localShortDate(entry.createdAt)}
       what={activityText(entry)}
       sub={reason}
-      post={postCell(entry)}
+      post={
+        <>
+          {postCell(entry)}
+          <PostCounts entry={entry} />
+        </>
+      }
       points={signedPoints(entry.points)}
       status={<StatusCell status={activityStatus(entry)} />}
     />
+  );
+}
+
+/**
+ * LinkedIn's latest counts on the employee's own LinkedIn post behind a row (Reach), e.g. "12 reactions · 3 comments ·
+ * 2 reshares · 840 views, as of Dec 18". Counts only; nothing when the row has none.
+ */
+function PostCounts({ entry }: { entry: LedgerEntry }) {
+  const p = entry.shareMetrics;
+  if (!p) return null;
+  const day = utcDayShort(p.measuredOn);
+  return (
+    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+      {postCountsLine(p)}
+      {day && `, as of ${day}`}
+    </Typography>
   );
 }
 
