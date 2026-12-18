@@ -11,7 +11,9 @@ import {
   isIntegrationTestsComplete,
   isIntegrationTestsSaveDisabled,
   umtCompatibleInitialFirst,
+  umtIsMajorProduct,
   umtProductHasIntegrationTestInfo,
+  umtProductTypeLabel,
 } from "./umtIntegrationTests";
 
 function product(testPr: string | null | undefined, ignoreTestReason: string | null | undefined): UmtUpdateProduct {
@@ -39,6 +41,28 @@ describe("umtCompatibleInitialFirst", () => {
     umtCompatibleInitialFirst(products);
 
     expect(products.map((p) => p.productId)).toEqual([1, 3]);
+  });
+});
+
+describe("umtIsMajorProduct and umtProductTypeLabel", () => {
+  it("treats only the Compatible Initial product as the major product", () => {
+    expect(umtIsMajorProduct({ type: "CompatibleInitial" })).toBe(true);
+    expect(umtIsMajorProduct({ type: "Compatible" })).toBe(false);
+    expect(umtIsMajorProduct({})).toBe(false);
+  });
+
+  it("labels the major product, and gives every other known type a readable label", () => {
+    expect(umtProductTypeLabel("CompatibleInitial")).toBe("Major product");
+    expect(umtProductTypeLabel("Compatible")).toBe("Compatible");
+    expect(umtProductTypeLabel("CompatibleUserAdded")).toBe("User Added");
+    expect(umtProductTypeLabel("Applicable")).toBe("Applicable");
+    expect(umtProductTypeLabel("SomethingNew")).toBeNull();
+  });
+
+  it("has no label for a product with no type", () => {
+    expect(umtProductTypeLabel(null)).toBeNull();
+    expect(umtProductTypeLabel(undefined)).toBeNull();
+    expect(umtProductTypeLabel("  ")).toBeNull();
   });
 });
 

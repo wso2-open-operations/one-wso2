@@ -18,12 +18,14 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, Chip, Divider, FormControlLabel, Paper, Stack, TextField, Typography } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
 import { useNotifications } from "@context/notifications/NotificationsContext";
-import { UMT_PRODUCT_TYPE } from "../../../api/umtTypes";
 import type { UmtProductIntegrationTestRequest, UmtUpdateProduct, UmtUpdateSummary } from "../../../api/umtUpdates";
 import { useUmtSaveIntegrationTests } from "../../../api/useUmtIntegrationTests";
 import {
   isIntegrationTestsSaveDisabled,
+  UMT_MAJOR_PRODUCT_CARD_SX,
   umtCompatibleInitialFirst,
+  umtIsMajorProduct,
+  umtProductTypeLabel,
   umtTestPrError,
   type UmtIntegrationTestDraftRow,
 } from "../../../lib/umtIntegrationTests";
@@ -40,8 +42,14 @@ function seedIgnoreDrafts(products: ProductWithId[]): Record<string, boolean> {
   );
 }
 
+// While the major product's test is ignored, a product with no reason of its
+// own takes the major product's.
 function seedReasonDrafts(products: ProductWithId[]): Record<string, string> {
-  return Object.fromEntries(products.map((p) => [String(p.productId), p.ignoreTestReason ?? ""]));
+  const ignoredMajor = products.find((p) => umtIsMajorProduct(p) && seedIgnoreDrafts([p])[String(p.productId)]);
+  const majorReason = ignoredMajor?.ignoreTestReason ?? "";
+  return Object.fromEntries(
+    products.map((p) => [String(p.productId), p.ignoreTestReason?.trim() ? p.ignoreTestReason : majorReason]),
+  );
 }
 
 function seedHelmChartTagDrafts(products: ProductWithId[]): Record<string, string> {
@@ -104,11 +112,36 @@ export default function UmtIntegrationTestsStep({
   }, [isDirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
+  const allKeys = products.map((p) => String(p.productId));
+  const majorProduct = products.find(umtIsMajorProduct);
+  const majorKey = majorProduct ? String(majorProduct.productId) : null;
+  const isMajorIgnored = majorKey !== null && (ignoreDrafts[majorKey] ?? false);
+  // While the major product's test is ignored, every product's test is.
+  const isIgnored = (key: string) => isMajorIgnored || (ignoreDrafts[key] ?? false);
+  const withKeys = <T,>(keys: string[], value: T) => Object.fromEntries(keys.map((k) => [k, value]));
+
+  // Ignoring the major product's test ignores every product's test.
+  // Un-ignoring it frees the others again, still ignored, as it leaves them.
+  function setIgnored(key: string, checked: boolean) {
+    const keys = key === majorKey && checked ? allKeys : [key];
+    setIgnoreDrafts((prev) => ({ ...prev, ...withKeys(keys, checked) }));
+    if (checked) setTestPrDrafts((prev) => ({ ...prev, ...withKeys(keys, "") }));
+    else setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
+    setIsDirty(true);
+  }
+
+  // The major product's reason is copied to every product.
+  function setReason(key: string, value: string) {
+    const keys = key === majorKey ? allKeys : [key];
+    setReasonDrafts((prev) => ({ ...prev, ...withKeys(keys, value) }));
+    setIsDirty(true);
+  }
+
   const draftRows: UmtIntegrationTestDraftRow[] = products.map((p) => {
     const key = String(p.productId);
     return {
       testPr: testPrDrafts[key] ?? "",
-      isIgnored: ignoreDrafts[key] ?? false,
+      isIgnored: isIgnored(key),
       ignoreReason: reasonDrafts[key] ?? "",
       helmChartTag: helmChartTagDrafts[key] ?? "",
     };
@@ -119,7 +152,7 @@ export default function UmtIntegrationTestsStep({
   async function handleSave() {
     const payload: UmtProductIntegrationTestRequest[] = products.map((product) => {
       const key = String(product.productId);
-      const ignored = ignoreDrafts[key] ?? false;
+      const ignored = isIgnored(key);
       return {
         productId: product.productId,
         description: product.description ?? "",
@@ -143,21 +176,18 @@ export default function UmtIntegrationTestsStep({
       <Stack spacing={2}>
         {umtCompatibleInitialFirst(products).map((product) => {
           const key = String(product.productId);
-          const isIgnored = ignoreDrafts[key] ?? false;
-          const testPrError = isIgnored ? undefined : umtTestPrError(testPrDrafts[key] ?? "");
+          const ignored = isIgnored(key);
+          const isMajor = key === majorKey;
+          const typeLabel = umtProductTypeLabel(product.type);
+          const testPrError = ignored ? undefined : umtTestPrError(testPrDrafts[key] ?? "");
           return (
-            <Paper key={key} variant="outlined" sx={{ p: 2 }}>
+            <Paper key={key} variant="outlined" sx={{ p: 2, ...(isMajor && UMT_MAJOR_PRODUCT_CARD_SX) }}>
               <Stack spacing={1.5}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Typography variant="h6">
                     {product.product?.name ?? "N/A"} - {product.product?.version ?? "N/A"}
                   </Typography>
-                  {(product.type === UMT_PRODUCT_TYPE.compatibleInitial || product.type === UMT_PRODUCT_TYPE.compatible) && (
-                    <Chip
-                      label={product.type === UMT_PRODUCT_TYPE.compatibleInitial ? "Compatible Initial" : "Compatible"}
-                      size="small"
-                    />
-                  )}
+                  {typeLabel && <Chip label={typeLabel} size="small" color={isMajor ? "warning" : "default"} />}
                 </Stack>
                 {isContainerizedUpdate ? (
                   <TextField
@@ -178,7 +208,7 @@ export default function UmtIntegrationTestsStep({
                         setTestPrDrafts((prev) => ({ ...prev, [key]: event.target.value }));
                         setIsDirty(true);
                       }}
-                      disabled={isIgnored}
+                      disabled={ignored}
                       error={Boolean(testPrError)}
                       helperText={testPrError}
                       fullWidth
@@ -187,26 +217,18 @@ export default function UmtIntegrationTestsStep({
                     <FormControlLabel
                       control={
                         <Checkbox
-                          checked={isIgnored}
-                          onChange={(event) => {
-                            const checked = event.target.checked;
-                            setIgnoreDrafts((prev) => ({ ...prev, [key]: checked }));
-                            if (checked) setTestPrDrafts((prev) => ({ ...prev, [key]: "" }));
-                            if (!checked) setReasonDrafts((prev) => ({ ...prev, [key]: "" }));
-                            setIsDirty(true);
-                          }}
+                          checked={ignored}
+                          disabled={isMajorIgnored && !isMajor}
+                          onChange={(event) => setIgnored(key, event.target.checked)}
                         />
                       }
                       label="Ignore Test"
                     />
-                    {isIgnored && (
+                    {ignored && (
                       <TextField
                         label="Ignore Test Reason"
                         value={reasonDrafts[key] ?? ""}
-                        onChange={(event) => {
-                          setReasonDrafts((prev) => ({ ...prev, [key]: event.target.value }));
-                          setIsDirty(true);
-                        }}
+                        onChange={(event) => setReason(key, event.target.value)}
                         fullWidth
                         multiline
                       />

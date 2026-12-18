@@ -19,6 +19,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Divider,
   FormControl,
   FormControlLabel,
@@ -41,6 +42,12 @@ import {
   useUmtSaveTestingResults,
   useUmtStagingTestResults,
 } from "../../../api/useUmtTesting";
+import {
+  UMT_MAJOR_PRODUCT_CARD_SX,
+  umtCompatibleInitialFirst,
+  umtIsMajorProduct,
+  umtProductTypeLabel,
+} from "../../../lib/umtIntegrationTests";
 import { umtLifecycleState } from "../../../lib/umtLifecycleState";
 import {
   UMT_RETRIGGER_POLL_WINDOW_MS,
@@ -107,6 +114,11 @@ export default function UmtTestingStep({
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  if (lifecycleState === "StagingRequested" || lifecycleState === "TestingEnvironmentRequested") {
+    const { severity, text } = emptyStateMessage(lifecycleState);
+    return <Alert severity={severity}>{text}</Alert>;
+  }
 
   if (stagingTestResults.isPending) {
     return (
@@ -221,8 +233,10 @@ export default function UmtTestingStep({
   return (
     <Stack spacing={3}>
       <Stack spacing={2}>
-        {rows.map((row) => {
+        {umtCompatibleInitialFirst(rows).map((row) => {
           const key = String(row.productId);
+          const isMajor = umtIsMajorProduct(row);
+          const typeLabel = umtProductTypeLabel(row.type);
           const draft = drafts[key];
           const currentResult = draft?.result ?? row.manualTestResult ?? "";
           const currentComment = draft?.comment ?? row.manualTestComment ?? "";
@@ -230,23 +244,26 @@ export default function UmtTestingStep({
           const productLabel = `${row.productName ?? "N/A"} - ${row.baseVersion ?? "N/A"}`;
           const buildUrl = toWebAddress(row.buildUrlWithBuildId);
           return (
-            <Paper key={key} variant="outlined" sx={{ p: 2 }}>
+            <Paper key={key} variant="outlined" sx={{ p: 2, ...(isMajor && UMT_MAJOR_PRODUCT_CARD_SX) }}>
               <Stack spacing={1.5}>
-                <Typography variant="h6">
-                  {buildUrl ? (
-                    <Link
-                      href={buildUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      underline="hover"
-                      aria-label={`${productLabel} (staging build, opens in a new tab)`}
-                    >
-                      {productLabel}
-                    </Link>
-                  ) : (
-                    productLabel
-                  )}
-                </Typography>
+                <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+                  <Typography variant="h6">
+                    {buildUrl ? (
+                      <Link
+                        href={buildUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        underline="hover"
+                        aria-label={`${productLabel} (staging build, opens in a new tab)`}
+                      >
+                        {productLabel}
+                      </Link>
+                    ) : (
+                      productLabel
+                    )}
+                  </Typography>
+                  {typeLabel && <Chip label={typeLabel} size="small" color={isMajor ? "warning" : "default"} />}
+                </Stack>
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                   <Typography variant="body2" color="text.secondary">
                     Automated Test Result:

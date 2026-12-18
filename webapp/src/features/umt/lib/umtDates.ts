@@ -56,6 +56,11 @@ export function formatDate(value?: string | null): string {
   return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
+// When an update was released; null when the backend sends no release.
+export function umtReleasedDate(update: { releasedDate?: string | null }): string | null {
+  return update.releasedDate ? formatDate(update.releasedDate) : null;
+}
+
 export function formatTimestamp(value?: string | null): string {
   if (!value) return "N/A";
   const date = new Date(value);

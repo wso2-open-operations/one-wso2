@@ -24,6 +24,26 @@ export function umtCompatibleInitialFirst<T extends { type?: string | null }>(pr
   return [...products.filter(isCompatibleInitial), ...products.filter((product) => !isCompatibleInitial(product))];
 }
 
+// The Compatible Initial product is the update's major product.
+export function umtIsMajorProduct(product: { type?: string | null }): boolean {
+  return product.type === UMT_PRODUCT_TYPE.compatibleInitial;
+}
+
+const PRODUCT_TYPE_LABELS = new Map<string, string>([
+  ["CompatibleInitial", "Major product"],
+  ["Compatible", "Compatible"],
+  ["CompatibleUserAdded", "User Added"],
+  ["Applicable", "Applicable"],
+]);
+
+// The type label a product card shows; null for a missing or unknown type.
+export function umtProductTypeLabel(type: string | null | undefined): string | null {
+  return PRODUCT_TYPE_LABELS.get(type ?? "") ?? null;
+}
+
+// The border that sets the major product's card apart from the others.
+export const UMT_MAJOR_PRODUCT_CARD_SX = { borderColor: "warning.main", borderWidth: 2 } as const;
+
 // A single product's persisted Test PR / Ignore Test Reason already
 // satisfies Integration Tests' own completeness rule: a non-blank Test PR,
 // OR a non-blank Ignore Test Reason.

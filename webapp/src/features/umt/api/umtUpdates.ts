@@ -72,6 +72,9 @@ export interface UmtUpdateSummary {
   pullRequests?: string[] | null;
   artifacts?: string[] | null;
   lastUpdatedTimestamp?: string | null;
+  // The latest move to Released; the backend sends it only for an update in
+  // UATStaging, UATRequested, UAT or Released that has been released.
+  releasedDate?: string | null;
   lastUpdatedUser?: string | null;
   highlightInstructions?: number | null;
   qaArtifactsLocation?: string | null;
@@ -241,6 +244,8 @@ export interface UmtStagingTestResultRecord {
   productId: string | number;
   productName?: string | null;
   baseVersion?: string | null;
+  // How the product relates to the update, as on UmtUpdateProduct.type.
+  type?: string | null;
   manualTestResult?: string | null;
   manualTestComment?: string | null;
   // The Jenkins-driven result, distinct from the manualTestResult the user
