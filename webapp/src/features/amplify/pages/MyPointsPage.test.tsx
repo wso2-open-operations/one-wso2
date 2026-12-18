@@ -371,6 +371,30 @@ describe("the activity list", () => {
     expect(unsafe.textContent).not.toContain("—");
   });
 
+  it("shows LinkedIn's counts on the employee's own post when the row has them, and nothing when it hasn't", () => {
+    h.claims = { ...h.claims, data: [] };
+    const post = { impressions: 840, membersReached: 600, reactions: 12, comments: 1, reshares: 2, measuredOn: "2026-12-18" };
+    h.activity = {
+      ...h.activity,
+      data: {
+        pages: [
+          {
+            items: [
+              row("OWN-4", 10, { sourceType: "ENGAGEMENT", action: "OWN_POST", shareMetrics: post }),
+              row("RP-5", 5, { sourceType: "ENGAGEMENT", action: "REPOST", shareMetrics: null }),
+              row("RP-6", 5, { sourceType: "ENGAGEMENT", action: "REPOST" }),
+            ],
+          },
+        ],
+      },
+    };
+    render(<MyPointsPage />);
+    const [measured, nullPost, older] = items();
+    expect(within(measured).getByText("12 reactions · 1 comment · 2 reshares · 840 views, as of Dec 18")).toBeTruthy();
+    expect(nullPost.textContent).not.toContain("reactions");
+    expect(older.textContent).not.toContain("views");
+  });
+
   it("lists a declined own post with the reason", () => {
     h.claims = {
       ...h.claims,

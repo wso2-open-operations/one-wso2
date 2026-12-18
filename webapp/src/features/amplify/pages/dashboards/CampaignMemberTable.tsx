@@ -38,7 +38,19 @@ import { num } from "../../util/dashboardFormat";
 
 const MEMBERS_PAGE_SIZE = 10;
 
-type SortKey = "name" | "withComments" | "reacted" | "commented";
+/** The LinkedIn columns, in table order. */
+const POST_KEYS = ["reactions", "comments", "reshares", "membersReached"] as const;
+
+type SortKey = "name" | "withComments" | "reacted" | "commented" | PostKey;
+
+/** The columns read from LinkedIn's counts on the person's repost (`post`). */
+type PostKey = "reactions" | "comments" | "reshares" | "membersReached";
+
+/** A person's count for a LinkedIn column, or -1 when it wasn't measured (sorts below 0). */
+function postCount(m: DashboardCampaignMember, key: PostKey): number {
+  const v = m.shareMetrics?.[key];
+  return typeof v === "number" ? v : -1;
+}
 
 function Tick({ on, label }: { on: boolean; label: string }) {
   return on ? <CheckIcon size={16} aria-label={label} /> : <span aria-label={`Not ${label.toLowerCase()}`}>-</span>;
@@ -47,7 +59,8 @@ function Tick({ on, label }: { on: boolean; label: string }) {
 /**
  * Everyone on a post (Post detail): name, whether the repost has their own comment and whether they reacted to and
  * commented on the post. Sortable by any column (by name to start), a search by name or email, ten rows a page. A
- * name hands off to the person popup. No per-person reach (Reach consent is for team totals).
+ * name hands off to the person popup. For people who turned Reach on, the likes, comments, reshares and reach of their
+ * repost from LinkedIn's latest reading; "–" for everyone else.
  */
 export default function CampaignMemberTable({
   members,
@@ -71,7 +84,13 @@ export default function CampaignMemberTable({
     // Names by locale (so "Émile" sorts with the Es), yes/no columns as 1/0; ties fall back to the name.
     const byName = (a: (typeof named)[number], b: (typeof named)[number]) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
     return [...hits].sort((a, b) => {
-      const c = sort.key === "name" ? byName(a, b) : Number(a.m[sort.key]) - Number(b.m[sort.key]);
+      const k = sort.key;
+      const c =
+        k === "name"
+          ? byName(a, b)
+          : k === "reactions" || k === "comments" || k === "reshares" || k === "membersReached"
+            ? postCount(a.m, k) - postCount(b.m, k)
+            : Number(a.m[k]) - Number(b.m[k]);
       return (sort.desc ? -c : c) || byName(a, b);
     });
   }, [members, lookup, query, sort]);
@@ -134,12 +153,16 @@ export default function CampaignMemberTable({
                   {header("withComments", "With comments", "center")}
                   {header("reacted", "Reacted", "center")}
                   {header("commented", "Commented", "center")}
+                  {header("reactions", "Likes on repost", "right")}
+                  {header("comments", "Comments on repost", "right")}
+                  {header("reshares", "Reshares", "right")}
+                  {header("membersReached", "Reach", "right")}
                 </TableRow>
               </TableHead>
               <TableBody>
                 {shown.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={4}>
+                    <TableCell colSpan={8}>
                       <Typography variant="body2" color="text.secondary">
                         No one matches “{query.trim()}”.
                       </Typography>
@@ -172,6 +195,11 @@ export default function CampaignMemberTable({
                       <TableCell align="center">
                         <Tick on={m.commented} label="Commented" />
                       </TableCell>
+                      {POST_KEYS.map((key) => (
+                        <TableCell key={key} align="right">
+                          {postCount(m, key) >= 0 ? num(postCount(m, key)) : <span aria-label="Not measured">–</span>}
+                        </TableCell>
+                      ))}
                     </TableRow>
                   ))
                 )}
@@ -189,7 +217,8 @@ export default function CampaignMemberTable({
             />
           )}
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }}>
-            Reacted and Commented are on this post. Reach isn&apos;t shown per person: people allow it to be counted in team totals only.
+            Reacted and Commented are on this post. Likes, comments, reshares and reach are on each person&apos;s own repost,
+            from LinkedIn&apos;s latest reading, for people who turned on Reach; everyone else shows “–”.
             {truncated && " Showing the first 2,000 people; everyone who reposted is listed first."}
           </Typography>
         </>

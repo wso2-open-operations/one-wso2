@@ -427,7 +427,7 @@ describe("PostPerformanceBoard", () => {
     ...over,
   });
 
-  it("shows each person's comment, reaction and comment on the post, by name, with no per-person reach", () => {
+  it("shows each person's comment, reaction and comment on the post, by name, and '–' where LinkedIn counts are missing", () => {
     const members = [
       member(1, { reacted: true, linkedinUrl: "https://www.linkedin.com/feed/update/urn:li:share:9" }),
       member(2, { action: "REPOST_COMMENTARY", withComments: true, commented: true }),
@@ -438,21 +438,56 @@ describe("PostPerformanceBoard", () => {
     const table = screen.getByRole("table", { name: "People on this post" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 01", "Member 02", "Member 03", "Member 04Did not repost"]);
-    expect(within(rows[0]).getAllByRole("cell")).toHaveLength(4);
-    expect(within(table).queryByRole("button", { name: /Reach/ })).toBeNull();
+    expect(within(rows[0]).getAllByRole("cell")).toHaveLength(8);
+    expect(within(rows[0]).getAllByLabelText("Not measured")).toHaveLength(4);
     expect(within(rows[0]).getByLabelText("Reacted")).toBeTruthy();
     expect(within(rows[0]).getByLabelText("Not commented")).toBeTruthy();
     expect((within(rows[0]).getByRole("link", { name: "Member 01's repost on LinkedIn" }) as HTMLAnchorElement).href).toBe("https://www.linkedin.com/feed/update/urn:li:share:9");
     expect(within(rows[1]).getByLabelText("With comments")).toBeTruthy();
     expect(within(rows[1]).getByLabelText("Commented")).toBeTruthy();
     expect(screen.getByText("3 reposted, 1 with comments")).toBeTruthy();
-    expect(screen.getByText(/Reach isn.t shown per person/)).toBeTruthy();
+    expect(screen.getByText(/for people who turned on Reach; everyone else shows/)).toBeTruthy();
     expect(screen.queryByText(/Showing the first 2,000 people/)).toBeNull();
 
     fireEvent.click(within(table).getByRole("button", { name: "Name" }));
     expect(within(within(table).getAllByRole("row")[1]).getByText("Member 04")).toBeTruthy();
     fireEvent.click(within(table).getByRole("button", { name: "Reacted" }));
     expect(within(table).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent?.slice(0, 9))).toEqual(["Member 01", "Member 04", "Member 02", "Member 03"]);
+  });
+
+  it("shows the LinkedIn counts on each person's repost and sorts by them, unmeasured last", () => {
+    const post = (reactions: number, comments: number, reshares: number, membersReached: number) => ({
+      impressions: membersReached * 2,
+      membersReached,
+      reactions,
+      comments,
+      reshares,
+      measuredOn: "2026-12-18",
+    });
+    const members = [
+      member(1, { shareMetrics: post(3, 1, 0, 61) }),
+      member(2),
+      member(3, { shareMetrics: post(12, 4, 2, 1840) }),
+      member(4, { shareMetrics: null }),
+    ];
+    render(<PostPerformanceBoard data={{ ...withPeople, selected: { ...withPeople.selected!, members } }} onSelect={() => undefined} detailOpen />);
+    const table = screen.getByRole("table", { name: "People on this post" });
+    const cells = (r: HTMLElement) => within(r).getAllByRole("cell").slice(4).map((c) => c.textContent);
+    let rows = within(table).getAllByRole("row").slice(1);
+    expect(cells(rows[0])).toEqual(["3", "1", "0", "61"]);
+    expect(cells(rows[1])).toEqual(["–", "–", "–", "–"]);
+    expect(cells(rows[2])).toEqual(["12", "4", "2", "1,840"]);
+    expect(cells(rows[3])).toEqual(["–", "–", "–", "–"]);
+
+    fireEvent.click(within(table).getByRole("button", { name: "Likes on repost" }));
+    rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 03", "Member 01", "Member 02", "Member 04"]);
+    fireEvent.click(within(table).getByRole("button", { name: "Reach" }));
+    rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 03", "Member 01", "Member 02", "Member 04"]);
+    fireEvent.click(within(table).getByRole("button", { name: "Reach" }));
+    rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual(["Member 02", "Member 04", "Member 01", "Member 03"]);
   });
 
   it("pages ten at a time and searches by name or email", () => {
@@ -852,6 +887,30 @@ describe("reach, reactions and comments", () => {
     ).toBeTruthy();
     fireEvent.click(within(rows[1]).getByRole("button", { name: "Hiring" }));
     expect(onSelect).toHaveBeenCalledWith("c2");
+  });
+
+  it("adds LinkedIn's counts on employees' own posts when the API sends them, labelled approximate", () => {
+    const counted = { ...reach(168_000), reactions: 310, comments: 41, reshares: 9 };
+    const withCounts: DashboardCampaigns = {
+      ...withReach,
+      campaigns: [{ ...withReach.campaigns[0], reach: counted }, withReach.campaigns[1]],
+      monthTotals: { ...withReach.monthTotals!, reach: { ...reach(412_000), reactions: 1200, comments: 150, reshares: 30 } },
+    };
+    render(<PostPerformanceBoard data={withCounts} onSelect={() => {}} />);
+    const tile = screen.getByRole("region", { name: "On employees' posts" });
+    expect(within(tile).getByText("1,200 reactions")).toBeTruthy();
+    expect(within(tile).getByText(/150 comments · 30 reshares on employees' LinkedIn posts \(approx\., Reach-connected only\)/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: "Reactions, comments and reach per post" });
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[0]).getByText("Reshares of reposts")).toBeTruthy();
+    expect(rows[1].textContent).toBe("Launch11264088168k310419");
+    expect(rows[2].textContent).toBe("Hiring2200————");
+  });
+
+  it("keeps the older layout when the API sends no counts on employees' posts", () => {
+    render(<PostPerformanceBoard data={withReach} onSelect={() => {}} />);
+    expect(screen.queryByRole("region", { name: "On employees' posts" })).toBeNull();
+    expect(screen.queryByText("Reshares of reposts")).toBeNull();
   });
 
   it("leaves the tiles and the table out while the amplifyPhase3 preview flag is off, whatever the API sends", () => {

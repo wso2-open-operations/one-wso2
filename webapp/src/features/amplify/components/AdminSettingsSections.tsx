@@ -173,7 +173,7 @@ export const SYNC_HELP =
   "Reads reactions, comments and reposts on the page's campaign posts and gives their points. Needs the page connected.";
 
 /** The help under the reach switch. */
-export const REACH_HELP = "Reads the impressions on employees' reposts, for everyone who turned Reach on.";
+export const REACH_HELP = "Reads the views, likes, comments and reshares of employees' reposts and own posts, for everyone who turned Reach on.";
 
 /** The admin-only cards edited through the shared field list, in the order the Amplify settings shows them. */
 const SYNC_CARDS: readonly { title: string; fields: readonly ExtraField[] }[] = [
