@@ -17,6 +17,8 @@
  */
 
 import ErrorNotice from "@components/error-notice/ErrorNotice";
+import FilePickButton from "@components/file-pick-button/FilePickButton";
+import { downloadCsv } from "@utils/csv";
 import {
   alpha,
   Box,
@@ -41,18 +43,21 @@ import {
 } from "@wso2/oxygen-ui";
 import {
   CircleHelpIcon,
+  DownloadIcon,
   FilterIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
   SettingsIcon,
   TrashIcon,
+  UploadIcon,
   XIcon,
 } from "@wso2/oxygen-ui-icons-react";
 import { Fragment, useRef, useState } from "react";
 import { ClaimGroupHeading, useCollapsedGroups } from "../approvals/ClaimGroupHeading";
 import { StatusChip } from "../components/FinanceChips";
 import { CcPickOne } from "./CcPickOne";
+import { RULE_CSV_COLUMNS, ruleCsvFileName, rulesToCsvRows } from "./ccTaggingRuleCsv";
 import {
   type CcRuleFilters,
   type CcRuleGroup,
@@ -134,6 +139,7 @@ export function CcTaggingRules({
   onEdit,
   onDelete,
   onHowItWorks,
+  onImport,
 }: {
   /** Called to add a rule. */
   onAdd: () => void;
@@ -143,6 +149,8 @@ export function CcTaggingRules({
   onDelete: (rule: CcTaggingRule) => void;
   /** Called to open the guide to how autofill works. */
   onHowItWorks: () => void;
+  /** Called with the CSV file picked to import. */
+  onImport: (file: File) => void;
 }) {
   const rules = useCcTaggingRules();
   const ownCards = useCcOwnCards();
@@ -240,6 +248,25 @@ export function CcTaggingRules({
             <CircleHelpIcon size={22} />
           </IconButton>
         </Tooltip>
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<DownloadIcon size={14} />}
+          disabled={!rules.data}
+          onClick={() => rules.data && downloadCsv(ruleCsvFileName(), RULE_CSV_COLUMNS, rulesToCsvRows(rules.data))}
+        >
+          Export
+        </Button>
+        <FilePickButton
+          accept=".csv,text/csv"
+          onPick={onImport}
+          variant="outlined"
+          size="small"
+          startIcon={<UploadIcon size={14} />}
+          disabled={!rules.data}
+        >
+          Import
+        </FilePickButton>
         <Button variant="contained" size="small" startIcon={<PlusIcon size={14} />} onClick={onAdd}>
           Add Rule
         </Button>
