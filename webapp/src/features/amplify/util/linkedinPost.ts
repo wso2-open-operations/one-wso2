@@ -196,3 +196,17 @@ export function closesAtFromDateInput(value: string): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
   return `${value}T23:59:59Z`;
 }
+
+/**
+ * Categories whose posts need an end date the PO team chooses (amplify-api `END_REQUIRED_CATEGORIES`): an event ends
+ * when the event does, so there is no 30-day default and amplify-api refuses one without it (`CLOSES_AT_REQUIRED`).
+ */
+export const END_REQUIRED_CATEGORIES: readonly string[] = ["EVENT"];
+
+/** Whether a post in this category needs its end date set. */
+export function needsEndDate(categoryCode: string): boolean {
+  return END_REQUIRED_CATEGORIES.includes(categoryCode);
+}
+
+/** Helper text under the end date: required for an event, otherwise the default window. */
+export const EVENT_END_HELP = "Required for an event: the day the event ends. Events have no 30-day default.";

@@ -28,6 +28,8 @@ import {
   DEFAULT_POST_KIND,
   POST_KINDS,
   closesAtFromDateInput,
+  EVENT_END_HELP,
+  needsEndDate,
   POST_PERMALINK_PREFIX,
   isPostKind,
   postPermalink,
@@ -68,7 +70,10 @@ export default function NewPostPage() {
   const idError = touched && !resourceUrn;
   const titleError = touched && !title.trim();
   const orgConfigured = Boolean(linkedinOrgUrn);
-  const valid = Boolean(resourceUrn) && Boolean(title.trim()) && Boolean(category);
+  // An event has no default end: the PO team sets the day it ends (amplify-api refuses it otherwise).
+  const endRequired = needsEndDate(category);
+  const endMissing = endRequired && !closesAtFromDateInput(trackUntil);
+  const valid = Boolean(resourceUrn) && Boolean(title.trim()) && Boolean(category) && !endMissing;
 
   // Pasting a whole link or URN into the id box fills the kind list and keeps just the id.
   const onPostIdChange = (value: string) => {
@@ -229,7 +234,9 @@ export default function NewPostPage() {
             label="Track engagement until"
             value={trackUntil}
             onChange={(e) => setTrackUntil(e.target.value)}
-            helperText="Defaults to 30 days after the post date."
+            required={endRequired}
+            error={touched && endMissing}
+            helperText={endRequired ? EVENT_END_HELP : "Defaults to 30 days after the post date."}
             slotProps={{ inputLabel: { shrink: true } }}
             sx={{ mt: 2, display: "flex", maxWidth: 260 }}
             disabled={busy}
@@ -240,10 +247,10 @@ export default function NewPostPage() {
           <Typography variant="caption" color="text.secondary">
             Saved but not shared? It goes out with the next Amplify run.
           </Typography>
-          <Button variant="outlined" onClick={() => save(false)} disabled={busy || !orgConfigured}>
+          <Button variant="outlined" onClick={() => save(false)} disabled={busy || !orgConfigured || endMissing}>
             Save
           </Button>
-          <Button type="submit" variant="contained" disabled={busy || !orgConfigured}>
+          <Button type="submit" variant="contained" disabled={busy || !orgConfigured || endMissing}>
             {busy ? "Saving…" : "Save & share now"}
           </Button>
         </Box>
