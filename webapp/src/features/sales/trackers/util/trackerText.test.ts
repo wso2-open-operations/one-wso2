@@ -62,6 +62,21 @@ describe("markKeywords", () => {
     expect(parts.slice(0, 1)[0]).toEqual({ text: "Hong Kong office, but ", match: false });
   });
 
+  it("takes a letter with an accent as part of a word, on either side", () => {
+    const marked = (text: string) => markKeywords(text, ["café"]).filter((p) => p.match).map((p) => p.text);
+    expect(marked("un café, s'il vous plaît")).toEqual(["café"]);
+    expect(marked("écaféz")).toEqual([]);
+    expect(marked("caféine")).toEqual([]);
+  });
+
+  it("finds exclusion phrases that overlap, and marks only the keyword outside them", () => {
+    const parts = markKeywords("New York City; City.", ["City"], ["New York", "York City"]);
+    expect(parts.filter((p) => p.match)).toHaveLength(1);
+    expect(parts.map((p) => p.text).join("")).toBe("New York City; City.");
+    // The one that is marked is the last, which no exclusion covers.
+    expect(parts.at(-2)).toEqual({ text: "City", match: true });
+  });
+
   it("marks a keyword that begins or ends with a symbol", () => {
     const parts = markKeywords("We write C++ and Node.js.", ["C++", "Node.js"]);
     expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["C++", "Node.js"]);

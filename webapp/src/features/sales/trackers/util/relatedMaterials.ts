@@ -29,10 +29,21 @@ export interface RelatedMaterial {
   link: string;
 }
 
+/** The link itself when it is a web address (http or https), else null: nothing else is opened or copied. */
+function webLink(link: string | null | undefined): string | null {
+  if (!link) return null;
+  try {
+    const { protocol } = new URL(link);
+    return protocol === "https:" || protocol === "http:" ? link : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The best `limit` documents of a search, in the order it ranks them, one row per document however
- * many of its passages matched. A document with no link is left out: it could be neither opened
- * nor shared.
+ * many of its passages matched. A document with no web link (http or https) is left out: it could
+ * be neither opened nor shared.
  */
 export function topMaterials(response: SmartSearchResponse | undefined, limit = 4): RelatedMaterial[] {
   if (!response) return [];
@@ -42,7 +53,7 @@ export function topMaterials(response: SmartSearchResponse | undefined, limit = 
   const out: RelatedMaterial[] = [];
   for (const source of response.sources) {
     if (seen.has(source.documentId)) continue;
-    const link = source.nativeLink || source.driveLink;
+    const link = webLink(source.nativeLink) ?? webLink(source.driveLink);
     if (!link) continue;
     seen.add(source.documentId);
     out.push({ documentId: source.documentId, title: titles.get(source.documentId) || source.title, kind: kinds.get(source.documentId) ?? "", link });

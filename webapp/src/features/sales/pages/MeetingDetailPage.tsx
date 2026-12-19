@@ -100,6 +100,9 @@ export default function MeetingDetailPage() {
   // another recording asked to switch to it.
   const [chosenRecordingId, setChosenRecordingId] = useState<number | null>(null);
   const [startAt, setStartAt] = useState(0);
+  // Whether that recording plays from startAt at once: a line or a mention asked to hear a
+  // moment, which may be the very start of the part; picking a part by hand does not.
+  const [startPlays, setStartPlays] = useState(false);
 
   const [clockOwner, setClockOwner] = useState(meetingId);
   if (clockOwner !== meetingId) {
@@ -108,6 +111,7 @@ export default function MeetingDetailPage() {
     setDuration(0);
     setChosenRecordingId(null);
     setStartAt(0);
+    setStartPlays(false);
   }
   const { data: meeting, isLoading, error } = useMeeting(validId ? meetingId : null);
   // The tab, the Letter and the moment to open at all live in the URL; read below.
@@ -169,9 +173,10 @@ export default function MeetingDetailPage() {
   );
 
   // Switch to another recording, starting it at a position (0 for its start).
-  const playRecording = (recordingId: number, seconds: number) => {
+  const playRecording = (recordingId: number, seconds: number, play = false) => {
     setChosenRecordingId(recordingId);
     setStartAt(seconds);
+    setStartPlays(play);
     setCurrentTime(0);
     setDuration(0);
   };
@@ -181,7 +186,7 @@ export default function MeetingDetailPage() {
     if (selected === null || place.recordingId === selected.id) {
       playerRef.current?.seekTo(place.offsetSeconds);
     } else {
-      playRecording(place.recordingId, place.offsetSeconds);
+      playRecording(place.recordingId, place.offsetSeconds, true);
     }
   };
 
@@ -255,7 +260,8 @@ export default function MeetingDetailPage() {
   const seekMention = (mention: TrackerMention) => {
     const place = placeSecond(mention.offsetSeconds, recordings, DEFAULT_RECORDING, meeting?.recordings);
     if (place) seekLine(place);
-    else seek(mention.offsetSeconds);
+    // Between two recordings nothing was recorded: say so, and leave playback where it is.
+    else showError("That moment is not in any recording of this call.");
   };
 
   const forbidden = isForbidden(error);
@@ -474,6 +480,7 @@ export default function MeetingDetailPage() {
                 meetingId={meeting.meetingId}
                 recordingId={selected?.id}
                 startAt={playerStartAt}
+                playOnStart={chosenRecordingId !== null && startPlays}
                 onTimeUpdate={setCurrentTime}
                 onDurationChange={setDuration}
               />

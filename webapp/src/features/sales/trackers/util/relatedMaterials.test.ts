@@ -70,4 +70,15 @@ describe("topMaterials", () => {
     ];
     expect(topMaterials(response(sources), 2).map((m) => m.documentId)).toEqual(["2", "3"]);
   });
+
+  it("leaves out a link that is not a web address, and falls back to the other link", () => {
+    const got = topMaterials(
+      response([
+        source({ documentId: "1", driveLink: "javascript:alert(1)", nativeLink: "" }),
+        source({ documentId: "2", nativeLink: "data:text/html,x", driveLink: "https://drive.example/two" }),
+        source({ documentId: "3", nativeLink: "not a link", driveLink: "" }),
+      ]),
+    );
+    expect(got.map((m) => [m.documentId, m.link])).toEqual([["2", "https://drive.example/two"]]);
+  });
 });

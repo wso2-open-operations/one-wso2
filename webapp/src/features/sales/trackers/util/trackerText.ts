@@ -27,24 +27,44 @@ export interface TextPart {
   match: boolean;
 }
 
-const WORD_CHAR = /[\p{L}\p{N}_]/u;
+/** What the backend counts as part of a word: a letter or a digit, in any script. */
+const WORD_CHAR = /[\p{L}\p{N}]/u;
 
-/** A keyword that begins or ends with a symbol ("C++") has no word edge to check there. */
-const edge = (word: string, side: "start" | "end"): string =>
-  WORD_CHAR.test(side === "start" ? word[0] : word[word.length - 1]) ? "\\b" : "";
+const firstChar = (word: string): string => [...word][0];
+const lastChar = (word: string): string => [...word].at(-1) as string;
+
+/**
+ * Not inside a longer word, on one side of a phrase. `\b` only knows ASCII word characters, so it
+ * is not used: these look at the neighbour with the same letters and digits as WORD_CHAR. A phrase
+ * that begins or ends with a symbol ("C++") has no word edge to check there.
+ */
+const edge = (word: string, side: "start" | "end"): string => {
+  if (!WORD_CHAR.test(side === "start" ? firstChar(word) : lastChar(word))) return "";
+  return side === "start" ? "(?<![\\p{L}\\p{N}])" : "(?![\\p{L}\\p{N}])";
+};
+
+/** A one-word phrase also matches with "s" or "es" after it ("APIs"); a phrase of several words does not. */
+const plural = (word: string): string =>
+  /\s/.test(word) || !WORD_CHAR.test(lastChar(word)) ? "" : "(?:es|s)?";
 
 const dedupe = (values: readonly string[]): string[] =>
   [...new Set(values.map((v) => v.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
 
-/** The stretches of the text that hold one of the phrases, whole words, any case. */
+/**
+ * The stretches of the text that hold one of the phrases, whole words, any case. Each phrase is
+ * looked for on its own, so two that overlap ("New York" and "York City") are both found.
+ */
 function phraseRanges(text: string, phrases: readonly string[]): [number, number][] {
-  const words = dedupe(phrases);
-  if (words.length === 0) return [];
-  const pattern = new RegExp(
-    words.map((w) => `${edge(w, "start")}${escapeRegExp(w)}${edge(w, "end")}`).join("|"),
-    "giu",
-  );
-  return Array.from(text.matchAll(pattern), (m) => [m.index, m.index + m[0].length] as [number, number]);
+  const ranges: [number, number][] = [];
+  for (const word of dedupe(phrases)) {
+    // A look-ahead finds a match without consuming it, so the next match may start inside it.
+    const pattern = new RegExp(
+      `(?=(${edge(word, "start")}${escapeRegExp(word)}${plural(word)}${edge(word, "end")}))`,
+      "giu",
+    );
+    for (const m of text.matchAll(pattern)) ranges.push([m.index, m.index + m[1].length]);
+  }
+  return ranges;
 }
 
 /**
@@ -61,10 +81,7 @@ export function markKeywords(
 ): TextPart[] {
   const words = dedupe(keywords);
   if (!text || words.length === 0) return [{ text, match: false }];
-  const alternatives = words.map((w) => {
-    const plural = /\s/.test(w) || !WORD_CHAR.test(w[w.length - 1]) ? "" : "(?:es|s)?";
-    return `${edge(w, "start")}${escapeRegExp(w)}${plural}${edge(w, "end")}`;
-  });
+  const alternatives = words.map((w) => `${edge(w, "start")}${escapeRegExp(w)}${plural(w)}${edge(w, "end")}`);
   const pattern = new RegExp(alternatives.join("|"), "giu");
   const excluded = phraseRanges(text, exclusions);
   const parts: TextPart[] = [];

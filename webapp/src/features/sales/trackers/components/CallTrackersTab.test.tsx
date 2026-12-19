@@ -105,10 +105,8 @@ describe("CallTrackersTab", () => {
     expect(marked).toEqual(["Kong", "Kong", "Kong Gateway"]);
     expect(within(section).getAllByText(/^Prospect · Jane Doe$/, { selector: ".MuiChip-label" })).toHaveLength(2);
     expect(within(section).getAllByText(/^Choreo Labs · Priya$/, { selector: ".MuiChip-label" })).toHaveLength(1);
-    expect(within(section).getByRole("link", { name: /All Kong calls in Trackers/ })).toHaveAttribute(
-      "href",
-      "/sales/trackers?tracker=1",
-    );
+    // The Trackers page is not part of this tab: no link to it.
+    expect(within(section).queryByRole("link", { name: /Trackers/ })).not.toBeInTheDocument();
   });
 
   it("counts the trackers, mentions and what the customer said", () => {
@@ -201,6 +199,26 @@ describe("CallTrackersTab", () => {
     await userEvent.click(screen.getByRole("button", { name: "Copy link to Kong battlecard" }));
     expect(writeToClipboard).toHaveBeenCalledWith("https://drive.example/5");
     expect(opened).toHaveBeenCalledWith(1);
+  });
+
+  it("reports the copy only once the link is on the clipboard, and says when it could not be copied", async () => {
+    search.data = {
+      answer: null,
+      sources: [
+        { content: "", title: "Kong vs Choreo", page: 1, similarityScore: 0.9, documentId: "5", unitLabel: "Slide", fileExtension: "pptx", source: "drive", driveLink: "https://drive.example/5", nativeLink: "" },
+      ],
+      contents: [{ contentId: 5, description: "Kong battlecard", createdOn: "2026-12-01 00:00:00.000000", contentType: "document", contentSubtype: "Battlecard" }],
+    };
+    opened.mockClear();
+    writeToClipboard.mockRejectedValueOnce(new Error("Clipboard is blocked"));
+    renderTab();
+    await userEvent.click(screen.getByRole("button", { name: "Copy link to Kong battlecard" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be copied/);
+    expect(opened).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy link to Kong battlecard" }));
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("reports an open of a Flight Deck item, once per click", async () => {

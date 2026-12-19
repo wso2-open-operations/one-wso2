@@ -35,7 +35,6 @@ import {
 } from "@wso2/oxygen-ui";
 import { CopyIcon, ExternalLinkIcon, FileTextIcon, PlayIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "../../util/salesError";
-import { TRACKERS_PATH } from "../../util/salesPaths";
 import { formatOffset } from "../../api/salesTypes";
 import { libraryPath, smartSearchSourceName } from "../../smartSearch/smartSearchPaths";
 import { useSmartSearchSources } from "../../smartSearch/api/useSmartSearch";
@@ -166,8 +165,8 @@ export default function CallTrackersTab({
 
       <Stack direction="row" sx={{ flexWrap: "wrap", gap: 2.5, alignItems: "flex-start" }}>
         <Box sx={{ flex: "1 1 460px", minWidth: 0 }}>
-          {/* Keyed so the keyword filter starts over for each tracker. */}
-          <TrackerCard key={picked.tracker.id} entry={picked} side={side} onSide={setSide} onSeek={onSeek} />
+          {/* Keyed so the keyword filter starts over for each tracker, and for each call. */}
+          <TrackerCard key={`${data?.meetingId}-${picked.tracker.id}`} entry={picked} side={side} onSide={setSide} onSeek={onSeek} />
         </Box>
         <Box sx={{ flex: "1 1 320px", maxWidth: 480, minWidth: 0 }}>
           <RelatedMaterials key={picked.tracker.id} entry={picked} />
@@ -202,15 +201,6 @@ function TrackerCard({
             · {entry.count} {entry.count === 1 ? "mention" : "mentions"} in this call
           </Typography>
         </Typography>
-        <Link
-          component={RouterLink}
-          to={`${TRACKERS_PATH}?tracker=${tracker.id}`}
-          variant="caption"
-          underline="hover"
-          sx={{ fontWeight: 700 }}
-        >
-          All {tracker.name} calls in Trackers →
-        </Link>
         <Stack direction="row" spacing={1} sx={{ ml: "auto", alignItems: "center" }}>
           <Typography variant="overline" color="text.secondary">
             Said by
@@ -329,17 +319,23 @@ function RelatedMaterials({ entry }: { entry: CallTracker }) {
   const keyword = entry.keywords[0]?.keyword ?? entry.tracker.name;
   const search = useSmartSearchSources(keyword);
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   const reportOpened = useTrackerOpened();
   const materials = topMaterials(search.data);
 
   const copy = async (documentId: string, link: string) => {
-    reportOpened(entry.tracker.id);
+    setCopyError(null);
     try {
       await writeToClipboard(link);
-      setCopied(documentId);
-    } catch {
+    } catch (error) {
       setCopied(null);
+      setCopyError(`The link could not be copied. ${describeError(error)}`);
+      return;
     }
+    setCopied(documentId);
+    // Counted once the link is on the clipboard, and not waited for: a failed report must not
+    // undo a copy that worked.
+    reportOpened(entry.tracker.id);
   };
 
   return (
@@ -454,6 +450,12 @@ function RelatedMaterials({ entry }: { entry: CallTracker }) {
               </Stack>
             ))}
           </Stack>
+        )}
+
+        {copyError && (
+          <Alert severity="error" onClose={() => setCopyError(null)}>
+            {copyError}
+          </Alert>
         )}
 
         <Typography variant="caption" color="text.secondary">

@@ -71,7 +71,18 @@ vi.mock("../trackers/api/useTrackers", () => ({
   areTrackersOn: () => state.trackersOn,
   useCallTrackers: () => ({ data: { meetingId: 7, trackers: [] }, isLoading: false, error: null, refetch: vi.fn() }),
 }));
-vi.mock("../trackers/components/CallTrackersTab", () => ({ default: () => <div>trackers pane</div> }));
+// The pane offers one mention to play, at the second a test sets.
+const mention = { offsetSeconds: 0 };
+vi.mock("../trackers/components/CallTrackersTab", () => ({
+  default: ({ onSeek }: { onSeek: (m: { offsetSeconds: number }) => void }) => (
+    <div>
+      trackers pane
+      <button type="button" onClick={() => onSeek(mention)}>
+        play mention
+      </button>
+    </div>
+  ),
+}));
 // Who the caller is to the sales backend, and the re-analysis request, as the page wires them.
 const caller = { isAdmin: false, workEmail: null as string | null, isPending: false };
 const mutateAsync = vi.fn(async () => ({}));
@@ -87,8 +98,16 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess, showError }),
 }));
 vi.mock("../components/RecordingPlayer", () => ({
-  default: ({ recordingId, startAt }: { recordingId?: number; startAt?: number }) => (
-    <div>player {recordingId ?? "default"}{startAt ? ` at ${startAt}` : ""}</div>
+  default: ({
+    recordingId,
+    startAt,
+    playOnStart,
+  }: {
+    recordingId?: number;
+    startAt?: number;
+    playOnStart?: boolean;
+  }) => (
+    <div>player {recordingId ?? "default"}{startAt ? ` at ${startAt}` : ""}{playOnStart ? " playing" : ""}</div>
   ),
 }));
 vi.mock("../components/SpeakerTimeline", () => ({ default: () => <div>timeline</div> }));
@@ -233,6 +252,43 @@ describe("MeetingDetailPage's Trackers tab", () => {
     renderAt("/sales/meetings/7");
     await userEvent.click(screen.getByRole("tab", { name: "Trackers" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/sales/meetings/7?tab=trackers");
+  });
+});
+
+describe("MeetingDetailPage's playing a tracker mention", () => {
+  // Two recordings with nothing recorded between them: 0-600 s and 900-3600 s of the call.
+  const inParts = () => {
+    state.trackersOn = true;
+    state.recordings = [
+      { id: 11, startTime: "2026-09-24 07:30:00", endTime: "2026-09-24 07:40:00", state: "ATTACHED" },
+      { id: 12, startTime: "2026-09-24 07:45:00", endTime: "2026-09-24 08:30:00", state: "ATTACHED" },
+    ];
+  };
+
+  it("plays the part the moment falls in from its start, even when that is the very start", async () => {
+    inParts();
+    mention.offsetSeconds = 900;
+    renderAt("/sales/meetings/7?tab=trackers");
+    expect(screen.getByText("player 11")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(screen.getByText("player 12 playing")).toBeInTheDocument();
+  });
+
+  it("does not start a part that was only picked", async () => {
+    inParts();
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("tab", { name: /^Part 2/ }));
+    expect(screen.getByText("player 12")).toBeInTheDocument();
+  });
+
+  it("says so, and leaves playback alone, for a moment between two recordings", async () => {
+    inParts();
+    mention.offsetSeconds = 750;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("tab", { name: /^Part 2/ }));
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(showError).toHaveBeenCalledWith("That moment is not in any recording of this call.");
+    expect(screen.getByText("player 12")).toBeInTheDocument();
   });
 });
 
