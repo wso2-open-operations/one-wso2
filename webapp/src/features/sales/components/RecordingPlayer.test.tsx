@@ -16,23 +16,27 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// Whether the playback address has arrived: until it has, the player shows no video.
+const playback = { loaded: true };
 vi.mock("../api/useSalesData", () => ({
   useRecordingPlayback: () => ({
-    data: { url: "https://stream.example/42" },
-    isLoading: false,
+    data: playback.loaded ? { url: "https://stream.example/42" } : undefined,
+    isLoading: !playback.loaded,
     error: null,
     refetch: vi.fn(async () => ({ data: { url: "https://stream.example/42" } })),
   }),
 }));
 
+import { createRef } from "react";
 import { fireEvent, render } from "@testing-library/react";
-import RecordingPlayer from "./RecordingPlayer";
+import RecordingPlayer, { type RecordingPlayerHandle } from "./RecordingPlayer";
 
 // jsdom has no media engine: play() is "not implemented" there and returns nothing.
 const play = vi.fn(() => Promise.resolve());
 
 beforeEach(() => {
   play.mockClear();
+  playback.loaded = true;
   Object.defineProperty(HTMLMediaElement.prototype, "play", { configurable: true, value: play });
 });
 
@@ -79,5 +83,30 @@ describe("RecordingPlayer opening position", () => {
     fireEvent.loadedMetadata(video);
     await Promise.resolve();
     expect(video.currentTime).toBe(30);
+  });
+});
+
+describe("RecordingPlayer playing from a moment", () => {
+  it("plays from the very start when asked to, though the position is 0", () => {
+    const { container } = render(<RecordingPlayer meetingId={42} startAt={0} playOnStart />);
+    const video = container.querySelector("video") as HTMLVideoElement;
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a seek asked for before the recording could load, and applies it then", () => {
+    playback.loaded = false;
+    const handle = createRef<RecordingPlayerHandle>();
+    const { container, rerender } = render(<RecordingPlayer meetingId={42} ref={handle} />);
+    expect(container.querySelector("video")).toBeNull();
+    handle.current?.seekTo(0);
+
+    playback.loaded = true;
+    rerender(<RecordingPlayer meetingId={42} ref={handle} />);
+    const video = container.querySelector("video") as HTMLVideoElement;
+    fireEvent.loadedMetadata(video);
+    expect(video.currentTime).toBe(0);
+    expect(play).toHaveBeenCalledTimes(1);
   });
 });

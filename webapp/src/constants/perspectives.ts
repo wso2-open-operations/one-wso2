@@ -27,6 +27,7 @@ import {
   AwardIcon,
   Box as BoxIcon,
   BarChart3,
+  TagsIcon,
   Book,
   BookOpenIcon,
   CheckCheckIcon,
@@ -98,7 +99,7 @@ import { NOVERA_NEW_CHAT_SECTION, NOVERA_PATH, NOVERA_PERSPECTIVE_KEY } from "@f
 import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
 import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
-import { ECHO_STATS_PATH, SALES_OVERVIEW_PATH } from "@features/sales/util/salesPaths";
+import { ECHO_STATS_PATH, SALES_OVERVIEW_PATH, TRACKERS_PATH } from "@features/sales/util/salesPaths";
 import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
 import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_ADMIN_ROW_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
 import { REWARDS_ADMIN_GROUP_ID, REWARDS_ADMIN_SCREENS } from "@features/rewards/admin/rewardsAdminItems";
@@ -847,6 +848,16 @@ const SALES_ECHO_STATS_ROW: PerspectiveSection = {
   path: ECHO_STATS_PATH,
 };
 
+// Smart Trackers: where the chosen keywords came up in calls. Only while the `smartTrackers` flag
+// is on, and the same id whichever shape the rail has, so the Sales gate decides it as Calls.
+const SALES_TRACKERS_ROW: PerspectiveSection = {
+  id: "sales-trackers",
+  label: "Trackers",
+  icon: TagsIcon,
+  path: TRACKERS_PATH,
+};
+const trackerRows = (): PerspectiveSection[] => (isPreviewEnabled("smartTrackers") ? [SALES_TRACKERS_ROW] : []);
+
 // Echo: the calls it recorded, with their transcripts and notes, and, for admins, its stats.
 // A group even with one screen, so the rail names both the product and the screen, as Sales
 // Pitstop's does.
@@ -855,7 +866,7 @@ const SALES_ECHO_SECTION: PerspectiveSection = {
   label: "Echo",
   icon: EchoLogoIcon,
   alwaysGroup: true,
-  children: [SALES_CALLS_ROW, SALES_ECHO_STATS_ROW],
+  children: [SALES_CALLS_ROW, ...trackerRows(), SALES_ECHO_STATS_ROW],
 };
 
 // Where Sales opens while the `salesDashboard` flag is on. No `requires` and not in
@@ -874,7 +885,7 @@ const SALES_DASHBOARD_ROW: PerspectiveSection = {
 const SALES_ECHO_INSIGHTS_ROW: PerspectiveSection = { ...SALES_ECHO_STATS_ROW, label: "Insights" };
 const SALES_ECHO_GROUP: PerspectiveSection = {
   ...SALES_ECHO_SECTION,
-  children: [SALES_CALLS_ROW, SALES_ECHO_INSIGHTS_ROW],
+  children: [SALES_CALLS_ROW, ...trackerRows(), SALES_ECHO_INSIGHTS_ROW],
 };
 
 // Flight Deck's Library: Smart Search over Flight Deck's content. No `requires`, and not in
@@ -969,6 +980,7 @@ export const SALES_ITEM_IDS: ReadonlySet<string> = new Set([
   SALES_OPPORTUNITIES_ROW.id,
   SALES_ECHO_SECTION.id,
   ...(SALES_ECHO_SECTION.children ?? []).map((child) => child.id),
+  ...trackerRows().map((row) => row.id),
 ]);
 
 export interface PerspectiveDef {

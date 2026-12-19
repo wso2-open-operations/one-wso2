@@ -28,6 +28,7 @@ import MeetingDetailPage from "@features/sales/pages/MeetingDetailPage";
 import SalesDealsPage from "@features/sales/pages/SalesDealsPage";
 import DealPage from "@features/sales/pages/DealPage";
 import EchoStatsPage from "@features/sales/pages/EchoStatsPage";
+import TrackersPage from "@features/sales/trackers/pages/TrackersPage";
 import PromotionHistoryPage from "@features/promotion/pages/PromotionHistoryPage";
 import PromotionRequiresEmployeeRoute from "@features/promotion/components/PromotionRequiresEmployeeRoute";
 import PromotionRequiresLeadRoute from "@features/promotion/components/PromotionRequiresLeadRoute";
@@ -1303,6 +1304,9 @@ export default function App() {
               opens the address is told it is for admins, and the ONE_WSO2_ECHO_BACKEND_URL
               backend refuses them (403) on its own account. */}
           <Route path="sales/echo-stats" element={<EchoStatsPage />} />
+          {/* Echo → Trackers, behind the `smartTrackers` flag: the team's trackers and the calls where each
+              one's keywords came up. Without the flag the address does not exist. */}
+          {isPreviewEnabled("smartTrackers") && <Route path="sales/trackers" element={<TrackersPage />} />}
           {/* Sales → Ask Sales. Under Flight Deck while the `flightDeck` flag is on, at its old address otherwise. */}
           <Route
             path={SMART_SEARCH_LIBRARY_PATH.slice(1)}
