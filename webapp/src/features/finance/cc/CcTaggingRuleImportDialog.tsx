@@ -30,16 +30,24 @@ import {
   DialogTitle,
   LinearProgress,
   Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
   Typography,
 } from "@wso2/oxygen-ui";
 import { type JSX, useEffect, useEffectEvent, useId, useState } from "react";
 import {
+  type CcRuleImportPreviewRow,
   type CcRuleImportStep,
   planRuleImport,
   RULE_CSV_COLUMNS,
   RULE_CSV_MAX_BYTES,
   ruleImportCounts,
+  ruleImportPreview,
 } from "./ccTaggingRuleCsv";
+import { ruleAmountRange } from "./ccTaggingRuleList";
 import {
   CC_RULE_IMPORT,
   describeRuleImportPlan,
@@ -57,7 +65,7 @@ type ImportPhase =
   | { kind: "checking" }
   | { kind: "loadFailed"; cause: "cards" | "rules"; error: unknown }
   | { kind: "errors"; errors: CsvError[] }
-  | { kind: "preview"; steps: CcRuleImportStep[] }
+  | { kind: "preview"; steps: CcRuleImportStep[]; rows: CcRuleImportPreviewRow[] }
   | { kind: "importing"; sent: number; total: number }
   | { kind: "importFailed"; error: unknown }
   | { kind: "done"; result: CcRuleImportResult };
@@ -75,6 +83,53 @@ function RowProblems({ problems }: { problems: { rowNumber: number | null; messa
           {line}
         </Typography>
       ))}
+    </Box>
+  );
+}
+
+/** What a blank account or an open amount range reads as. */
+const BLANK = "—";
+
+/** A table of rules an import will add or update, under a heading naming it. An update also shows what it changes. */
+function PreviewList({
+  title,
+  rows,
+  showChanges,
+}: {
+  title: string;
+  rows: CcRuleImportPreviewRow[];
+  showChanges?: boolean;
+}) {
+  const columns = CC_RULE_IMPORT.previewColumns;
+  const headings: string[] = [columns.card, columns.supplier, columns.account, columns.range];
+  if (showChanges) headings.push(columns.changes);
+  return (
+    <Box>
+      <Typography variant="subtitle2" component="h3" sx={{ mb: 0.5 }}>
+        {title}
+      </Typography>
+      <Table size="small" aria-label={title}>
+        <TableHead>
+          <TableRow>
+            {headings.map((heading) => (
+              <TableCell key={heading} sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                {heading}
+              </TableCell>
+            ))}
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.rowNumber}>
+              <TableCell>{row.ccNumber}</TableCell>
+              <TableCell>{row.supplier}</TableCell>
+              <TableCell>{row.account || BLANK}</TableCell>
+              <TableCell>{ruleAmountRange(row) ?? BLANK}</TableCell>
+              {showChanges && <TableCell>{row.changed.join(", ")}</TableCell>}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </Box>
   );
 }
@@ -118,7 +173,8 @@ export function CcTaggingRuleImportDialog({
     const refetched = await rules.refetch();
     if (refetched.isError || !refetched.data) return { kind: "loadFailed", cause: "rules", error: refetched.error };
     const plan = planRuleImport(read.rows, ownCardNumbers, refetched.data);
-    return plan.ok ? { kind: "preview", steps: plan.steps } : { kind: "errors", errors: plan.errors };
+    if (!plan.ok) return { kind: "errors", errors: plan.errors };
+    return { kind: "preview", steps: plan.steps, rows: ruleImportPreview(plan.steps, refetched.data) };
   });
 
   useEffect(() => {
@@ -154,9 +210,12 @@ export function CcTaggingRuleImportDialog({
   const isImporting = phase.kind === "importing";
   const previewCounts = phase.kind === "preview" ? ruleImportCounts(phase.steps) : null;
   const hasChanges = previewCounts !== null && previewCounts.create + previewCounts.update > 0;
+  const previewRows = phase.kind === "preview" ? phase.rows : [];
+  const toAdd = previewRows.filter((row) => row.kind === "create");
+  const toUpdate = previewRows.filter((row) => row.kind === "update");
 
   return (
-    <Dialog open onClose={isImporting ? undefined : onClose} aria-labelledby={titleId} maxWidth="sm" fullWidth>
+    <Dialog open onClose={isImporting ? undefined : onClose} aria-labelledby={titleId} maxWidth="md" fullWidth>
       <DialogTitle id={titleId}>{CC_RULE_IMPORT.title}</DialogTitle>
       <DialogContent>
         {phase.kind === "checking" && (
@@ -179,10 +238,21 @@ export function CcTaggingRuleImportDialog({
           </Stack>
         )}
 
-        {previewCounts && (
-          <DialogContentText>
-            {hasChanges ? describeRuleImportPlan(previewCounts) : CC_RULE_IMPORT.nothingToChange}
-          </DialogContentText>
+        {phase.kind === "preview" && previewCounts && (
+          <Stack spacing={2}>
+            <DialogContentText>
+              {hasChanges ? describeRuleImportPlan(previewCounts) : CC_RULE_IMPORT.nothingToChange}
+            </DialogContentText>
+            {hasChanges && (
+              // Scrolls here, not the dialog, so the counts and the buttons stay in view.
+              <Stack spacing={2} sx={{ maxHeight: 360, overflowY: "auto" }}>
+                {toAdd.length > 0 && <PreviewList title={CC_RULE_IMPORT.toAdd(toAdd.length)} rows={toAdd} />}
+                {toUpdate.length > 0 && (
+                  <PreviewList title={CC_RULE_IMPORT.toUpdate(toUpdate.length)} rows={toUpdate} showChanges />
+                )}
+              </Stack>
+            )}
+          </Stack>
         )}
 
         {phase.kind === "importing" && (

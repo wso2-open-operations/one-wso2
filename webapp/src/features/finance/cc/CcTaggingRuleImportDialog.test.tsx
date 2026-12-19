@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toCsv } from "@utils/csv";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,6 +116,12 @@ function rowFor(r: CcTaggingRule, over: Record<string, string> = {}): string[] {
   const [cells] = rulesToCsvRows([r]);
   return RULE_CSV_COLUMNS.map((column, i) => over[column] ?? cells[i]);
 }
+
+/** The cells of the rows of `table`, header row first. */
+const cellsOf = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole("row")
+    .map((row) => [...row.querySelectorAll("th, td")].map((cell) => cell.textContent));
 
 /** The rules the refetch answers with. */
 function rulesNow(rules: CcTaggingRule[]) {
@@ -274,5 +280,59 @@ describe("CcTaggingRuleImportDialog", () => {
     rulesNow([rule()]);
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("1 to update · 0 unchanged")).toBeInTheDocument();
+  });
+
+  it("lists the rules to add with their card, supplier, account and range", async () => {
+    open(csvFile([rowFor(rule({ supplier: "Grab", account: "ACC-1", amountMin: 5, amountMax: 20 }))]));
+
+    const table = await screen.findByRole("table", { name: "To add (1)" });
+    expect(screen.getByRole("heading", { name: "To add (1)" })).toBeInTheDocument();
+    expect(cellsOf(table)).toEqual([
+      ["Card", "Supplier", "Account", "Amount Range ($)"],
+      ["123456", "Grab", "ACC-1", "5.00 – 20.00"],
+    ]);
+  });
+
+  it("lists the rules to update with the existing rule's values and the changed columns", async () => {
+    const existing = rule({ id: 3, supplier: "Uber Eats", account: "Acc-1", amountMin: 10, amountMax: 50 });
+    rulesNow([existing]);
+    open(csvFile([rowFor(existing, { Supplier: "UBER EATS", Account: "acc-1", Comment: "Lunch", Active: "No" })]));
+
+    const table = await screen.findByRole("table", { name: "To update (1)" });
+    expect(cellsOf(table)).toEqual([
+      ["Card", "Supplier", "Account", "Amount Range ($)", "Changes"],
+      ["123456", "Uber Eats", "Acc-1", "10.00 – 50.00", "Comment, Active"],
+    ]);
+  });
+
+  it("shows only the list that has rows", async () => {
+    open(csvFile([rowFor(rule({ supplier: "Grab" }))]));
+    await screen.findByRole("table", { name: "To add (1)" });
+    expect(screen.queryByRole("heading", { name: /To update/ })).toBeNull();
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+  });
+
+  it("shows only the update list when nothing is to be added", async () => {
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" })]));
+    await screen.findByRole("table", { name: "To update (1)" });
+    expect(screen.queryByRole("heading", { name: /To add/ })).toBeNull();
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+  });
+
+  it("shows a dash for a blank account and an open range", async () => {
+    open(csvFile([rowFor(rule({ supplier: "Grab" }))]));
+
+    const table = await screen.findByRole("table", { name: "To add (1)" });
+    expect(cellsOf(table)[1]).toEqual(["123456", "Grab", "—", "—"]);
+  });
+
+  it("shows no lists when there is nothing to change", async () => {
+    rulesNow([rule()]);
+    open(csvFile(rulesToCsvRows([rule()])));
+
+    await screen.findByText("Nothing to change. The file matches your rules.");
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /To add|To update/ })).toBeNull();
   });
 });

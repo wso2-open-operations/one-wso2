@@ -61,6 +61,15 @@ export const CC_RULE_IMPORT = {
   nothingToChange: "Nothing to change. The file matches your rules.",
   importing: (sent: number, total: number) => `Importing ${sent} of ${total}…`,
   failedIntro: "These rows weren't imported:",
+  toAdd: (count: number) => `To add (${count})`,
+  toUpdate: (count: number) => `To update (${count})`,
+  previewColumns: {
+    card: "Card",
+    supplier: "Supplier",
+    account: "Account",
+    range: "Amount Range ($)",
+    changes: "Changes",
+  },
   importFailed: "The import stopped. Some rules may have changed.",
 } as const;
 
