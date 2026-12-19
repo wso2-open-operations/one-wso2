@@ -16,7 +16,8 @@ UI, state or data-fetching library.
 
 **Terms used below:**
 - **Perspective:** a role's view of the app. Perspectives are registered in `src/constants/perspectives.ts`,
-  and each one's left-rail items come from a `src/constants/*Apps.ts` file.
+  and each one's left-rail items are its `sections` there. Some perspectives build them from a
+  `src/constants/*Apps.ts` file, and others list them in `perspectives.ts` itself.
 - **Runtime config:** `window.config`, set by `public/config.js`. Its keys start with `ONE_WSO2_`. The host
   replaces the file per environment, so one build serves every environment.
 - **Gate:** the check that decides whether a signed-in user may see a page or rail item.
@@ -45,8 +46,8 @@ Before opening a PR, run `npx tsc -b && npm test && npm run lint`.
 What a normal result looks like:
 - **Lint** reports warnings in existing code and no errors. Don't fix warnings in files you didn't change.
   Your own change must add none: run `npx eslint <the files you changed>` to check.
-- **CI** (`.github/workflows/webapp-checks.yml`) fails only on the type-check. Lint and tests report without
-  failing the check, so a green check doesn't mean the tests passed. Read the test report.
+- **CI** (`.github/workflows/webapp-checks.yml`): a lint or test failure doesn't fail its step, so a green
+  check doesn't mean the tests passed. Read the test report. A type-check failure does fail the check.
 
 ## Read first
 
@@ -96,7 +97,7 @@ and `@/test/…`.
 | `api/` | The shared HTTP helpers (`http.ts`), error types, and token handling: exchange, expiry, silent sign-in. |
 | `components/` | Components shared across features, one folder each: side rail, top bar, error notice, charts, dialogs. `route-guards/` holds a few route guards shared by more than one page. |
 | `config/` | Typed readers of the runtime config: `apiConfig.ts` for backend URLs, plus auth, theme, idle, preview features. |
-| `constants/` | The perspectives (`perspectives.ts`), the app menu, and each perspective's list of apps (`*Apps.ts`). |
+| `constants/` | The perspectives and their rail sections (`perspectives.ts`), the app menu, and the lists of apps some perspectives build their sections from (`*Apps.ts`). |
 | `context/` | App-wide providers: auth, idle timeout, notifications, perspective, theme. |
 | `hooks/` | Shared hooks: access token, signed-in user and groups, debounced value, URL view state, document title. |
 | `layouts/` | The app shell (`AppLayout.tsx`) and the sign-in guard (`AuthGuard.tsx`). |
@@ -143,8 +144,10 @@ Tests sit next to the file they cover, as `*.test.ts` or `*.test.tsx`.
   1. Put it with the feature's other pages.
   2. Add its route in `src/App.tsx`, or in the feature's `routes.tsx` where one exists. Import the page the
      way its neighbours are imported: most are static imports, some use `lazy`.
-  3. Add its menu item to the perspective's `src/constants/*Apps.ts`, for example `financeApps.ts` for
-     Finance.
+  3. Add its menu item where the perspective's rail is defined. Find the perspective's `sections` in
+     `src/constants/perspectives.ts` first. Some are built from a `src/constants/*Apps.ts` file, such as
+     `financeApps.ts` for Finance, and the item goes there. Others, such as People Ops, list their items in
+     `perspectives.ts` itself.
   4. Gate it at the route as well as in the rail.
 
   The full steps are in [webapp/README.md](webapp/README.md), under "Adding a feature to a perspective".
