@@ -21,6 +21,9 @@ UI, state or data-fetching library.
   replaces the file per environment, so one build serves every environment.
 - **Gate:** the check that decides whether a signed-in user may see a page or rail item.
 
+**Names:** the company is Choreo Labs. The repository name, the `@wso2/*` packages and the `ONE_WSO2_` config
+keys still carry the earlier name. Use them as they are, and don't rename them.
+
 ## Commands
 
 Run these in `webapp/`, on Node 22 (`nvm use`).
@@ -40,8 +43,8 @@ Run these in `webapp/`, on Node 22 (`nvm use`).
 Before opening a PR, run `npx tsc -b && npm test && npm run lint`.
 
 What a normal result looks like:
-- **Lint** prints about 100 warnings and no errors. Don't fix warnings in files you didn't change, and add no
-  new ones.
+- **Lint** reports warnings in existing code and no errors. Don't fix warnings in files you didn't change.
+  Your own change must add none: run `npx eslint <the files you changed>` to check.
 - **CI** (`.github/workflows/webapp-checks.yml`) fails only on the type-check. Lint and tests report without
   failing the check, so a green check doesn't mean the tests passed. Read the test report.
 
@@ -109,8 +112,10 @@ Feature folders don't share one layout. Many use `api/` (backend calls and query
 list the folder you are working in and copy the layout of the files beside yours. Don't create a new
 sub-folder to match another feature.
 
-For example, `finance/cc/` has only `components/` and `pages/`. Its hooks and logic are flat files named
-`useCc*.ts` and `cc*.ts`. `finance/api/` and `finance/util/` are shared by all of Finance.
+For example, `finance/cc/` has two sub-folders, `components/` and `pages/`. Everything else is a flat file
+beside them: its backend calls and query hooks are in `useCc.ts` and `useCcMutations.ts`, and its pure logic is
+in `cc*.ts` files. A new credit-card backend call goes in those `useCc*.ts` files. `finance/api/` and
+`finance/util/` hold only what all of Finance shares, such as the Finance gate.
 
 Tests sit next to the file they cover, as `*.test.ts` or `*.test.tsx`.
 
@@ -138,7 +143,8 @@ Tests sit next to the file they cover, as `*.test.ts` or `*.test.tsx`.
   1. Put it with the feature's other pages.
   2. Add its route in `src/App.tsx`, or in the feature's `routes.tsx` where one exists. Import the page the
      way its neighbours are imported: most are static imports, some use `lazy`.
-  3. Add its menu item to the perspective's `src/constants/*Apps.ts`.
+  3. Add its menu item to the perspective's `src/constants/*Apps.ts`, for example `financeApps.ts` for
+     Finance.
   4. Gate it at the route as well as in the rail.
 
   The full steps are in [webapp/README.md](webapp/README.md), under "Adding a feature to a perspective".
