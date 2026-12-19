@@ -6,7 +6,7 @@ document disagree, the linked document wins.
 
 ## What this is
 
-One is WSO2's internal web app: one sign-in, with a *perspective* per role (Me, People Ops, Finance, Sales and
+One is Choreolabs' internal web app: one sign-in, with a *perspective* per role (Me, People Ops, Finance, Sales and
 others). The repository holds only the web app, a React single-page app. The backends live elsewhere and are
 reached through URLs in the runtime config.
 
