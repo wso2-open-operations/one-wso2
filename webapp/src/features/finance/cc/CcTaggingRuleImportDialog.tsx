@@ -37,7 +37,7 @@ import {
   TableRow,
   Typography,
 } from "@wso2/oxygen-ui";
-import { type JSX, useEffect, useEffectEvent, useId, useState } from "react";
+import { type JSX, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
   type CcRuleImportPreviewRow,
   type CcRuleImportStep,
@@ -86,6 +86,9 @@ function RowProblems({ problems }: { problems: { rowNumber: number | null; messa
     </Box>
   );
 }
+
+/** How long Close ignores clicks after Stop, so a double-click on Stop doesn't dismiss the result unread. */
+const CLOSE_HOLD_MS = 500;
 
 /** What a blank account or an open amount range reads as. */
 const BLANK = "—";
@@ -136,8 +139,8 @@ function PreviewList({
 
 /**
  * Imports a rules CSV file: checks it against the card holder's cards and freshly loaded rules, lists every
- * problem or previews what it would change, then sends it on Import and shows the result. Can't be closed
- * while sending.
+ * problem or previews what it would change, then sends it on Import and shows the result. While sending it
+ * can be stopped but not closed, and leaving it stops the import too.
  */
 export function CcTaggingRuleImportDialog({
   file,
@@ -153,6 +156,22 @@ export function CcTaggingRuleImportDialog({
   const importRules = useCcImportTaggingRules();
   const [savedPhase, setPhase] = useState<ImportPhase>({ kind: "checking" });
   const titleId = useId();
+  const stopper = useRef<AbortController | null>(null);
+
+  const [closeHeld, setCloseHeld] = useState(false);
+
+  useEffect(() => () => stopper.current?.abort(), []);
+
+  useEffect(() => {
+    if (!closeHeld) return;
+    const timer = setTimeout(() => setCloseHeld(false), CLOSE_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [closeHeld]);
+
+  const stopImport = () => {
+    setCloseHeld(true);
+    stopper.current?.abort();
+  };
 
   const ownCardsSettled = !ownCards.isLoading && !ownCards.isFetching;
   // A cards failure holds only while the cards are settled and still failing. A retry can report its fetch a
@@ -197,8 +216,14 @@ export function CcTaggingRuleImportDialog({
   const startImport = (steps: CcRuleImportStep[]) => {
     const { create, update } = ruleImportCounts(steps);
     setPhase({ kind: "importing", sent: 0, total: create + update });
+    const controller = new AbortController();
+    stopper.current = controller;
     importRules.mutate(
-      { steps, onProgress: (sent, total) => setPhase({ kind: "importing", sent, total }) },
+      {
+        steps,
+        onProgress: (sent, total) => setPhase({ kind: "importing", sent, total }),
+        signal: controller.signal,
+      },
       {
         onSuccess: (result) => setPhase({ kind: "done", result }),
         // Not expected, since each failed request is recorded, but it must never leave the dialog unclosable.
@@ -272,8 +297,15 @@ export function CcTaggingRuleImportDialog({
 
         {phase.kind === "done" && (
           <Stack spacing={2}>
-            <Alert severity={phase.result.failed.length > 0 ? "warning" : "success"}>
+            <Alert severity={phase.result.failed.length > 0 || phase.result.stopped ? "warning" : "success"}>
               {describeRuleImportResult(phase.result)}
+              {phase.result.stopped && (
+                <Box sx={{ mt: 0.5 }}>
+                  {phase.result.stopped.pendingRow !== undefined &&
+                    `${CC_RULE_IMPORT.pendingRow(phase.result.stopped.pendingRow)} `}
+                  {CC_RULE_IMPORT.stoppedHint}
+                </Box>
+              )}
             </Alert>
             {phase.result.failed.length > 0 && (
               <>
@@ -285,9 +317,15 @@ export function CcTaggingRuleImportDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose} disabled={isImporting} color="inherit">
-          Close
-        </Button>
+        {isImporting ? (
+          <Button onClick={stopImport} color="inherit">
+            Stop
+          </Button>
+        ) : (
+          <Button onClick={closeHeld ? undefined : onClose} color="inherit">
+            Close
+          </Button>
+        )}
         {phase.kind === "preview" && hasChanges && (
           <Button variant="contained" onClick={() => startImport(phase.steps)}>
             Import

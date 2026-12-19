@@ -70,7 +70,9 @@ export const CC_RULE_IMPORT = {
     range: "Amount Range ($)",
     changes: "Changes",
   },
-  importFailed: "The import stopped. Some rules may have changed.",
+  importFailed: "The import failed. Some rules may have changed.",
+  pendingRow: (rowNumber: number) => `Row ${rowNumber} may have been imported.`,
+  stoppedHint: "Import the file again to finish.",
 } as const;
 
 /** Joins counts as "2 to add · 10 unchanged", leaving out a zero count unless it's always shown. */
@@ -90,13 +92,14 @@ export function describeRuleImportPlan(c: { create: number; update: number; skip
   ]);
 }
 
-/** "2 added · 1 updated · 10 unchanged · 1 failed", leaving out zero counts other than unchanged. */
+/** "2 added · 1 updated · 10 unchanged · 1 failed · 3 not sent", leaving out zero counts other than unchanged. */
 export function describeRuleImportResult(r: CcRuleImportResult): string {
   return joinCounts([
     { count: r.created, text: "added" },
     { count: r.updated, text: "updated" },
     { count: r.skipped, text: "unchanged", always: true },
     { count: r.failed.length, text: "failed" },
+    { count: r.stopped?.unsent ?? 0, text: "not sent" },
   ]);
 }
 

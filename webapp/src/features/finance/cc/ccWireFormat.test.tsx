@@ -35,6 +35,12 @@ const responses = {
   rule: {} as unknown,
   /** What each POST or PATCH does in turn: rejects with the error, or resolves when there is none. */
   writeFailures: [] as (Error | undefined)[],
+  /** Set to hold back the answer to every write after the first `n`. */
+  writesAnswered: Number.POSITIVE_INFINITY,
+  /** Answers the write last held back. */
+  answerHeldWrite: () => {},
+  /** The access token a request is sent with. */
+  token: () => Promise.resolve("token"),
 };
 
 // A 4xx, which `financeRetry` doesn't retry, so a failure shows at once.
@@ -61,6 +67,11 @@ vi.mock("@api/http", () => ({
   },
   authedPost: (url: string, _token: string, body: unknown) => {
     requests.push({ method: "POST", url, body });
+    if (responses.writesAnswered-- <= 0) {
+      return new Promise((resolve) => {
+        responses.answerHeldWrite = () => resolve(responses.rule);
+      });
+    }
     const failure = responses.writeFailures.shift();
     return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
   },
@@ -77,7 +88,7 @@ vi.mock("@api/http", () => ({
   HttpError: MockHttpError,
 }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
-vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => () => responses.token() }));
 vi.mock("@hooks/useAsgardeoSub", () => ({
   useAsgardeoSub: () => ({ state: { status: "ready", sub: "sub-1" }, retry: vi.fn() }),
   foldIdentityError: (q: unknown) => q,
@@ -128,6 +139,8 @@ beforeEach(() => {
   responses.rules = [];
   responses.rule = {};
   responses.writeFailures = [];
+  responses.writesAnswered = Number.POSITIVE_INFINITY;
+  responses.token = () => Promise.resolve("token");
 });
 
 // creditCard.ts:57-62 keeps only active cards unless asked otherwise. The flag
@@ -528,6 +541,77 @@ describe("the autofill rule changes", () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
     expect(onSuccess.mock.calls[0][0]).toEqual({ created: 1, updated: 0, skipped: 0, failed: [] });
     expect(refresh).toHaveBeenCalledWith({ queryKey: ["cc-tagging-rules"] });
+  });
+
+  it("useCcImportTaggingRules sends no further row once stopped", async () => {
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const stopper = new AbortController();
+    const outcome = await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "create", input: input },
+          { rowNumber: 3, kind: "create", input: { ...input, supplier: "Lyft" } },
+          { rowNumber: 4, kind: "skip", id: 8 },
+          { rowNumber: 5, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+        onProgress: () => stopper.abort(),
+        signal: stopper.signal,
+      }),
+    );
+    expect(requests).toHaveLength(1);
+    expect(outcome).toEqual({ created: 1, updated: 0, skipped: 1, failed: [], stopped: { unsent: 2 } });
+  });
+
+  it("useCcImportTaggingRules doesn't wait for a request with no answer once stopped", async () => {
+    responses.writesAnswered = 1;
+    const { result, client } = withClient(() => useCcImportTaggingRules());
+    const refresh = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+    const stopper = new AbortController();
+    const importing = result.current.mutateAsync({
+      steps: [
+        { rowNumber: 2, kind: "create", input: input },
+        { rowNumber: 3, kind: "create", input: { ...input, supplier: "Lyft" } },
+        { rowNumber: 4, kind: "create", input: { ...input, supplier: "Bolt" } },
+      ],
+      signal: stopper.signal,
+    });
+    await waitFor(() => expect(requests).toHaveLength(2));
+    stopper.abort();
+    const outcome = await act(() => importing);
+    expect(requests).toHaveLength(2);
+    expect(outcome).toEqual({
+      created: 1,
+      updated: 0,
+      skipped: 0,
+      failed: [],
+      stopped: { unsent: 1, pendingRow: 3 },
+    });
+    // The held write can still land, so the rules are refreshed again when it answers.
+    const rulesRefreshes = () =>
+      refresh.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === "cc-tagging-rules");
+    await waitFor(() => expect(rulesRefreshes()).toHaveLength(1));
+    responses.answerHeldWrite();
+    await waitFor(() => expect(rulesRefreshes()).toHaveLength(2));
+  });
+
+  it("useCcImportTaggingRules doesn't send a row whose token arrives after a stop", async () => {
+    let giveToken: ((token: string) => void) | undefined;
+    responses.token = () =>
+      new Promise((resolve) => {
+        giveToken = resolve;
+      });
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const stopper = new AbortController();
+    const importing = result.current.mutateAsync({
+      steps: [{ rowNumber: 2, kind: "create", input: input }],
+      signal: stopper.signal,
+    });
+    await waitFor(() => expect(giveToken).toBeDefined());
+    stopper.abort();
+    const outcome = await act(() => importing);
+    await act(async () => giveToken?.("token"));
+    expect(requests).toHaveLength(0);
+    expect(outcome).toEqual({ created: 0, updated: 0, skipped: 0, failed: [], stopped: { unsent: 0, pendingRow: 2 } });
   });
 
   it("useCcImportTaggingRules reports progress excluding skips", async () => {

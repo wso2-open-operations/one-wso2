@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toCsv } from "@utils/csv";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -207,9 +207,56 @@ describe("CcTaggingRuleImportDialog", () => {
 
     expect(screen.getByText("Importing 1 of 2…")).toBeInTheDocument();
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
-    expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("Stop stops the import and shows what was and wasn't sent", async () => {
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" }), rowFor(rule({ supplier: "Grab" }))]));
+    await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+    const { vars, finish } = server.imports[0];
+    expect(vars.signal?.aborted).toBe(false);
+
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(vars.signal?.aborted).toBe(true);
+    act(() => finish({ created: 0, updated: 0, skipped: 0, failed: [], stopped: { unsent: 1, pendingRow: 2 } }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("0 unchanged · 1 not sent");
+    expect(screen.getByRole("alert")).toHaveClass(/MuiAlert-standardWarning|MuiAlert-colorWarning/);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Row 2 may have been imported. Import the file again to finish.",
+    );
+  });
+
+  it("ignores Close for a moment after Stop, so a double-click on Stop keeps the result", async () => {
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" })]));
+    await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      act(() => server.imports[0].finish({ created: 0, updated: 0, skipped: 0, failed: [], stopped: { unsent: 1 } }));
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(onClose).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(500));
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops the import when the dialog goes away while importing", async () => {
+    rulesNow([rule()]);
+    const { unmount } = open(csvFile([rowFor(rule(), { Comment: "Airport" })]));
+    await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+    expect(server.imports[0].vars.signal?.aborted).toBe(false);
+
+    unmount();
+    expect(server.imports[0].vars.signal?.aborted).toBe(true);
   });
 
   it("shows the result with each failed row and its message", async () => {
@@ -235,7 +282,7 @@ describe("CcTaggingRuleImportDialog", () => {
     act(() => server.imports[0].fail(new Error("Out of memory.")));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "The import stopped. Some rules may have changed. Out of memory.",
+      "The import failed. Some rules may have changed. Out of memory.",
     );
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);

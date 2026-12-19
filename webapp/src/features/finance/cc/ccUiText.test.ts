@@ -143,6 +143,10 @@ describe("describeRuleImportResult", () => {
     [{ created: 2, updated: 1, skipped: 10, failed: failed(1) }, "2 added · 1 updated · 10 unchanged · 1 failed"],
     [{ created: 0, updated: 3, skipped: 0, failed: [] }, "3 updated · 0 unchanged"],
     [{ created: 0, updated: 0, skipped: 2, failed: failed(2) }, "2 unchanged · 2 failed"],
+    [
+      { created: 1, updated: 0, skipped: 0, failed: [], stopped: { unsent: 3 } },
+      "1 added · 0 unchanged · 3 not sent",
+    ],
   ])("describes %j as %j", (result, shown) => {
     expect(describeRuleImportResult(result)).toBe(shown);
   });
