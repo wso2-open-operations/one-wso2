@@ -69,7 +69,7 @@ import {
   ruleFilterOptions,
   sortRules,
 } from "./ccTaggingRuleList";
-import { type CcTaggingRule, ccCardIsActive, ccHolderCardName } from "./ccTypes";
+import { type CcTaggingRule, ccHolderCardLabel } from "./ccTypes";
 import { describeRuleError } from "./ccUiText";
 import { useCcOwnCards, useCcTaggingRules } from "./useCc";
 
@@ -171,11 +171,7 @@ export function CcTaggingRules({
   // Reset and Clear leave Show inactive as it is: it's how the list is viewed, not a filter.
   const keepView = (next: CcRuleFilters): CcRuleFilters => ({ ...next, showInactive: filters.showInactive });
 
-  const activeCards = ownCards.cards.filter(ccCardIsActive);
-  const cardLabel = (ccNumber: string) => {
-    const card = ownCards.cards.find((c) => c.ccNumber === ccNumber);
-    return card ? `${ccHolderCardName(card, activeCards)} (${ccNumber})` : ccNumber;
-  };
+  const cardLabel = (ccNumber: string) => ccHolderCardLabel(ccNumber, ownCards.cards);
 
   return (
     <>

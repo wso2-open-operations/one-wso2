@@ -148,6 +148,42 @@ export function planRuleImport(
   return { ok: true, steps: checked.map(toStep) };
 }
 
+/** One rule an import will add or update, as the preview lists it. */
+export interface CcRuleImportPreviewRow {
+  rowNumber: number;
+  kind: "create" | "update";
+  ccNumber: string;
+  supplier: string;
+  account: string | null;
+  amountMin: number | null;
+  amountMax: number | null;
+  /** For an update, the CSV columns whose values change, in column order. Empty for a create. */
+  changed: string[];
+}
+
+/**
+ * The rules an import adds or updates, in the steps' order. A rule to add shows
+ * the values it is sent with. A rule to update shows the existing rule's card,
+ * supplier, account and amounts, which an import never changes, and the
+ * columns it changes. Skips, and updates whose rule isn't in `rules`, are left out.
+ */
+export function ruleImportPreview(steps: CcRuleImportStep[], rules: CcTaggingRule[]): CcRuleImportPreviewRow[] {
+  const rulesById = new Map(rules.map((r) => [r.id, r]));
+  return steps.flatMap((step): CcRuleImportPreviewRow[] => {
+    if (step.kind === "skip") return [];
+    if (step.kind === "create") {
+      const { ccNumber, supplier, account, amountMin, amountMax } = step.input;
+      const { rowNumber } = step;
+      return [{ rowNumber, kind: "create", ccNumber, supplier, account, amountMin, amountMax, changed: [] }];
+    }
+    const rule = rulesById.get(step.id);
+    if (!rule) return [];
+    const { ccNumber, supplier, account, amountMin, amountMax } = rule;
+    const changed = RULE_CSV_FIELDS.filter(({ field }) => field in step.patch).map((c) => c.column);
+    return [{ rowNumber: step.rowNumber, kind: "update", ccNumber, supplier, account, amountMin, amountMax, changed }];
+  });
+}
+
 /** How many steps of each kind there are. */
 export function ruleImportCounts(steps: CcRuleImportStep[]): { create: number; update: number; skip: number } {
   const counts = { create: 0, update: 0, skip: 0 };

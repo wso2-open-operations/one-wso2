@@ -25,6 +25,7 @@ import {
   RULE_CSV_COLUMNS,
   ruleCsvFileName,
   ruleImportCounts,
+  ruleImportPreview,
   rulesToCsvRows,
 } from "./ccTaggingRuleCsv";
 import { ruleToForm, toRuleInput } from "./ccTaggingRuleForm";
@@ -322,5 +323,117 @@ describe("ruleImportCounts", () => {
 describe("ruleCsvFileName", () => {
   it("ruleCsvFileName uses the local date", () => {
     expect(ruleCsvFileName(new Date(2026, 0, 5, 23, 30))).toBe("autofill-rules-2026-01-05.csv");
+  });
+});
+
+describe("ruleImportPreview", () => {
+  it("ruleImportPreview lists creates and updates in step order and leaves skips out", () => {
+    const keep = rule({ id: 1, supplier: "Keep" });
+    const edit = rule({ id: 2, supplier: "Edit" });
+    const steps = stepsOf(
+      plan(
+        [
+          rowFor(keep),
+          rowFor(rule({ supplier: "Fresh" })),
+          rowFor(edit, { Comment: "Changed" }),
+          rowFor(rule({ supplier: "Another" })),
+        ],
+        [keep, edit],
+      ),
+    );
+    const rows = ruleImportPreview(steps, [keep, edit]);
+    expect(rows.map((r) => [r.rowNumber, r.kind, r.supplier])).toEqual([
+      [3, "create", "Fresh"],
+      [4, "update", "Edit"],
+      [5, "create", "Another"],
+    ]);
+  });
+
+  it("ruleImportPreview shows a create's values as they will be sent", () => {
+    const steps = stepsOf(
+      plan(
+        [
+          rowFor(rule(), {
+            Supplier: "  Fresh  ",
+            Account: "ACC-9",
+            "Min Amount ($)": "5",
+            "Max Amount ($)": "20.5",
+          }),
+        ],
+        [],
+      ),
+    );
+    expect(ruleImportPreview(steps, [])).toEqual([
+      {
+        rowNumber: 2,
+        kind: "create",
+        ccNumber: CARD,
+        supplier: "Fresh",
+        account: "ACC-9",
+        amountMin: 5,
+        amountMax: 20.5,
+        changed: [],
+      },
+    ]);
+  });
+
+  it("ruleImportPreview shows an update's existing card, supplier, account and range, whatever the file's case", () => {
+    const r = rule({ id: 4, supplier: "Uber Eats", account: "Acc-1", amountMin: 10, amountMax: 50 });
+    const steps = stepsOf(
+      plan([rowFor(r, { Supplier: "UBER EATS", Account: "acc-1", Comment: "Lunch" })], [r]),
+    );
+    expect(ruleImportPreview(steps, [r])).toEqual([
+      {
+        rowNumber: 2,
+        kind: "update",
+        ccNumber: CARD,
+        supplier: "Uber Eats",
+        account: "Acc-1",
+        amountMin: 10,
+        amountMax: 50,
+        changed: ["Comment"],
+      },
+    ]);
+  });
+
+  it("ruleImportPreview names an update's changed columns in column order", () => {
+    const r = rule({ id: 4 });
+    const rows = ruleImportPreview(
+      [{ rowNumber: 2, kind: "update", id: 4, patch: { active: false, comment: "New" } }],
+      [r],
+    );
+    expect(rows[0].changed).toEqual(["Comment", "Active"]);
+  });
+
+  it("ruleImportPreview never names the card, supplier, account or amounts as changed", () => {
+    const r = rule({ id: 4, supplier: "Uber", account: "A1", amountMin: 1, amountMax: 9 });
+    const steps = stepsOf(
+      plan(
+        [
+          rowFor(r, {
+            "Card Number": CARD,
+            Supplier: "UBER",
+            Account: "a1",
+            Comment: "New",
+            "Expense Type": "Meals",
+            Active: "No",
+          }),
+        ],
+        [r],
+      ),
+    );
+    const [row] = ruleImportPreview(steps, [r]);
+    expect(row.changed).toEqual(["Expense Type", "Comment", "Active"]);
+    for (const name of ["Card Number", "Supplier", "Account", "Min Amount ($)", "Max Amount ($)"]) {
+      expect(row.changed).not.toContain(name);
+    }
+  });
+
+  it("ruleImportPreview leaves out an update whose rule isn't in the list", () => {
+    const steps: CcRuleImportStep[] = [
+      { rowNumber: 2, kind: "update", id: 99, patch: { comment: "x" } },
+      { rowNumber: 3, kind: "create", input: toRuleInput(ruleToForm(rule())) },
+    ];
+    expect(ruleImportPreview(steps, [rule({ id: 1 })]).map((r) => r.rowNumber)).toEqual([3]);
   });
 });

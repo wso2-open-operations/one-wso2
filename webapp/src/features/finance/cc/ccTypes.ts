@@ -288,6 +288,17 @@ export function ccHolderCardName(card: CcCreditCard, activeCards: CcCreditCard[]
   return index < 0 && !card.label ? "Inactive card" : ccCardName(card.label, index);
 }
 
+/**
+ * A card as the rules list names it: `<card name> (<number>)`, or the number alone when it isn't one of `ownCards`.
+ *
+ * @param ccNumber - The card number to name.
+ * @param ownCards - The card holder's cards, inactive ones included.
+ */
+export function ccHolderCardLabel(ccNumber: string, ownCards: CcCreditCard[]): string {
+  const card = ownCards.find((c) => c.ccNumber === ccNumber);
+  return card ? `${ccHolderCardName(card, ownCards.filter(ccCardIsActive))} (${ccNumber})` : ccNumber;
+}
+
 /** Whether a rule fills in no expense details, as the backend counts it for `taggingRulesUnconfigured`. */
 export function ccRuleUnconfigured(r: CcTaggingRule): boolean {
   return !r.expenseTypeLabel && !r.comment && !r.subRegion && !r.productUnit && !r.businessUnit;
