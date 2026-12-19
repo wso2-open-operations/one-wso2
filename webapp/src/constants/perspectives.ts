@@ -97,9 +97,13 @@ import { INFRA_APPS } from "@constants/infraApps";
 import { NOVERA_NEW_CHAT_SECTION, NOVERA_PATH, NOVERA_PERSPECTIVE_KEY } from "@features/novera/noveraApp";
 import { UMT_PATH, umtPaths } from "@features/umt/lib/umtPaths";
 import { UMT_DOCUMENTATION_ITEM_ID, openUmtDocumentation } from "@features/umt/lib/umtDocumentation";
-import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+import { SMART_SEARCH_STANDALONE_PATH } from "@features/sales/smartSearch/smartSearchPaths";
 import { ECHO_STATS_PATH, SALES_OVERVIEW_PATH } from "@features/sales/util/salesPaths";
-import { SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_LIBRARY_PATH } from "@features/sales/flight-deck/flightDeckPaths";
+import {
+  SALES_FLIGHT_DECK_HOME_PATH,
+  SALES_FLIGHT_DECK_LIBRARY_PATH,
+  SALES_FLIGHT_DECK_SEARCH_PATH,
+} from "@features/sales/flight-deck/flightDeckPaths";
 import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_ADMIN_ROW_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS_ID, FLIGHT_DECK_SEARCH_INDEX_ID, SALES_ADMIN_EDITOR_PATH, SALES_ADMIN_INSIGHTS_PATH, SALES_ADMIN_PATH, SALES_ADMIN_SEARCH_INDEX_PATH } from "@features/sales/flight-deck/admin/adminPaths";
 import { REWARDS_ADMIN_GROUP_ID, REWARDS_ADMIN_SCREENS } from "@features/rewards/admin/rewardsAdminItems";
 import { rewardsPaths } from "@features/rewards/rewardsPaths";
@@ -858,11 +862,14 @@ const SALES_ECHO_SECTION: PerspectiveSection = {
   children: [SALES_CALLS_ROW, SALES_ECHO_STATS_ROW],
 };
 
+/** Identifies the Sales Overview rail row. */
+export const SALES_OVERVIEW_ITEM_ID = "sales-dashboard";
+
 // Where Sales opens while the `salesDashboard` flag is on. No `requires` and not in
 // SALES_ITEM_IDS: the overview is for everyone who can open Sales, and each of its sections
 // asks its own backend what the caller may see.
 const SALES_DASHBOARD_ROW: PerspectiveSection = {
-  id: "sales-dashboard",
+  id: SALES_OVERVIEW_ITEM_ID,
   label: "Overview",
   icon: LayoutDashboardIcon,
   path: SALES_OVERVIEW_PATH,
@@ -877,19 +884,22 @@ const SALES_ECHO_GROUP: PerspectiveSection = {
   children: [SALES_CALLS_ROW, SALES_ECHO_INSIGHTS_ROW],
 };
 
+/** Identifies the Flight Deck group of the Sales rail. */
+export const SALES_FLIGHT_DECK_GROUP_ID = "sales-flight-deck";
+
 // Flight Deck's Library: Smart Search over Flight Deck's content. No `requires`, and not in
 // SALES_ITEM_IDS: it is not gated by the ONE_WSO2_REVOPS_BACKEND_URL backend that gates Calls and
 // Deals. The ONE_WSO2_SMART_SEARCH_BACKEND_URL backend decides what each caller may see. A group even
 // with one screen, so the rail names both the product and the screen.
 const SALES_FLIGHT_DECK_BASE: PerspectiveSection = {
-  id: "sales-flight-deck",
+  id: SALES_FLIGHT_DECK_GROUP_ID,
   label: "Flight Deck",
   icon: SalesFlightDeckLogoIcon,
   alwaysGroup: true,
   children: [
     { id: "sales-flight-deck-home", label: "Home", icon: HouseIcon, path: SALES_FLIGHT_DECK_HOME_PATH },
     { id: "sales-flight-deck-library", label: "Library", icon: LibraryIcon, path: SALES_FLIGHT_DECK_LIBRARY_PATH },
-    { id: "sales-library", label: "AI Wingman", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
+    { id: "sales-library", label: "AI Wingman", icon: BookOpenIcon, path: SALES_FLIGHT_DECK_SEARCH_PATH },
   ],
 };
 
@@ -912,7 +922,7 @@ const SALES_PITSTOP_SECTION: PerspectiveSection = {
   icon: ChoreoLabsLogoIcon,
   alwaysGroup: true,
   children: [
-    { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_LIBRARY_PATH },
+    { id: "sales-library", label: "Ask Sales", icon: BookOpenIcon, path: SMART_SEARCH_STANDALONE_PATH },
     ...otherAppRow("sales-pitstop"),
   ],
 };
@@ -936,21 +946,41 @@ const SALES_ENABLEMENT_SECTION: PerspectiveSection = {
 const cado2Sections = (): PerspectiveSection[] =>
   isPreviewEnabled("quickquote") ? appsToSections(CADO2_APPS).map((s) => ({ ...s, icon: Cado2LogoIcon })) : [];
 
-const SALES_SECTIONS: PerspectiveSection[] = isPreviewEnabled("salesDashboard")
-  ? [
-      // Overview, Opportunities, Echo, Flight Deck, then CadO2 (below).
-      SALES_DASHBOARD_ROW,
-      SALES_OPPORTUNITIES_ROW,
-      SALES_ECHO_GROUP,
-      ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_WITH_ADMIN] : [SALES_PITSTOP_SECTION]),
-      ...cado2Sections(),
-    ]
-  : [
-      SALES_OPPORTUNITIES_ROW,
-      SALES_ECHO_SECTION,
-      ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_BASE, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
-      ...cado2Sections(),
-    ];
+const buildSalesSections = (): PerspectiveSection[] =>
+  isPreviewEnabled("salesDashboard")
+    ? [
+        // Overview, Opportunities, Echo, Flight Deck, then CadO2 (below).
+        SALES_DASHBOARD_ROW,
+        SALES_OPPORTUNITIES_ROW,
+        SALES_ECHO_GROUP,
+        ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_WITH_ADMIN] : [SALES_PITSTOP_SECTION]),
+        ...cado2Sections(),
+        ...otherAppsSections("sales"),
+      ]
+    : [
+        SALES_OPPORTUNITIES_ROW,
+        SALES_ECHO_SECTION,
+        ...(isPreviewEnabled("flightDeck") ? [SALES_FLIGHT_DECK_BASE, SALES_ENABLEMENT_SECTION] : [SALES_PITSTOP_SECTION]),
+        ...cado2Sections(),
+        ...otherAppsSections("sales"),
+      ];
+
+/** The Sales rail built for each combination of its flags, so a combination keeps one array. */
+const salesSectionsByFlags = new Map<string, PerspectiveSection[]>();
+
+/**
+ * The Sales rail for the signed-in person. Built when asked rather than at load, since a flag set
+ * to `"preview"` is on only once the person's Sales preview membership is known.
+ */
+function salesSections(): PerspectiveSection[] {
+  const key = (["salesDashboard", "flightDeck", "quickquote"] as const).map((f) => Number(isPreviewEnabled(f))).join("");
+  let sections = salesSectionsByFlags.get(key);
+  if (!sections) {
+    sections = buildSalesSections();
+    salesSectionsByFlags.set(key, sections);
+  }
+  return sections;
+}
 
 /**
  * Sales rail ids, which the rail must route through useSalesRailGate rather than `requires`
@@ -1181,7 +1211,9 @@ export const PERSPECTIVES: readonly PerspectiveDef[] = [
     externallyGated: true,
     forwardsToFirstItem: true,
     path: "/sales",
-    sections: [...SALES_SECTIONS, ...otherAppsSections("sales")],
+    get sections() {
+      return salesSections();
+    },
   },
   // Knowledge, so far just Today I Learned's feed. Its own perspective rather
   // than nested under Me or People Ops: a company-wide feed is a destination

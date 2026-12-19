@@ -305,11 +305,17 @@ window.config = {
   // the new dashboard figures). Stage only until the 17 Dec 2026 go-live; it
   // needs `amplify` on too. Off, Amplify stays phase 1.
   //
+  // A Sales feature (quickquote, flightDeck, salesDashboard, salesJourney,
+  // aiSalesJourney, echoNextSteps) can be set to "preview" instead: only signed-in
+  // people in one of ONE_WSO2_SALES_PREVIEW_GROUPS see it, with a Preview badge.
+  // On any other feature "preview" reads as off.
+  //
   // ONE_WSO2_PREVIEW_FEATURES: {
   //   infra: false, quickquote: false, nda: false, amplify: false,
   //   amplifyPhase3: false, marketingCalendar: false, eventsLeadImport: false, swagStore: false,
   //   rewards: false, isac: false, flightDeck: false,
   //   salesDashboard: false, salesJourney: false, echoNextSteps: false
   // },
+  // ONE_WSO2_SALES_PREVIEW_GROUPS: ["<sales-preview-group>"],
 
 };

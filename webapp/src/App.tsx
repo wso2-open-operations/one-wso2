@@ -71,9 +71,10 @@ import PromotionCycleHistoryPage, {
 import CycleHistoryTab from "@features/promotion/pages/CycleHistoryTab";
 import PeopleHrArchiveTab from "@features/promotion/pages/PeopleHrArchiveTab";
 import AuthGuard from "@layouts/AuthGuard";
+import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";
 import { isEngagementAppBackendConfigured } from "@config/apiConfig";
 import { isPreviewEnabled } from "@config/previewFeatures";
-import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+import { smartSearchLibraryPath } from "@features/sales/smartSearch/smartSearchPaths";
 import AppLayout from "@layouts/AppLayout";
 import ActiveEmployeesReportPage from "@features/people-ops/pages/ActiveEmployeesReportPage";
 import GroupRedirect from "@features/people-ops/components/GroupRedirect";
@@ -336,6 +337,11 @@ import InfraReviewRequestsPage, {
 const CsmRemotePage = lazy(() => import("@features/csm/CsmRemotePage"));
 
 export default function App() {
+  // Not compiled: the compiler would build the route table once and keep it, and a flag set to
+  // "preview" turns on only after sign-in. Subscribing re-renders the table when the signed-in
+  // person's Sales preview membership becomes known.
+  "use no memo";
+  useSalesPreviewMembership();
   return (
     <Routes>
       <Route element={<AuthGuard />}>
@@ -1305,7 +1311,7 @@ export default function App() {
           <Route path="sales/echo-stats" element={<EchoStatsPage />} />
           {/* Sales → Ask Sales. Under Flight Deck while the `flightDeck` flag is on, at its old address otherwise. */}
           <Route
-            path={SMART_SEARCH_LIBRARY_PATH.slice(1)}
+            path={smartSearchLibraryPath().slice(1)}
             element={
               <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
                 <LibraryPage />

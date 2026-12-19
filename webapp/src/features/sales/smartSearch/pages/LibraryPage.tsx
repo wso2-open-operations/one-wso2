@@ -30,7 +30,7 @@ import { useRecentSearches } from "../util/useLibraryStorage";
 import {
   LIBRARY_MAX_QUERY_LENGTH,
   LIBRARY_QUERY_PARAM,
-  SMART_SEARCH_LIBRARY_PATH,
+  smartSearchLibraryPath,
   libraryPath,
   smartSearchIntro,
   smartSearchProductName,
@@ -66,7 +66,7 @@ function LibraryContent(): JSX.Element {
   useEffect(() => {
     if (refreshedOn === null) return;
     markRefreshHandled();
-    navigate(SMART_SEARCH_LIBRARY_PATH, { replace: true });
+    navigate(smartSearchLibraryPath(), { replace: true });
   }, [refreshedOn, navigate]);
 
   const search = (question: string) => {
@@ -76,7 +76,7 @@ function LibraryContent(): JSX.Element {
 
   // Keyed by the question, so a new one starts with a clean filter and selection.
   return query ? (
-    <LibraryResults key={query} query={query} onSearch={search} onBack={() => navigate(SMART_SEARCH_LIBRARY_PATH)} />
+    <LibraryResults key={query} query={query} onSearch={search} onBack={() => navigate(smartSearchLibraryPath())} />
   ) : (
     <LibraryStart onSearch={search} />
   );

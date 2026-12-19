@@ -37,7 +37,7 @@ import { LIBRARY_TOPICS, type LibraryTopic } from "../util/libraryTopics";
 import { belongsToSomethingElse } from "../util/libraryKeys";
 import { rise } from "../util/libraryMotion";
 import { useRecentSearches } from "../util/useLibraryStorage";
-import { SMART_SEARCH_LIBRARY_PATH, smartSearchIntro, smartSearchProductName, smartSearchSourceName } from "../smartSearchPaths";
+import { smartSearchIntro, smartSearchLibraryPath, smartSearchProductName, smartSearchSourceName } from "../smartSearchPaths";
 import SearchBox from "./SearchBox";
 import WelcomeCard from "./WelcomeCard";
 
@@ -80,7 +80,7 @@ export default function LibraryStart({ onSearch }: LibraryStartProps): JSX.Eleme
   const recent = useRecentSearches();
   const togglePin = useTogglePin();
   const pinnedSearches = usePinnedEntries().filter(
-    (entry) => entry.kind === "search" && entry.href.startsWith(`${SMART_SEARCH_LIBRARY_PATH}?`),
+    (entry) => entry.kind === "search" && entry.href.startsWith(`${smartSearchLibraryPath()}?`),
   );
 
   // The AI Wingman hero belongs to Flight Deck; on its own the page opens with the plain Ask Sales header it always had.
