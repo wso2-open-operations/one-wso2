@@ -169,6 +169,9 @@ describe("People Ops rail sections", () => {
         expect(s.requires).toBeUndefined();
       } else if (READ_ANY_EMPLOYEE_GATED.has(s.id)) {
         expect(s.requires).toEqual(["admin", "employeeView", "resignation"]);
+      } else if (s.id === "people-onboarding-new-joiners") {
+        // Shared with the recruitment team, as the backend has it.
+        expect(s.requires).toEqual(["admin", "recruitment"]);
       } else {
         expect(s.requires).toEqual(["admin"]);
       }

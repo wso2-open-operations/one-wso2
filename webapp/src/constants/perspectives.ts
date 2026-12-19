@@ -396,8 +396,9 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
   },
   // Adding employees, as the People App does: one at a time through its
   // wizard, or many from a CSV — and New Joiners, everyone who accepted an
-  // ATS offer, read from the ATS by the People App backend. Admin only, as
-  // the backend has it.
+  // ATS offer, read from the ATS by the People App backend. Single and Bulk
+  // are admin only; New Joiners is also open to the recruitment team, as the
+  // backend has it.
   {
     id: "people-onboarding",
     label: "Onboarding",
@@ -420,7 +421,7 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
         id: "people-onboarding-new-joiners",
         label: "New Joiners",
         path: "/people-ops/onboarding/new-joiners",
-        requires: ["admin"],
+        requires: ["admin", "recruitment"],
       },
     ],
   },

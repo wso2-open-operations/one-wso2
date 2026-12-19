@@ -94,7 +94,7 @@ const dateKey = (date: Date | null) => (date === null ? "" : String(date.getTime
 
 export default function NewJoinersPage() {
   return (
-    <PeopleOpsShell access="admin" title="New Joiners" subtitle="Everyone who has accepted an offer in the ATS.">
+    <PeopleOpsShell access="newJoiners" title="New Joiners" subtitle="Everyone who has accepted an offer in the ATS.">
       <LocalizationProvider dateAdapter={AdapterDateFns}>
         <NewJoinersList />
       </LocalizationProvider>

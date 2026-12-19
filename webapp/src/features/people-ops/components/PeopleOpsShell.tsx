@@ -37,10 +37,11 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 // same rule (see usePeopleOpsGate):
 //   - "readAnyEmployee" — admin, Employee View or Resignation: the reports and
 //     an employee's record.
+//   - "newJoiners" — admin or recruitment: the New Joiners page.
 //   - "admin" (default) — admin alone: Master Data.
 // This shell is UX, not enforcement: it explains the 403 that would otherwise
 // arrive as a bare error, and it must not be mistaken for the access control.
-export type PeopleOpsAccess = "admin" | "readAnyEmployee";
+export type PeopleOpsAccess = "admin" | "readAnyEmployee" | "newJoiners";
 
 export default function PeopleOpsShell({
   title,
@@ -88,7 +89,12 @@ function PeopleOpsBody({
   access: PeopleOpsAccess;
   children: ReactNode;
 }) {
-  const allowed = access === "admin" ? gate.isAdmin : gate.canReadAnyEmployee;
+  const allowed =
+    access === "admin"
+      ? gate.isAdmin
+      : access === "newJoiners"
+        ? gate.canHandleNewJoiners
+        : gate.canReadAnyEmployee;
   if (!configured) {
     return (
       <Alert severity="info" sx={{ mt: 1.5 }}>
@@ -131,6 +137,11 @@ function PeopleOpsBody({
           <>
             You don't have access to this page. It's limited to the People Ops
             admin team — ask them if you need access.
+          </>
+        ) : access === "newJoiners" ? (
+          <>
+            You don't have access to this page. It's limited to the People Ops
+            admin and recruitment teams — ask them if you need access.
           </>
         ) : (
           <>

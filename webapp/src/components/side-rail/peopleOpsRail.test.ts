@@ -31,6 +31,7 @@ const ROLES = {
   lead: 993,
   "Service Desk": 991,
   "QR Export": 983,
+  recruitment: 981,
 } as const;
 type RoleName = keyof typeof ROLES;
 
@@ -84,10 +85,9 @@ describe.each([
   ["Master Data → Org Structure", "people-master-data-org-structure"],
   ["Master Data → Career Functions", "people-master-data-career-functions"],
   ["Master Data → Leadership Attributes", "people-master-data-leadership-attributes"],
-  // Onboarding is admin-only too, as the People App's backend has it.
+  // Onboarding's wizards are admin-only too, as the People App's backend has it.
   ["Onboarding → Single", "people-onboarding-single"],
   ["Onboarding → Bulk", "people-onboarding-bulk"],
-  ["Onboarding → New Joiners", "people-onboarding-new-joiners"],
 ])("%s", (_screen, id) => {
 
   it("is shown to admins", () => {
@@ -96,5 +96,27 @@ describe.each([
 
   it.each(["Employee View", "Resignation"] as RoleName[])("stays hidden from %s, as in people-app", (role) => {
     expect(seenBy(role, id)).toBe(false);
+  });
+});
+
+// New Joiners is the one Onboarding screen the recruitment team shares with admins.
+describe("Onboarding → New Joiners", () => {
+  const id = "people-onboarding-new-joiners";
+
+  it.each(["admin", "recruitment"] as RoleName[])("is shown to %s", (role) => {
+    expect(seenBy(role, id)).toBe(true);
+  });
+
+  it.each(["Employee View", "Resignation", "employee"] as (RoleName | "employee")[])("is hidden from %s", (role) => {
+    expect(seenBy(role, id)).toBe(false);
+  });
+});
+
+describe.each([
+  ["Onboarding → Single", "people-onboarding-single"],
+  ["Onboarding → Bulk", "people-onboarding-bulk"],
+])("%s", (_screen, id) => {
+  it("stays hidden from recruitment", () => {
+    expect(seenBy("recruitment", id)).toBe(false);
   });
 });
