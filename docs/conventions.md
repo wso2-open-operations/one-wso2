@@ -1,6 +1,6 @@
 # Conventions shared by every feature
 
-The rules below apply across One WSO2's features.
+The rules below apply across One's features.
 
 ## Backends and configuration
 
