@@ -39,7 +39,7 @@ const mocks = vi.hoisted(() => ({
 // The products with a sales journey: a list the page is given, off until a test sets it.
 const journeyMocks = vi.hoisted(() => ({ products: { isPending: false, isError: false, refetch: vi.fn(), data: [] as unknown[] }, flag: false }));
 vi.mock("../api/useJourney", () => ({ useJourneyProducts: () => journeyMocks.products, useCreateJourney: () => ({ mutate: () => undefined, isPending: false, error: null }) }));
-vi.mock("@config/previewFeatures", () => ({ isPreviewEnabled: () => journeyMocks.flag }));
+vi.mock("@config/previewFeatures", () => ({ isPreviewEnabled: () => journeyMocks.flag, isShownAsPreview: () => false }));
 vi.mock("../api/usePageTimeTracker", () => ({ usePageTimeTracker: vi.fn() }));
 vi.mock("../admin/useFlightDeckAdminGate", () => ({ useFlightDeckAdminGate: () => ({ isAdmin: false }) }));
 vi.mock("../api/useContentButtons", () => ({ useContentButtons: () => ({ data: [] }) }));

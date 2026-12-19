@@ -38,6 +38,7 @@ import JourneySectionDialog, { type SectionSettings } from "../journeyGen/admin/
 import { SECTIONS_PER_STAGE_MAX, STAGES, sectionsOfStage, type AdminSection, type SellerSection, type StageKey } from "../journeyGen/journeyTypes";
 import { useAddJourneySection, useAdminJourney, useJourney, useReorderJourneySections } from "../journeyGen/useJourney";
 import { withFlightScope } from "../flight/FlightScope";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 function Unavailable({ text }: { text: string }) {
   return (
@@ -191,7 +192,7 @@ function JourneyScreen({ product, stageParam }: { product: string; stageParam: s
       <Box sx={{ maxWidth: 1280, mx: "auto" }}>
         <Button component={Link} to={SALES_FLIGHT_DECK_JOURNEYS_PATH} startIcon={<ArrowLeftIcon size={16} />} sx={{ mb: 2 }}>All journeys</Button>
         {reveal && (
-          <PageHero eyebrow="Sales journey" title={name} scene="climb">
+          <PageHero eyebrow="Sales journey" title={<>{name}<PreviewBadge feature="aiSalesJourney" /></>} label={name} scene="climb">
             {productPath && <ProductViewToggle active="journey" journeyTo={journeyPath(productPath)} contentTo={flightDeckPagePath(productPath)} />}
           </PageHero>
         )}

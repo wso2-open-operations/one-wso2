@@ -99,6 +99,8 @@ import ProvenanceDrawer from "./ProvenanceDrawer";
 import RejectProposalDialog from "./RejectProposalDialog";
 import MeddpiccCircles from "./MeddpiccCircles";
 import StageChip from "./StageChip";
+import ScreenBadgeChip from "@components/screen-badge/ScreenBadgeChip";
+import { useRailBadges } from "@components/side-rail/useRailBadges";
 
 /**
  * One deal's MEDDPICC, as the body of its own page (/sales/deals/:opportunityId).
@@ -137,6 +139,7 @@ export default function DealView({
   const includeCalls = useIncludeCalls(deal.opportunityId);
   const refresh = useRefreshDeal(deal.opportunityId);
   const reject = useRejectProposal(deal.opportunityId);
+  const nextStepsBadge = useRailBadges().resolveBadge("next-steps" satisfies DealTab);
 
   const [letter, setLetter] = useState<LetterKey | null>(initialLetter);
   // The Ask AI thread lives here, so it survives switching tabs.
@@ -538,13 +541,16 @@ export default function DealView({
         {isNextStepsEnabled() && (
           <Tab
             value="next-steps"
-            aria-label={nextStepsReview > 0 ? `Next steps, ${nextStepsReview} to review` : "Next steps"}
+            aria-label={["Next steps", nextStepsReview > 0 && `${nextStepsReview} to review`, nextStepsBadge && "preview"]
+              .filter(Boolean)
+              .join(", ")}
             label={
               <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
                 <span>Next steps</span>
                 {nextStepsReview > 0 && (
                   <Chip label={nextStepsReview} size="small" color="warning" sx={{ height: 18, fontSize: "0.7rem", fontWeight: 700 }} />
                 )}
+                {nextStepsBadge && <ScreenBadgeChip badge={nextStepsBadge} />}
               </Stack>
             }
           />

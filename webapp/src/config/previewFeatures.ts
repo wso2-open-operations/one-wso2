@@ -16,6 +16,8 @@
  * under the License.
  */
 
+import { getSalesPreviewMembership, isSalesPreviewFeature, type SalesPreviewMembership } from "./salesPreview";
+
 /**
  * Features that are built and merged but not yet released.
  *
@@ -33,6 +35,24 @@
  * its config, not because someone remembered to write `false` — the failure
  * mode of the opposite default is a half-finished screen appearing in
  * production on the day it merges.
+ *
+ * ## `"preview"`: the Sales preview group only
+ *
+ * A Sales feature can be shown to a named group before everyone sees it:
+ *
+ * ```js
+ * ONE_WSO2_PREVIEW_FEATURES: { flightDeck: true, salesDashboard: "preview" },
+ * ONE_WSO2_SALES_PREVIEW_GROUPS: ["<asgardeo group>"],
+ * ```
+ *
+ * `"preview"` opens the feature to signed-in people whose id_token `groups`
+ * claim holds one of `ONE_WSO2_SALES_PREVIEW_GROUPS`, and to nobody else. It
+ * is honoured only for the features in `SALES_PREVIEW_FEATURES`
+ * (`@config/salesPreview`); on any other feature it reads as off. Until the
+ * signed-in person's groups are known it reads as off too, and sign-in waits
+ * for them only in a deployment that uses `"preview"` (see SalesPreviewGate).
+ * Like every client-side gate, this is presentation only: the feature's
+ * backend must refuse whoever it should refuse on its own.
  *
  * ## This is not the `is*Configured()` contract
  *
@@ -171,13 +191,42 @@ export type PreviewFeature =
    */
   | "echoNextSteps";
 
+/** A feature's value in `ONE_WSO2_PREVIEW_FEATURES`: on for everyone, off, or the Sales preview group only. */
+export type PreviewFeatureValue = boolean | "preview";
+
 /**
- * Whether a preview feature should be shown.
+ * Whether a preview feature should be shown to the signed-in person.
  *
  * Read per call rather than captured at module load: the registries that ask
  * are themselves module-level constants, and a test that flips the flag needs
- * the answer to change without reimporting half the app.
+ * the answer to change without reimporting half the app. For `"preview"`, the
+ * answer changes once the person's group membership is known; a component that
+ * must follow it uses `usePreviewEnabled`.
+ *
+ * @param feature - The preview feature.
+ * @param membership - The person's Sales preview membership; the recorded one when left out.
+ * @returns True when the value is `true`, or `"preview"` on a Sales feature for a member of the Sales preview group.
  */
-export function isPreviewEnabled(feature: PreviewFeature): boolean {
-  return window.config?.ONE_WSO2_PREVIEW_FEATURES?.[feature] === true;
+export function isPreviewEnabled(
+  feature: PreviewFeature,
+  membership: SalesPreviewMembership | null = getSalesPreviewMembership(),
+): boolean {
+  const value = window.config?.ONE_WSO2_PREVIEW_FEATURES?.[feature];
+  if (value === true) return true;
+  return value === "preview" && isSalesPreviewFeature(feature) && membership?.member === true;
+}
+
+/**
+ * Whether the signed-in person sees a feature only because they are in the Sales preview group,
+ * which is when its screens carry a Preview badge.
+ *
+ * @param feature - The preview feature.
+ * @param membership - The person's Sales preview membership; the recorded one when left out.
+ * @returns True when the value is `"preview"`, the feature is a Sales one and the person is a member.
+ */
+export function isShownAsPreview(
+  feature: PreviewFeature,
+  membership: SalesPreviewMembership | null = getSalesPreviewMembership(),
+): boolean {
+  return window.config?.ONE_WSO2_PREVIEW_FEATURES?.[feature] === "preview" && isPreviewEnabled(feature, membership);
 }

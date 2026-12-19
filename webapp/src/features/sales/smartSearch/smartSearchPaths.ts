@@ -18,10 +18,15 @@ import { isPreviewEnabled } from "@config/previewFeatures";
 import { SALES_FLIGHT_DECK_SEARCH_PATH } from "../flight-deck/flightDeckPaths";
 
 // With Flight Deck on it is nested under /sales/flight-deck so the Sales rail stays around the page; otherwise it keeps its old address.
-// The question lives in ?q= so a search can be refreshed, pinned and shared. The address is read once at load, like the routes and
-// the rail built from it; the names below are read when used.
+// The question lives in ?q= so a search can be refreshed, pinned and shared. The address and the names below are read when used,
+// so they follow the flag once the signed-in person's preview access is known.
 
-export const SMART_SEARCH_LIBRARY_PATH = isPreviewEnabled("flightDeck") ? SALES_FLIGHT_DECK_SEARCH_PATH : "/sales/library";
+/** The Library's address while the `flightDeck` flag is off. */
+export const SMART_SEARCH_STANDALONE_PATH = "/sales/library";
+
+/** The Library's address: under Flight Deck while its flag is on, at its old address otherwise. */
+export const smartSearchLibraryPath = (): string =>
+  isPreviewEnabled("flightDeck") ? SALES_FLIGHT_DECK_SEARCH_PATH : SMART_SEARCH_STANDALONE_PATH;
 
 /** What the search calls the content it searches. Read when used, so it follows the flag. */
 export const smartSearchSourceName = (): string => (isPreviewEnabled("flightDeck") ? "Flight Deck" : "Pitstop");
@@ -40,7 +45,7 @@ export const LIBRARY_QUERY_PARAM = "q";
 export const LIBRARY_MAX_QUERY_LENGTH = 300;
 
 /** The Library's address, with the question in it when there is one. */
-export function libraryPath(query?: string, base: string = SMART_SEARCH_LIBRARY_PATH): string {
+export function libraryPath(query?: string, base: string = smartSearchLibraryPath()): string {
   const question = query?.trim();
   return question ? `${base}?${LIBRARY_QUERY_PARAM}=${encodeURIComponent(question)}` : base;
 }

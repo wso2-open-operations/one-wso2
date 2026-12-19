@@ -39,6 +39,7 @@ import {
   activeItemId as activeItemIdFor,
 } from "./railActive";
 import {
+  asksForAttention,
   groupNeedsAttention,
   labelWithReason,
   type RailBadge,
@@ -610,9 +611,12 @@ function SectionNode({
 
     // An open group shows each child's badge on the child's own row instead.
     const showsChildBadges = !collapsed && Boolean(expandedMenus?.[section.id]);
+    const ownBadge = resolveBadge(section.id);
     const needsAttention = showsChildBadges
-      ? Boolean(resolveBadge(section.id))
+      ? asksForAttention(ownBadge)
       : groupNeedsAttention(section, resolveBadge, resolveVisible);
+    // An info badge of the group's own describes the whole group, so its header wears the pill.
+    const headerPill = !needsAttention && !collapsed && ownBadge?.tone === "info" ? ownBadge : undefined;
 
     return (
       <GroupList>
@@ -622,10 +626,10 @@ function SectionNode({
           >
             {railIcon(section.icon, collapsed && needsAttention)}
           </Sidebar.ItemIcon>
-          <Sidebar.ItemLabel sx={needsAttention ? BADGED_LABEL_SX : ELLIPSIS_SX}>
+          <Sidebar.ItemLabel sx={needsAttention || headerPill ? BADGED_LABEL_SX : ELLIPSIS_SX}>
             {collapsed && needsAttention ? labelWithReason(section.label, GROUP_ATTENTION_TEXT) : section.label}
           </Sidebar.ItemLabel>
-          {needsAttention ? railGroupDot() : null}
+          {needsAttention ? railGroupDot() : headerPill ? railBadgePill(headerPill, false) : null}
           {/* Literal Sidebar.Item elements, NOT a wrapper component. Oxygen
               renders a group's children with
               `cloneElement(child, { depth: depth + 1 })` and separately reads
@@ -642,7 +646,7 @@ function SectionNode({
             const Icon = c.icon;
             const badge = resolveBadge(c.id);
             // On a collapsed rail, the popup shows only the child's icon and label, so the dot marks the icon.
-            const dot = collapsed ? badge : undefined;
+            const dot = collapsed && asksForAttention(badge) ? badge : undefined;
             return (
               <Sidebar.Item
                 key={c.id}
@@ -841,7 +845,8 @@ function LeafItem({
   badge?: RailBadge;
 }): JSX.Element {
   const { collapsed } = useSidebar();
-  const dot = collapsed ? badge : undefined;
+  // An info badge describes the row rather than asking for a look, so a collapsed rail drops it.
+  const dot = collapsed && asksForAttention(badge) ? badge : undefined;
   const link = href ? (
     <Link href={href} target="_blank" rel="noopener noreferrer" color="inherit" underline="none" />
   ) : to ? (

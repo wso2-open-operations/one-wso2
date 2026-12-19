@@ -24,6 +24,7 @@ import {
   sdkHasSession,
   subscribeRenewal,
 } from "@api/authBridge";
+import SalesPreviewGate from "@layouts/SalesPreviewGate";
 import {
   forgetSignInRedirect,
   rememberSignInRedirect,
@@ -194,5 +195,9 @@ export default function AuthGuard() {
     );
   }
 
-  return <Outlet />;
+  return (
+    <SalesPreviewGate>
+      <Outlet />
+    </SalesPreviewGate>
+  );
 }

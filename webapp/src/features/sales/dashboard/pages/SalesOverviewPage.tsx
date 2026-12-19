@@ -25,6 +25,7 @@ import MyDealsSection from "../components/MyDealsSection";
 import QuotesSection from "../components/QuotesSection";
 import { GlobalDealsSection, RegionDealsSection } from "../components/TeamDealsSection";
 import { salesDashboardDate, salesGreeting } from "../util/salesGreeting";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 type OverviewView = "mine" | "region" | "global";
 const VIEWS: readonly { value: OverviewView; label: string }[] = [
@@ -68,7 +69,15 @@ export default function SalesOverviewPage() {
   const [view, setView] = useState<OverviewView>("mine");
   return (
     <>
-      <PerspectiveHeader title={salesGreeting(now, ready ? givenName : undefined)} subtitle={salesDashboardDate(now)} />
+      <PerspectiveHeader
+        title={
+          <>
+            {salesGreeting(now, ready ? givenName : undefined)}
+            <PreviewBadge feature="salesDashboard" />
+          </>
+        }
+        subtitle={salesDashboardDate(now)}
+      />
       <Stack spacing={2} sx={{ mt: 2, alignItems: "stretch" }}>
         <ScopeSwitch value={view} options={VIEWS} onChange={setView} label="Which deals to show" />
         {view === "mine" ? (

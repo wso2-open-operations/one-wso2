@@ -18,7 +18,7 @@
 
 import type { PerspectiveSection } from "@constants/perspectives";
 import { describe, expect, it } from "vitest";
-import { groupNeedsAttention, type RailBadge } from "./railBadge";
+import { asksForAttention, groupNeedsAttention, type RailBadge } from "./railBadge";
 
 const outdated: RailBadge = { label: "Fix", reason: "A rule is outdated." };
 const unconfigured: RailBadge = { label: "Set up", reason: "A rule needs setting up." };
@@ -50,9 +50,23 @@ describe("groupNeedsAttention", () => {
     expect(groupNeedsAttention(group, (id) => badges[id], visibleToAll)).toBe(true);
   });
 
+  it("is false for an info badge on the group or a child, which describes rather than asks", () => {
+    const info: RailBadge = { label: "Preview", tone: "info", showOnGroup: true };
+    expect(groupNeedsAttention(group, (id) => ({ cc: info, "cc-new": info })[id], visibleToAll)).toBe(false);
+  });
+
   it("ignores the badge of a child the person can't see", () => {
     const badges: Record<string, RailBadge> = { "cc-settings": onGroup(outdated) };
     const hideSettings = (s: PerspectiveSection) => s.id !== "cc-settings";
     expect(groupNeedsAttention(group, (id) => badges[id], hideSettings)).toBe(false);
+  });
+});
+
+describe("asksForAttention", () => {
+  it("is true for a badge with no tone or the attention tone, false for info or none", () => {
+    expect(asksForAttention(outdated)).toBe(true);
+    expect(asksForAttention({ ...outdated, tone: "attention" })).toBe(true);
+    expect(asksForAttention({ label: "Preview", tone: "info" })).toBe(false);
+    expect(asksForAttention(undefined)).toBe(false);
   });
 });

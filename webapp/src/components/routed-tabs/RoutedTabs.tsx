@@ -17,10 +17,10 @@
  */
 
 import { Link, useLocation } from "react-router";
-import { Box, Chip, Skeleton, Tab, Tabs } from "@wso2/oxygen-ui";
+import { Box, Skeleton, Tab, Tabs } from "@wso2/oxygen-ui";
 import type { ScreenBadge } from "@components/screen-badge/screenBadge";
-import ScreenBadgeLabel from "@components/screen-badge/ScreenBadgeLabel";
-import { SCREEN_BADGE_SKELETON_SX, screenBadgePillSx } from "@components/screen-badge/screenBadgeSx";
+import ScreenBadgeChip from "@components/screen-badge/ScreenBadgeChip";
+import { SCREEN_BADGE_SKELETON_SX } from "@components/screen-badge/screenBadgeSx";
 
 // A tab bar whose tabs are links, so which tab is open lives in the URL rather
 // than in component state. That makes a tab linkable, survivable across a
@@ -116,7 +116,7 @@ function badgedLabel(label: string, badge: ScreenBadge | undefined) {
     <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
       {label}
       {badge ? (
-        <Chip size="small" color="primary" sx={screenBadgePillSx(badge)} label={<ScreenBadgeLabel badge={badge} placement="top" />} />
+        <ScreenBadgeChip badge={badge} />
       ) : (
         <Skeleton variant="rounded" sx={SCREEN_BADGE_SKELETON_SX} aria-hidden data-testid="tab-badge-loading" />
       )}
