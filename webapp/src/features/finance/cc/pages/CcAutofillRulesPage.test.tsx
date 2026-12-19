@@ -160,7 +160,7 @@ describe("CcAutofillRulesPage", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "List guide" }));
     const guide = screen.getByRole("dialog", { name: "How autofill works" });
-    expect(within(guide).getByText("card-invoices+jane@wso2.com")).toBeInTheDocument();
+    expect(within(guide).getByText("card-invoices+jane@choreolabs.com")).toBeInTheDocument();
 
     await userEvent.click(within(guide).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
