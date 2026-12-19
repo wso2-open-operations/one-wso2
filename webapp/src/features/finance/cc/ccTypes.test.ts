@@ -22,7 +22,6 @@ import {
   type CcCreditCard,
   type CcTaggingRule,
   ccCardIsActive,
-  ccHolderCardLabel,
   ccHolderCardName,
   ccRuleUnconfigured,
   isMarketingCategory,
@@ -107,23 +106,6 @@ describe("ccHolderCardName", () => {
 
   it("names an unlabelled inactive card as inactive", () => {
     expect(ccHolderCardName(inactive, active)).toBe("Inactive card");
-  });
-});
-
-describe("ccHolderCardLabel", () => {
-  const card = (id: number, ccNumber: string, label: string | null, status = "Active") =>
-    ({ id, ccNumber, label, status }) as CcCreditCard;
-  const cards = [
-    card(1, "1111", null, "Inactive"),
-    card(2, "2222", null),
-    card(3, "3333", "Travel"),
-  ];
-
-  it("names a labelled card, an unlabelled active card by position, and a foreign card by its number", () => {
-    expect(ccHolderCardLabel("3333", cards)).toBe("Travel (3333)");
-    expect(ccHolderCardLabel("2222", cards)).toBe("Card 1 (2222)");
-    expect(ccHolderCardLabel("1111", cards)).toBe("Inactive card (1111)");
-    expect(ccHolderCardLabel("9999", cards)).toBe("9999");
   });
 });
 
