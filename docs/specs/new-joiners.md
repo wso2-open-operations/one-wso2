@@ -260,7 +260,7 @@ comes, with no time zone conversion.
 
 #### Onboarding email
 
-Four endpoints on `new-joiners/{candidateVacancyId}/onboarding-email`, all **admin only**, as above.
+Four endpoints on `new-joiners/{candidateVacancyId}/onboarding-email`, open to People Ops admins and to the recruiter named on that new joiner's template. Any other recruitment member gets `403` "You are not this new joiner's recruiter", and an ID that isn't a new joiner gets `404`.
 Each finds the joiner with the list's own query plus the application (`ats:getNewJoiner`), then
 the `onboarding_email_templates` row for `offerCountry` + `employmentType`, then the files in its
 `document_link` folder (the `storage` module). `[FIRST_NAME]`, `[LAST_NAME]` and `[YEAR]` are filled
@@ -400,7 +400,7 @@ bound as values; only rows with a saved or sent email; and no query for an empty
 
 | File | Change |
 |---|---|
-| `src/constants/perspectives.ts` | Add a child `people-onboarding-new-joiners` under Onboarding: "New Joiners", the path above, `requires: ["admin"]`. |
+| `src/constants/perspectives.ts` | Add a child `people-onboarding-new-joiners` under Onboarding: "New Joiners", the path above, `requires: ["admin", "recruitment"]`. |
 | `src/App.tsx` | Add the route `people-ops/onboarding/new-joiners`, which renders `NewJoinersPage`. |
 | `src/config/apiConfig.ts` | Add `newJoiners: ${peopleBackendUrl}/new-joiners` to `peopleServiceUrls`, in the Onboarding block. |
 | `src/features/people-ops/api/peopleOpsTypes.ts` | Add the `NewJoiner` type. |
