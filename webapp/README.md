@@ -1,6 +1,6 @@
 # One App Webapp
 
-Choreolabs' internal cross-perspective portal: a React 19 + TypeScript + Vite single-page app. Sign-in is
+Choreo Labs' internal cross-perspective portal: a React 19 + TypeScript + Vite single-page app. Sign-in is
 Asgardeo, UI is Oxygen UI, and every environment is configured at runtime through `window.config`,
 so one build serves them all.
 

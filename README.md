@@ -1,6 +1,6 @@
 # One App
 
-**One** is Choreolabs' unified internal web experience: a single sign-in and a single app where an
+**One** is Choreo Labs' unified internal web experience: a single sign-in and a single app where an
 employee's role loads the right *perspective* — Me, People Ops, Finance, Sales, Marketing Ops,
 Security and Compliance, and more — instead of a separate app per team.
 
