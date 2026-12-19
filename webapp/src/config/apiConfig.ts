@@ -96,6 +96,16 @@ export const peopleServiceUrls = {
   // POST: send it, once, from what the People App has saved.
   newJoinerOnboardingEmailSend: (candidateVacancyId: number) =>
     `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/onboarding-email/send`,
+  // GET: one new joiner's onboarding documents — personal details, uploaded
+  // files, and who verified them. status is NOT_OPEN until the step opens.
+  newJoinerDocuments: (candidateVacancyId: number) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/documents`,
+  // GET: one uploaded file's bytes, by name.
+  newJoinerDocumentFile: (candidateVacancyId: number, name: string) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/documents/files/${encodeURIComponent(name)}`,
+  // POST: verify the documents. DELETE: undo that.
+  newJoinerDocumentsVerification: (candidateVacancyId: number) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/documents/verification`,
   // POST {nicOrPassport}: who the NIC/Passport belongs to, if anyone — a
   // body rather than a query string, so it stays out of URLs and logs.
   returningEmployee: `${peopleBackendUrl}/employees/returning-employee`,

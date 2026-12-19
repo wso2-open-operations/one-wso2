@@ -74,6 +74,7 @@ const JOINER = {
   startDate: "2027-01-05",
   acceptedOn: "2026-12-10",
   onboardingEmailStatus: null,
+  documentsStatus: null,
 } satisfies NewJoiner;
 
 const EMAIL: OnboardingEmail = {

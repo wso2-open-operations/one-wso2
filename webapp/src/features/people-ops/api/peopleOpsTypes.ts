@@ -435,6 +435,63 @@ export interface NewJoiner {
   acceptedOn: string;
   // Where their onboarding email stands: null until HR saves or sends it.
   onboardingEmailStatus: Exclude<OnboardingEmailStatus, "TEMPLATE"> | null;
+  // Where their documents stand: null until the documents step opens.
+  documentsStatus: DocumentsStatus | null;
+}
+
+// NOT_STARTED: nothing saved. IN_PROGRESS: the joiner is filling it in.
+// READY: submitted, waiting for HR. VERIFIED: HR has verified it.
+export type DocumentsStatus = "NOT_STARTED" | "IN_PROGRESS" | "READY" | "VERIFIED";
+
+// An emergency contact, as the People App's EmergencyContact record.
+export interface CandidateEmergencyContact {
+  name: string;
+  relationship: string;
+  mobile: string;
+  telephone: string | null;
+}
+
+// The personal details a new joiner saved, as the People App's PersonalDetails
+// record. A partial save leaves the required strings "". dob is yyyy-MM-dd.
+export interface CandidatePersonalDetails {
+  title: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  nicOrPassport: string;
+  dob: string;
+  gender: string;
+  nationality: string;
+  personalPhone: string | null;
+  residentNumber: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  stateOrProvince: string | null;
+  postalCode: string | null;
+  country: string | null;
+  // At most four.
+  emergencyContacts: CandidateEmergencyContact[];
+}
+
+// A file a new joiner uploaded.
+export interface NewJoinerDocument {
+  name: string;
+  // Bytes.
+  size: number;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
+  uploadedOn: string;
+}
+
+// What HR sees of a new joiner's documents step. NOT_OPEN: the step hasn't
+// opened yet. verifiedOn is "YYYY-MM-DD HH:mm:ss", UTC.
+export interface NewJoinerDocuments {
+  status: DocumentsStatus | "NOT_OPEN";
+  personalDetails: CandidatePersonalDetails | null;
+  files: NewJoinerDocument[];
+  verifiedBy: string | null;
+  verifiedOn: string | null;
+  recruiter: string | null;
 }
 
 // A file the onboarding email attaches, from its template's storage folder.

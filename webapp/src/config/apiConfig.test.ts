@@ -15,7 +15,7 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parServiceUrls, promotionServiceUrls } from "@config/apiConfig";
+import { parServiceUrls, peopleServiceUrls, promotionServiceUrls } from "@config/apiConfig";
 
 // statusArray's comma must stay unencoded, or the backend won't split it.
 // These pin the exact query string so a switch back to URLSearchParams
@@ -187,5 +187,13 @@ describe("isGitHubOAuthConfigured", () => {
       ONE_WSO2_GITHUB_OAUTH_REDIRECT_URL: FLAT_REDIRECT_URL,
     });
     expect(isGitHubOAuthConfigured()).toBe(true);
+  });
+});
+
+describe("peopleServiceUrls.newJoinerDocumentFile", () => {
+  it("encodes the file name in its URL", () => {
+    expect(peopleServiceUrls.newJoinerDocumentFile(7, "Jane Doe #2.pdf")).toMatch(
+      /\/new-joiners\/7\/documents\/files\/Jane%20Doe%20%232\.pdf$/,
+    );
   });
 });

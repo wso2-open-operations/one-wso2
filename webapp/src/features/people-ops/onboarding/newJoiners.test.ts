@@ -48,6 +48,7 @@ function joiner(overrides: Partial<NewJoiner>): NewJoiner {
     startDate: "2027-01-05",
     acceptedOn: "2026-12-10",
     onboardingEmailStatus: null,
+    documentsStatus: null,
     ...overrides,
   };
 }
