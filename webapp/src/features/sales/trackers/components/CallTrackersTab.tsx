@@ -35,6 +35,7 @@ import {
 } from "@wso2/oxygen-ui";
 import { CopyIcon, ExternalLinkIcon, FileTextIcon, PlayIcon } from "@wso2/oxygen-ui-icons-react";
 import { describeError } from "../../util/salesError";
+import { TRACKERS_PATH } from "../../util/salesPaths";
 import { formatOffset } from "../../api/salesTypes";
 import { libraryPath, smartSearchSourceName } from "../../smartSearch/smartSearchPaths";
 import { useSmartSearchSources } from "../../smartSearch/api/useSmartSearch";
@@ -201,6 +202,15 @@ function TrackerCard({
             · {entry.count} {entry.count === 1 ? "mention" : "mentions"} in this call
           </Typography>
         </Typography>
+        <Link
+          component={RouterLink}
+          to={`${TRACKERS_PATH}?tracker=${tracker.id}`}
+          variant="caption"
+          underline="hover"
+          sx={{ fontWeight: 700 }}
+        >
+          All {tracker.name} calls in Trackers →
+        </Link>
         <Stack direction="row" spacing={1} sx={{ ml: "auto", alignItems: "center" }}>
           <Typography variant="overline" color="text.secondary">
             Said by

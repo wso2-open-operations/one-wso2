@@ -105,8 +105,10 @@ describe("CallTrackersTab", () => {
     expect(marked).toEqual(["Kong", "Kong", "Kong Gateway"]);
     expect(within(section).getAllByText(/^Prospect · Jane Doe$/, { selector: ".MuiChip-label" })).toHaveLength(2);
     expect(within(section).getAllByText(/^Choreo Labs · Priya$/, { selector: ".MuiChip-label" })).toHaveLength(1);
-    // The Trackers page is not part of this tab: no link to it.
-    expect(within(section).queryByRole("link", { name: /Trackers/ })).not.toBeInTheDocument();
+    expect(within(section).getByRole("link", { name: /All Kong calls in Trackers/ })).toHaveAttribute(
+      "href",
+      "/sales/trackers?tracker=1",
+    );
   });
 
   it("counts the trackers, mentions and what the customer said", () => {

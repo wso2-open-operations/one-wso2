@@ -21,15 +21,15 @@
 // Keys are scoped to the signed-in subject, as the other Sales hooks are.
 
 import { useCallback, useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { isEchoBackendConfigured } from "@config/apiConfig";
 import { isPreviewEnabled } from "@config/previewFeatures";
 import { salesRetry } from "../../util/salesError";
-import type { CallTrackers } from "../types";
-import { httpTrackersClient, type TrackersClient } from "./trackersClient";
+import type { CallTrackers, NewTracker, Tracker, TrackerCalls, TrackerChange, TrackerList } from "../types";
+import { httpTrackersClient, type TrackerCallsQuery, type TrackersClient } from "./trackersClient";
 
 /** Whether Smart Trackers is on: the flag is set and the Echo backend is connected. */
 export function areTrackersOn(): boolean {
@@ -60,6 +60,74 @@ export function useCallTrackers(meetingId: number | null) {
     retry: salesRetry,
   });
   return foldIdentityError(result, subState, retryIdentity);
+}
+
+/** Every tracker, with whether the caller may change them. */
+export function useTrackerList() {
+  const { client, userSub, ready, subState, retryIdentity } = useTrackersBasis();
+  const result = useQuery<TrackerList>({
+    queryKey: ["trackers", userSub],
+    enabled: ready,
+    queryFn: () => client.trackers(),
+    staleTime: 60 * 1000,
+    retry: salesRetry,
+  });
+  return foldIdentityError(result, subState, retryIdentity);
+}
+
+/**
+ * The past calls one tracker came up in. The previous page stays while the next loads, as the
+ * calls list does, so the list does not collapse on every filter click.
+ */
+export function useTrackerCalls(trackerId: number | null, query: TrackerCallsQuery) {
+  const { client, userSub, ready, subState, retryIdentity } = useTrackersBasis();
+  const { page, pageSize, owners, regions } = query;
+  const result = useQuery<TrackerCalls>({
+    queryKey: ["tracker-calls", userSub, trackerId, page, pageSize, owners, regions],
+    enabled: ready && trackerId !== null,
+    queryFn: () => client.trackerCalls(trackerId as number, { page, pageSize, owners, regions }),
+    staleTime: 30 * 1000,
+    refetchOnMount: true,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === trackerId ? previous : undefined,
+    retry: salesRetry,
+  });
+  return foldIdentityError(result, subState, retryIdentity);
+}
+
+/**
+ * Make, change and delete trackers. Each one makes every tracker read stale: a keyword change
+ * rescans past calls on the backend, so the results are looked at again, not kept.
+ */
+function useTrackerMutations() {
+  const { client, userSub } = useTrackersBasis();
+  const qc = useQueryClient();
+  const refresh = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["trackers", userSub] }),
+      qc.invalidateQueries({ queryKey: ["tracker-calls", userSub] }),
+      qc.invalidateQueries({ queryKey: ["call-trackers", userSub] }),
+    ]);
+  };
+  return { client, refresh };
+}
+
+export function useCreateTracker() {
+  const { client, refresh } = useTrackerMutations();
+  return useMutation<Tracker, Error, NewTracker>({ mutationFn: (t) => client.create(t), onSuccess: refresh });
+}
+
+export function useUpdateTracker() {
+  const { client, refresh } = useTrackerMutations();
+  return useMutation<Tracker, Error, { id: number; change: TrackerChange }>({
+    mutationFn: ({ id, change }) => client.update(id, change),
+    onSuccess: refresh,
+  });
+}
+
+export function useDeleteTracker() {
+  const { client, refresh } = useTrackerMutations();
+  return useMutation<void, Error, number>({ mutationFn: (id) => client.remove(id), onSuccess: refresh });
 }
 
 /**

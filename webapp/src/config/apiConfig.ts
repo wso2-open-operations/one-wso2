@@ -3321,6 +3321,17 @@ export const echoServiceUrls = {
     `${echoBackendUrl}/calls/filters${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`,
   // Smart Trackers: the trackers that came up in one call, with each mention.
   callTrackers: (meetingId: number): string => `${echoBackendUrl}/calls/${meetingId}/trackers`,
+  // The trackers; POST makes one.
+  trackers: `${echoBackendUrl}/trackers`,
+  // PATCH changes, DELETE removes.
+  tracker: (trackerId: number): string => `${echoBackendUrl}/trackers/${trackerId}`,
+  // The past calls where one tracker's keywords came up, paged and filtered like the calls list.
+  trackerCalls: (trackerId: number, params: { page: number; pageSize: number; owners: string[]; regions: string[] }): string => {
+    const qs = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+    for (const owner of params.owners) qs.append("owner", owner);
+    for (const region of params.regions) qs.append("region", region);
+    return `${echoBackendUrl}/trackers/${trackerId}/calls?${qs.toString()}`;
+  },
   // POST, no body: the user opened or copied a Flight Deck item from the tracker's tab.
   trackerOpened: (trackerId: number): string => `${echoBackendUrl}/trackers/${trackerId}/opened`,
 };

@@ -15,8 +15,10 @@
 // under the License.
 
 
-// What the Echo backend's Smart Trackers routes return (GET /calls/{meetingId}/trackers). Only
+// What the Echo backend's Smart Trackers routes return. Only
 // what the screens read is declared.
+
+import type { EchoCall } from "../echoCalls/types";
 
 export type TrackerType = "COMPETITOR" | "TOPIC" | "PRODUCT" | "OBJECTION";
 
@@ -70,4 +72,44 @@ export interface CallTracker {
 export interface CallTrackers {
   meetingId: number;
   trackers: CallTracker[];
+}
+
+/** GET /trackers: every tracker, the ones switched off too, and whether the caller may change them. */
+export interface TrackerList {
+  trackers: Tracker[];
+  /** Whether the caller is a tracker admin: may make, change, switch off and delete trackers. */
+  canManage: boolean;
+}
+
+/** What a new tracker is made from. */
+export interface NewTracker {
+  name: string;
+  type: TrackerType;
+  keywords: string[];
+  exclusions?: string[];
+}
+
+/** What changes of a tracker; a field left out is kept, and a list replaces the whole list. */
+export interface TrackerChange {
+  name?: string;
+  type?: TrackerType;
+  keywords?: string[];
+  exclusions?: string[];
+  active?: boolean;
+}
+
+/** One call of a tracker's page: the call as the calls list has it, with the tracker's mentions. */
+export interface TrackerCall extends EchoCall {
+  mentionCount: number;
+  /** The first few; the call's own Trackers tab has them all. */
+  mentions: TrackerMention[];
+}
+
+/** GET /trackers/{id}/calls */
+export interface TrackerCalls {
+  tracker: Tracker;
+  count: number;
+  /** The date of the oldest call whose transcript has been checked for the tracker; null when not known. */
+  coveredSince: string | null;
+  calls: TrackerCall[];
 }
