@@ -3319,6 +3319,10 @@ export const echoServiceUrls = {
   // offered (the top matches by name), for the search-as-you-type picker.
   callFilters: (q: string): string =>
     `${echoBackendUrl}/calls/filters${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`,
+  // Smart Trackers: the trackers that came up in one call, with each mention.
+  callTrackers: (meetingId: number): string => `${echoBackendUrl}/calls/${meetingId}/trackers`,
+  // POST, no body: the user opened or copied a Flight Deck item from the tracker's tab.
+  trackerOpened: (trackerId: number): string => `${echoBackendUrl}/trackers/${trackerId}/opened`,
 };
 
 /**

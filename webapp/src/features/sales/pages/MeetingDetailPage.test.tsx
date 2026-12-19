@@ -22,12 +22,14 @@ import type { ReactNode } from "react";
 type Part = { id: number; startTime: string | null; endTime: string | null; state: "ATTACHED" };
 const state: {
   echoConfigured: boolean;
+  trackersOn: boolean;
   recordings: Part[];
   smartNotes: Part[];
   links: Record<string, string | null>;
   callContext: unknown;
 } = {
   echoConfigured: true,
+  trackersOn: false,
   recordings: [],
   smartNotes: [],
   links: {},
@@ -64,6 +66,12 @@ vi.mock("../api/useSalesData", () => ({
 vi.mock("../meddpicc/api/useCallMeddpicc", () => ({
   useCallMeddpicc: () => ({ configured: state.echoConfigured, opportunityId: "006X", insight: { markers: [] } }),
 }));
+// Smart Trackers: on or off as a test says, and what the tab is handed.
+vi.mock("../trackers/api/useTrackers", () => ({
+  areTrackersOn: () => state.trackersOn,
+  useCallTrackers: () => ({ data: { meetingId: 7, trackers: [] }, isLoading: false, error: null, refetch: vi.fn() }),
+}));
+vi.mock("../trackers/components/CallTrackersTab", () => ({ default: () => <div>trackers pane</div> }));
 // Who the caller is to the sales backend, and the re-analysis request, as the page wires them.
 const caller = { isAdmin: false, workEmail: null as string | null, isPending: false };
 const mutateAsync = vi.fn(async () => ({}));
@@ -130,6 +138,7 @@ const renderAt = (path: string) =>
 
 beforeEach(() => {
   state.echoConfigured = true;
+  state.trackersOn = false;
   state.recordings = [];
   state.smartNotes = [];
   state.links = {};
@@ -202,6 +211,31 @@ describe("MeetingDetailPage tabs", () => {
 });
 
 // A call stopped and started again has a recording and notes for each part.
+describe("MeetingDetailPage's Trackers tab", () => {
+  it("is left out while Smart Trackers is off, and its address opens Summary", () => {
+    renderAt("/sales/meetings/7?tab=trackers");
+    expect(screen.queryByRole("tab", { name: "Trackers" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("trackers pane")).not.toBeInTheDocument();
+  });
+
+  it("sits between MEDDPICC and Transcript when it is on, and opens from the URL", () => {
+    state.trackersOn = true;
+    renderAt("/sales/meetings/7?tab=trackers");
+    const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(tabs.slice(0, 4)).toEqual(["Summary", "MEDDPICC", "Trackers", "Transcript"]);
+    expect(screen.getByRole("tab", { name: "Trackers" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("trackers pane")).toBeInTheDocument();
+  });
+
+  it("writes the tab chosen from the bar back to the URL", async () => {
+    state.trackersOn = true;
+    renderAt("/sales/meetings/7");
+    await userEvent.click(screen.getByRole("tab", { name: "Trackers" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/sales/meetings/7?tab=trackers");
+  });
+});
+
 describe("MeetingDetailPage parts", () => {
   it("shows no part choice for a call recorded in one go", () => {
     state.recordings = [part(11)];

@@ -17,8 +17,8 @@
 import type { LetterKey } from "../meddpicc/types";
 
 /** The meeting page's tabs. */
-export type MeetingTab = "summary" | "meddpicc" | "transcript";
-export const MEETING_TABS: readonly MeetingTab[] = ["summary", "meddpicc", "transcript"];
+export type MeetingTab = "summary" | "meddpicc" | "trackers" | "transcript";
+export const MEETING_TABS: readonly MeetingTab[] = ["summary", "meddpicc", "trackers", "transcript"];
 
 /**
  * Where a meeting lives. `tab` opens it on one of its tabs (Summary when left out);
@@ -50,6 +50,9 @@ export const SALES_OVERVIEW_PATH = "/sales/overview";
 
 /** Echo stats, for Sales admins. `?days=` picks the range (7, 30 or 90). */
 export const ECHO_STATS_PATH = "/sales/echo-stats";
+
+/** Echo → Trackers, behind the `smartTrackers` flag. `?tracker=` picks one. */
+export const TRACKERS_PATH = "/sales/trackers";
 
 /** The deal page's tabs. `next-steps` exists only while the `echoNextSteps` flag is on. */
 export type DealTab = "meddpicc" | "next-steps" | "activity" | "history" | "ask";

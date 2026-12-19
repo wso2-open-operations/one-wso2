@@ -1,0 +1,99 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+
+import { describe, expect, it } from "vitest";
+import type { TrackerMention } from "../types";
+import { filterByKeyword, filterBySide, markKeywords } from "./trackerText";
+
+const mention = (over: Partial<TrackerMention>): TrackerMention => ({
+  transcriptName: "t1",
+  line: 1,
+  speaker: "Jane",
+  authorRole: "CUSTOMER",
+  text: "",
+  offsetSeconds: 0,
+  keywords: [],
+  ...over,
+});
+
+describe("markKeywords", () => {
+  it("marks keywords in any case and the pieces join back to the line", () => {
+    const text = "We use KONG, and kong again.";
+    const parts = markKeywords(text, ["Kong"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["KONG", "kong"]);
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+  });
+
+  it("marks the longest keyword as one stretch", () => {
+    const parts = markKeywords("Is Kong Gateway priced per node?", ["Kong", "Kong Gateway"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["Kong Gateway"]);
+  });
+
+  it("leaves a keyword inside a longer word plain, as the backend does not match it", () => {
+    const parts = markKeywords("Kongsberg is a town.", ["Kong"]);
+    expect(parts).toEqual([{ text: "Kongsberg is a town.", match: false }]);
+  });
+
+  it("marks the plural of a single-word keyword", () => {
+    const parts = markKeywords("Our APIs and the API gateways, plus boxes.", ["API", "box"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["APIs", "API", "boxes"]);
+  });
+
+  it("does not mark an occurrence inside an exclusion phrase", () => {
+    const text = "Hong Kong office, but Kong is the rival.";
+    const parts = markKeywords(text, ["Kong"], ["Hong Kong"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["Kong"]);
+    expect(parts.map((p) => p.text).join("")).toBe(text);
+    expect(parts.find((p) => p.match)?.text).toBe("Kong");
+    expect(parts.slice(0, 1)[0]).toEqual({ text: "Hong Kong office, but ", match: false });
+  });
+
+  it("marks a keyword that begins or ends with a symbol", () => {
+    const parts = markKeywords("We write C++ and Node.js.", ["C++", "Node.js"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["C++", "Node.js"]);
+  });
+
+  it("takes regular expression characters as the characters they are", () => {
+    const parts = markKeywords("price (usd) is high", ["(usd)"]);
+    expect(parts.filter((p) => p.match).map((p) => p.text)).toEqual(["(usd)"]);
+  });
+
+  it("returns the whole line when there is nothing to mark", () => {
+    expect(markKeywords("Hello there", [])).toEqual([{ text: "Hello there", match: false }]);
+    expect(markKeywords("", ["Kong"])).toEqual([{ text: "", match: false }]);
+  });
+});
+
+describe("filters", () => {
+  const list = [
+    mention({ line: 1, authorRole: "CUSTOMER", keywords: ["Kong"] }),
+    mention({ line: 2, authorRole: "WSO2", keywords: ["Kong Gateway"] }),
+    mention({ line: 3, authorRole: "UNKNOWN", keywords: ["Kong"] }),
+  ];
+
+  it("by side keeps one side, or everyone", () => {
+    expect(filterBySide(list, "ALL")).toHaveLength(3);
+    expect(filterBySide(list, "CUSTOMER").map((m) => m.line)).toEqual([1]);
+    expect(filterBySide(list, "WSO2").map((m) => m.line)).toEqual([2]);
+  });
+
+  it("by keyword keeps the lines that hold it, or all when none is picked", () => {
+    expect(filterByKeyword(list, null)).toHaveLength(3);
+    expect(filterByKeyword(list, "Kong").map((m) => m.line)).toEqual([1, 3]);
+    expect(filterByKeyword(list, "Nope")).toEqual([]);
+  });
+});
