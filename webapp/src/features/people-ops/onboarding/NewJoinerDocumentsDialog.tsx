@@ -56,10 +56,15 @@ export default function NewJoinerDocumentsDialog({
   const [last, setLast] = useState(joiner);
   if (joiner !== null && joiner !== last) setLast(joiner);
   const shown = joiner ?? last;
-  // One panel per joiner, so nothing shown for one carries over to another.
+  // Each opening gets its own panel, so a reopened dialog starts clean: no old
+  // error, viewer or question, and the documents are asked for again.
+  const [opening, setOpening] = useState({ open: joiner !== null, count: 0 });
+  if ((joiner !== null) !== opening.open) {
+    setOpening({ open: joiner !== null, count: opening.count + (joiner !== null ? 1 : 0) });
+  }
   return (
     <NewJoinerDocumentsPanel
-      key={shown?.candidateVacancyId ?? "none"}
+      key={`${shown?.candidateVacancyId ?? "none"}-${opening.count}`}
       joiner={shown}
       open={joiner !== null}
       onClose={onClose}
@@ -76,7 +81,8 @@ function NewJoinerDocumentsPanel({
   open: boolean;
   onClose: () => void;
 }) {
-  const id = joiner?.candidateVacancyId ?? null;
+  // Nothing is asked for while the dialog is closed, even if it still shows a joiner.
+  const id = open ? (joiner?.candidateVacancyId ?? null) : null;
   const documents = useNewJoinerDocuments(id);
   const verify = useVerifyDocuments(id);
   const undo = useUndoVerification(id);

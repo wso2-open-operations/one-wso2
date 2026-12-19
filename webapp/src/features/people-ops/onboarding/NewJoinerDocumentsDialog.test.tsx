@@ -60,6 +60,7 @@ vi.mock("@features/finance/components/ReceiptViewer", () => ({
     ),
 }));
 
+const { peopleServiceUrls } = await import("@config/apiConfig");
 const { default: NewJoinerDocumentsDialog } = await import("./NewJoinerDocumentsDialog");
 
 const JOINER = {
@@ -179,6 +180,28 @@ describe("the header", () => {
   });
 });
 
+describe("closing and reopening", () => {
+  it("asks for nothing while closed, and again on each opening, with no old error", async () => {
+    mutations.verify.mutateAsync.mockRejectedValue(
+      new HttpError("https://people.test/v", 409, JSON.stringify({ message: "The documents aren't ready to verify." })),
+    );
+    state.data = DOCUMENTS;
+    const { rerender } = render(<NewJoinerDocumentsDialog joiner={JOINER} onClose={vi.fn()} />);
+    await userEvent.click(button("Mark as verified"));
+    expect(await within(dialog()).findByRole("alert")).toBeInTheDocument();
+
+    state.asked = [];
+    rerender(<NewJoinerDocumentsDialog joiner={null} onClose={vi.fn()} />);
+    expect(state.asked.length).toBeGreaterThan(0);
+    expect(state.asked.every((id) => id === null)).toBe(true);
+
+    state.asked = [];
+    rerender(<NewJoinerDocumentsDialog joiner={JOINER} onClose={vi.fn()} />);
+    expect(state.asked).toContain(42);
+    expect(within(dialog()).queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 describe("a step that isn't open", () => {
   it("says the onboarding email hasn't been sent, with nothing to verify", () => {
     open({ ...DOCUMENTS, status: "NOT_OPEN", personalDetails: null, files: [], recruiter: null });
@@ -239,6 +262,29 @@ describe("files", () => {
     );
     await userEvent.click(within(viewer).getByRole("button", { name: "Close viewer", hidden: true }));
     expect(screen.queryByRole("dialog", { name: "Viewer", hidden: true })).not.toBeInTheDocument();
+  });
+
+  it("encodes an awkward file name in the address, and downloads it under the raw name", async () => {
+    const awkward = "My ID #1 100% é.pdf";
+    open({ ...DOCUMENTS, files: [{ name: awkward, size: 10, uploadedOn: "2026-12-19 21:50:34" }] });
+    const encoded = "My%20ID%20%231%20100%25%20%C3%A9.pdf";
+    await userEvent.click(within(file(awkward)).getByRole("button", { name: `View ${awkward}` }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Viewer", hidden: true })).getByRole("button", { name: "Load it", hidden: true }));
+    await waitFor(() => expect(files.fetchDocumentPreview).toHaveBeenCalled());
+    expect(files.fetchDocumentPreview.mock.calls[0]![0]).toBe(peopleServiceUrls.newJoinerDocumentFile(42, awkward));
+    expect(files.fetchDocumentPreview.mock.calls[0]![0]).toMatch(new RegExp(`/new-joiners/42/documents/files/${encoded}$`));
+    files.fetchDocumentPreview.mockReset();
+  });
+
+  it("downloads an awkward file name from its encoded address, saved under the raw name", async () => {
+    const awkward = "My ID #1 100% é.docx";
+    open({ ...DOCUMENTS, files: [{ name: awkward, size: 10, uploadedOn: "2026-12-19 21:50:34" }] });
+    await userEvent.click(within(file(awkward)).getByRole("button", { name: `Download ${awkward}` }));
+    await waitFor(() => expect(files.downloadDocumentFile).toHaveBeenCalled());
+    const [url, token, name] = files.downloadDocumentFile.mock.calls[0]!;
+    expect(url).toBe(peopleServiceUrls.newJoinerDocumentFile(42, awkward));
+    expect(url).toMatch(/\/files\/My%20ID%20%231%20100%25%20%C3%A9\.docx$/);
+    expect([token, name]).toEqual(["tok", awkward]);
   });
 
   it("downloads a DOCX under its own name", async () => {
