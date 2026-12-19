@@ -51,6 +51,9 @@ import type { LetterKey } from "../meddpicc/types";
 import { formatDateTime, splitParticipants } from "../util/salesTime";
 import { hasCallContext, useMeetingCallContext } from "../callContext/api/useCallContext";
 import CallContextCards from "../callContext/components/CallContextCards";
+import { areTrackersOn, useCallTrackers } from "../trackers/api/useTrackers";
+import CallTrackersTab from "../trackers/components/CallTrackersTab";
+import type { TrackerMention } from "../trackers/types";
 
 /** Stands in for the recording of a meeting listed without recording parts. Never a real part id. */
 const DEFAULT_RECORDING = -1;
@@ -97,6 +100,9 @@ export default function MeetingDetailPage() {
   // another recording asked to switch to it.
   const [chosenRecordingId, setChosenRecordingId] = useState<number | null>(null);
   const [startAt, setStartAt] = useState(0);
+  // Whether that recording plays from startAt at once: a line or a mention asked to hear a
+  // moment, which may be the very start of the part; picking a part by hand does not.
+  const [startPlays, setStartPlays] = useState(false);
 
   const [clockOwner, setClockOwner] = useState(meetingId);
   if (clockOwner !== meetingId) {
@@ -105,6 +111,7 @@ export default function MeetingDetailPage() {
     setDuration(0);
     setChosenRecordingId(null);
     setStartAt(0);
+    setStartPlays(false);
   }
   const { data: meeting, isLoading, error } = useMeeting(validId ? meetingId : null);
   // The tab, the Letter and the moment to open at all live in the URL; read below.
@@ -166,9 +173,10 @@ export default function MeetingDetailPage() {
   );
 
   // Switch to another recording, starting it at a position (0 for its start).
-  const playRecording = (recordingId: number, seconds: number) => {
+  const playRecording = (recordingId: number, seconds: number, play = false) => {
     setChosenRecordingId(recordingId);
     setStartAt(seconds);
+    setStartPlays(play);
     setCurrentTime(0);
     setDuration(0);
   };
@@ -178,13 +186,17 @@ export default function MeetingDetailPage() {
     if (selected === null || place.recordingId === selected.id) {
       playerRef.current?.seekTo(place.offsetSeconds);
     } else {
-      playRecording(place.recordingId, place.offsetSeconds);
+      playRecording(place.recordingId, place.offsetSeconds, true);
     }
   };
 
   // The call's MEDDPICC: the strip above the columns, the MEDDPICC tab, and the evidence
   // markers on the timeline all read this one answer.
   const call = useCallMeddpicc(meeting);
+  // Smart Trackers: where the chosen keywords came up in this call. Asked for once the call is
+  // known and the tab is on; the answer is cached per call, so switching back is not a refetch.
+  const trackersOn = areTrackersOn();
+  const trackers = useCallTrackers(trackersOn && meeting ? meetingId : null);
   // Analyse again, from the MEDDPICC tab, for an admin or the call's host, as far as this
   // app can tell. The backend also lets the Opportunity owner in, and is the one that decides.
   const gate = useSalesGate();
@@ -218,7 +230,9 @@ export default function MeetingDetailPage() {
     ? (requestedTab as MeetingTab)
     : "summary";
   // Without the MEDDPICC backend there is no MEDDPICC tab to open.
-  const tab: MeetingTab = asked === "meddpicc" && !call.configured ? "summary" : asked;
+  // Likewise without Smart Trackers there is no Trackers tab.
+  const tab: MeetingTab =
+    (asked === "meddpicc" && !call.configured) || (asked === "trackers" && !trackersOn) ? "summary" : asked;
   const rawLetter = searchParams.get("letter");
   const focusLetter =
     tab === "meddpicc" && rawLetter && (LETTER_KEYS as readonly string[]).includes(rawLetter)
@@ -241,6 +255,14 @@ export default function MeetingDetailPage() {
   // A circle in the strip opens the MEDDPICC tab at its Letter.
   const openLetter = (letter: LetterKey) => show("meddpicc", letter);
   const seek = (seconds: number) => playerRef.current?.seekTo(seconds);
+  // A tracker mention counts its second from the call's start, as a quote on a deal does: the
+  // recording that moment falls in opens there, and a moment between parts plays where it is.
+  const seekMention = (mention: TrackerMention) => {
+    const place = placeSecond(mention.offsetSeconds, recordings, DEFAULT_RECORDING, meeting?.recordings);
+    if (place) seekLine(place);
+    // Between two recordings nothing was recorded: say so, and leave playback where it is.
+    else showError("That moment is not in any recording of this call.");
+  };
 
   const forbidden = isForbidden(error);
   const participants = splitParticipants(meeting?.internalParticipants);
@@ -317,6 +339,9 @@ export default function MeetingDetailPage() {
                     next to the account of it, and the word-for-word record comes last. Left
                     out when the MEDDPICC backend is not configured. */}
                 {call.configured && <Tab value="meddpicc" label="MEDDPICC" />}
+                {/* After the analysis and before the word-for-word record: where the chosen
+                    keywords came up. Left out without Smart Trackers. */}
+                {trackersOn && <Tab value="trackers" label="Trackers" />}
                 <Tab value="transcript" label="Transcript" />
               </Tabs>
 
@@ -399,6 +424,16 @@ export default function MeetingDetailPage() {
                 />
               )}
 
+              {tab === "trackers" && trackersOn && (
+                <CallTrackersTab
+                  data={trackers.data}
+                  isLoading={trackers.isLoading}
+                  error={trackers.error}
+                  onRetry={() => void trackers.refetch()}
+                  onSeek={seekMention}
+                />
+              )}
+
               {tab === "transcript" && (
                 <TranscriptPanel
                   sections={sections}
@@ -445,6 +480,7 @@ export default function MeetingDetailPage() {
                 meetingId={meeting.meetingId}
                 recordingId={selected?.id}
                 startAt={playerStartAt}
+                playOnStart={chosenRecordingId !== null && startPlays}
                 onTimeUpdate={setCurrentTime}
                 onDurationChange={setDuration}
               />

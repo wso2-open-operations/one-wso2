@@ -50,6 +50,11 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
    * names a moment (?t=): a quote on a deal opens the call at the second it was said.
    */
   startAt?: number;
+  /**
+   * Play from `startAt` once the recording loads, even when that is its very start (0). Set when
+   * a line or a keyword mention asked to hear a moment; left off when a recording is only picked.
+   */
+  playOnStart?: boolean;
   /** Called as playback proceeds, so a transcript can mark the current line. */
   onTimeUpdate?: (seconds: number) => void;
   /**
@@ -59,13 +64,25 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
    * the last person stopped talking, which is not where the recording ends.
    */
   onDurationChange?: (seconds: number) => void;
-}>(function RecordingPlayer({ meetingId, recordingId, startAt, onTimeUpdate, onDurationChange }, ref) {
+}>(function RecordingPlayer({ meetingId, recordingId, startAt, playOnStart, onTimeUpdate, onDurationChange }, ref) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  // Position to restore after a re-minted URL reloads the element, or to start from when
+  // the page asked for one. 0 means nothing to do. The player is remounted per recording,
+  // so startAt is read once, here.
+  const resumeAtRef = useRef(startAt ?? 0);
+  // Whether to play from that position even when it is 0.
+  const playOnLoadRef = useRef(playOnStart ?? false);
 
   useImperativeHandle(ref, () => ({
     seekTo: (seconds: number) => {
       const video = videoRef.current;
-      if (!video) return;
+      if (!video) {
+        // Not loaded yet (the player shows a skeleton until it knows where the recording is):
+        // remembered, and applied with the position above once the metadata is read.
+        resumeAtRef.current = seconds;
+        playOnLoadRef.current = true;
+        return;
+      }
       video.currentTime = seconds;
       // Playing on seek is the behaviour a reader expects from clicking a line: they asked
       // to hear that part, not to park the playhead on it.
@@ -80,10 +97,6 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
   // rather than blaming the viewer for a token they never saw.
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const retriedRef = useRef(false);
-  // Position to restore after a re-minted URL reloads the element, or to start from when
-  // the page asked for one. 0 means nothing to do. The player is remounted per recording,
-  // so startAt is read once, here.
-  const resumeAtRef = useRef(startAt ?? 0);
 
   /**
    * Recover from a token that expired mid-playback.
@@ -182,9 +195,10 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
           // A reload caused by a re-minted URL discards the position. Restore it here
           // rather than from the error handler, so it applies to whichever load actually
           // happened instead of the one that handler expected.
-          if (resumeAtRef.current > 0) {
+          if (resumeAtRef.current > 0 || playOnLoadRef.current) {
             const at = resumeAtRef.current;
             resumeAtRef.current = 0;
+            playOnLoadRef.current = false;
             video.currentTime = at;
             // Told directly rather than left to the timeupdate event: the transcript marks
             // its line from this, and should do so even where the browser refuses to play.

@@ -1,0 +1,472 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+
+import { useState } from "react";
+import { Link as RouterLink } from "react-router";
+import {
+  alpha,
+  Alert,
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  Link,
+  Paper,
+  Skeleton,
+  Stack,
+  ToggleButton,
+  ToggleButtonGroup,
+  Tooltip,
+  Typography,
+} from "@wso2/oxygen-ui";
+import { CopyIcon, ExternalLinkIcon, FileTextIcon, PlayIcon } from "@wso2/oxygen-ui-icons-react";
+import { describeError } from "../../util/salesError";
+import { formatOffset } from "../../api/salesTypes";
+import { libraryPath, smartSearchSourceName } from "../../smartSearch/smartSearchPaths";
+import { useSmartSearchSources } from "../../smartSearch/api/useSmartSearch";
+import { writeToClipboard } from "../../smartSearch/util/libraryCopyText";
+import type { CallTracker, CallTrackers, TrackerMention, TrackerType } from "../types";
+import { useTrackerOpened } from "../api/useTrackers";
+import { topMaterials } from "../util/relatedMaterials";
+import { filterByKeyword, filterBySide, markKeywords, ROLE_LABEL, type SideFilter } from "../util/trackerText";
+
+/** Chip groups on the tab, in this order; a type with no tracker in the call is not shown. */
+const TYPE_GROUPS: readonly { type: TrackerType; label: string }[] = [
+  { type: "COMPETITOR", label: "Competitors" },
+  { type: "PRODUCT", label: "Products" },
+  { type: "TOPIC", label: "Topics" },
+  { type: "OBJECTION", label: "Objections" },
+];
+
+/** A dot colour per tracker so a chip and its place on the page read together; they repeat after eight. */
+const DOT_COLORS = ["#FF3900", "#7C5CFF", "#2BB3A3", "#F5A524", "#2F5BD3", "#D6336C", "#5C940D", "#868E96"];
+
+/**
+ * The call page's Trackers tab. A chip per tracker whose keywords came up in this call (grouped by
+ * type, with its mention count) picks one; its card lists every mention (when, who said it, the
+ * line with the keyword marked) with a way to play the recording from that moment, and a link to
+ * every call the tracker found in Trackers. Beside it, the Flight Deck items that come up for the
+ * picked tracker's keyword, found through the Ask Sales search for the tracker on show only, so
+ * opening a call searches once, not for every keyword on it.
+ *
+ * Matching is by words, not meaning, so the tab says so where nothing came up; and a call's
+ * mentions arrive a few minutes after its transcript does.
+ */
+export default function CallTrackersTab({
+  data,
+  isLoading,
+  error,
+  onRetry,
+  onSeek,
+}: {
+  data: CallTrackers | undefined;
+  isLoading: boolean;
+  error: unknown;
+  onRetry?: () => void;
+  /** Plays the recording from a mention's moment. */
+  onSeek: (mention: TrackerMention) => void;
+}) {
+  const [pickedId, setPickedId] = useState<number | null>(null);
+  const [side, setSide] = useState<SideFilter>("ALL");
+
+  if (isLoading) {
+    return (
+      <Stack spacing={1}>
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} variant="text" />
+        ))}
+      </Stack>
+    );
+  }
+  if (error) {
+    return (
+      <Alert
+        severity="error"
+        action={
+          onRetry ? (
+            <Button color="inherit" size="small" onClick={onRetry}>
+              Retry
+            </Button>
+          ) : undefined
+        }
+      >
+        {describeError(error)}
+      </Alert>
+    );
+  }
+  const trackers = data?.trackers ?? [];
+  if (trackers.length === 0) {
+    return (
+      <Typography variant="body2" color="text.secondary">
+        None of the tracked keywords came up in this call. Trackers match the words that are listed,
+        not what was meant, and a new call shows its mentions a few minutes after its transcript is ready.
+      </Typography>
+    );
+  }
+
+  const picked = trackers.find((t) => t.tracker.id === pickedId) ?? trackers[0];
+  const colorOf = (entry: CallTracker) => DOT_COLORS[trackers.indexOf(entry) % DOT_COLORS.length];
+  const mentionTotal = trackers.reduce((n, t) => n + t.count, 0);
+  const byCustomer = trackers.reduce((n, t) => n + t.mentions.filter((m) => m.authorRole === "CUSTOMER").length, 0);
+
+  return (
+    <Stack spacing={2.5}>
+      <Typography variant="body2" color="text.secondary">
+        <b>{trackers.length}</b> {trackers.length === 1 ? "tracker" : "trackers"} · <b>{mentionTotal}</b>{" "}
+        {mentionTotal === 1 ? "mention" : "mentions"} · <b>{byCustomer}</b> by the {ROLE_LABEL.CUSTOMER.toLowerCase()}
+      </Typography>
+
+      <Stack direction="row" sx={{ flexWrap: "wrap", gap: 2.5 }}>
+        {TYPE_GROUPS.map(({ type, label }) => {
+          const group = trackers.filter((t) => t.tracker.type === type);
+          if (group.length === 0) return null;
+          return (
+            <Stack key={type} spacing={0.75}>
+              <Typography variant="overline" color="text.secondary" sx={{ lineHeight: 1.5 }}>
+                {label}
+              </Typography>
+              <Stack direction="row" sx={{ flexWrap: "wrap", gap: 1 }}>
+                {group.map((entry) => (
+                  <Chip
+                    key={entry.tracker.id}
+                    label={`${entry.tracker.name} · ${entry.count}`}
+                    icon={
+                      <Box
+                        component="span"
+                        sx={{ width: 8, height: 8, borderRadius: "2px", bgcolor: entry === picked ? "common.white" : colorOf(entry), ml: "10px !important" }}
+                      />
+                    }
+                    color={entry === picked ? "primary" : "default"}
+                    variant={entry === picked ? "filled" : "outlined"}
+                    onClick={() => setPickedId(entry.tracker.id)}
+                    aria-pressed={entry === picked}
+                    aria-label={`${entry.tracker.name} tracker, ${entry.count} ${entry.count === 1 ? "mention" : "mentions"}`}
+                  />
+                ))}
+              </Stack>
+            </Stack>
+          );
+        })}
+      </Stack>
+
+      <Stack direction="row" sx={{ flexWrap: "wrap", gap: 2.5, alignItems: "flex-start" }}>
+        <Box sx={{ flex: "1 1 460px", minWidth: 0 }}>
+          {/* Keyed so the keyword filter starts over for each tracker, and for each call. */}
+          <TrackerCard key={`${data?.meetingId}-${picked.tracker.id}`} entry={picked} side={side} onSide={setSide} onSeek={onSeek} />
+        </Box>
+        <Box sx={{ flex: "1 1 320px", maxWidth: 480, minWidth: 0 }}>
+          <RelatedMaterials key={picked.tracker.id} entry={picked} />
+        </Box>
+      </Stack>
+    </Stack>
+  );
+}
+
+/** One tracker's mentions in the call, with who said it and, when it has several, a keyword filter. */
+function TrackerCard({
+  entry,
+  side,
+  onSide,
+  onSeek,
+}: {
+  entry: CallTracker;
+  side: SideFilter;
+  onSide: (side: SideFilter) => void;
+  onSeek: (mention: TrackerMention) => void;
+}) {
+  const { tracker, keywords, mentions } = entry;
+  const [keyword, setKeyword] = useState<string | null>(null);
+  const shown = filterBySide(filterByKeyword(mentions, keyword), side);
+
+  return (
+    <Paper variant="outlined" component="section" aria-label={`${tracker.name} tracker`} sx={{ overflow: "hidden" }}>
+      <Stack direction="row" sx={{ flexWrap: "wrap", alignItems: "center", gap: 1.5, px: 2.5, py: 1.75 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
+          {tracker.name}{" "}
+          <Typography component="span" variant="body2" color="text.secondary">
+            · {entry.count} {entry.count === 1 ? "mention" : "mentions"} in this call
+          </Typography>
+        </Typography>
+        <Stack direction="row" spacing={1} sx={{ ml: "auto", alignItems: "center" }}>
+          <Typography variant="overline" color="text.secondary">
+            Said by
+          </Typography>
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={side}
+            onChange={(_, next: SideFilter | null) => {
+              if (next !== null) onSide(next);
+            }}
+            aria-label="Who said it"
+            sx={{ "& .MuiToggleButton-root": { textTransform: "none", px: 1.5 } }}
+          >
+            <ToggleButton value="ALL">Everyone</ToggleButton>
+            <ToggleButton value="CUSTOMER">{ROLE_LABEL.CUSTOMER}</ToggleButton>
+            <ToggleButton value="WSO2">{ROLE_LABEL.WSO2}</ToggleButton>
+          </ToggleButtonGroup>
+        </Stack>
+      </Stack>
+
+      {keywords.length > 1 && (
+        <Stack direction="row" sx={{ flexWrap: "wrap", gap: 0.5, px: 2.5, pb: 1.5 }}>
+          {keywords.map((k) => (
+            <Chip
+              key={k.keyword}
+              size="small"
+              label={`${k.keyword} · ${k.count}`}
+              color={keyword === k.keyword ? "primary" : "default"}
+              variant={keyword === k.keyword ? "filled" : "outlined"}
+              onClick={() => setKeyword(keyword === k.keyword ? null : k.keyword)}
+              aria-pressed={keyword === k.keyword}
+            />
+          ))}
+        </Stack>
+      )}
+
+      {shown.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" sx={{ px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
+          No mention matches this filter.
+        </Typography>
+      ) : (
+        shown.map((mention) => (
+          <MentionRow key={`${mention.transcriptName}:${mention.line}`} mention={mention} exclusions={tracker.exclusions ?? []} onSeek={onSeek} />
+        ))
+      )}
+    </Paper>
+  );
+}
+
+function MentionRow({
+  mention,
+  exclusions,
+  onSeek,
+}: {
+  mention: TrackerMention;
+  exclusions: readonly string[];
+  onSeek: (mention: TrackerMention) => void;
+}) {
+  const customer = mention.authorRole === "CUSTOMER";
+  const role = mention.authorRole !== "UNKNOWN" ? ROLE_LABEL[mention.authorRole] : null;
+  return (
+    <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start", px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
+      <Button
+        variant="outlined"
+        color="inherit"
+        size="small"
+        onClick={() => onSeek(mention)}
+        aria-label={`Play from ${formatOffset(mention.offsetSeconds)}, ${mention.speaker}`}
+        startIcon={<PlayIcon size={10} />}
+        sx={{ flexShrink: 0, fontFamily: "monospace", fontWeight: 600, minWidth: 0 }}
+      >
+        {formatOffset(mention.offsetSeconds)}
+      </Button>
+      <Stack spacing={1} sx={{ minWidth: 0, flex: 1, alignItems: "flex-start" }}>
+        <Chip
+          size="small"
+          color={customer ? "warning" : "info"}
+          variant="outlined"
+          label={role ? `${role} · ${mention.speaker}` : mention.speaker}
+          sx={{ height: 22, fontSize: "0.68rem", fontWeight: 700, letterSpacing: 0.4, textTransform: "uppercase" }}
+        />
+        <Typography variant="body1" sx={{ overflowWrap: "anywhere", lineHeight: 1.55 }}>
+          {markKeywords(mention.text, mention.keywords, exclusions).map((part, i) =>
+            part.match ? (
+              <Box
+                key={i}
+                component="mark"
+                sx={(theme) => ({
+                  bgcolor: alpha(theme.palette.warning.main, 0.35),
+                  color: "inherit",
+                  borderRadius: 0.5,
+                  px: 0.5,
+                  boxShadow: `inset 0 -2px 0 ${theme.palette.warning.main}`,
+                })}
+              >
+                {part.text}
+              </Box>
+            ) : (
+              <span key={i}>{part.text}</span>
+            ),
+          )}
+        </Typography>
+      </Stack>
+    </Stack>
+  );
+}
+
+/**
+ * "From Flight Deck": the top items of the Ask Sales search for the tracker's keyword, each to
+ * open or to copy a link to, and a way on to the full search. The search is for the first keyword
+ * that came up, which is the tracker's most telling one as it lists them.
+ */
+function RelatedMaterials({ entry }: { entry: CallTracker }) {
+  const sourceName = smartSearchSourceName();
+  const keyword = entry.keywords[0]?.keyword ?? entry.tracker.name;
+  const search = useSmartSearchSources(keyword);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const reportOpened = useTrackerOpened();
+  const materials = topMaterials(search.data);
+
+  const copy = async (documentId: string, link: string) => {
+    setCopyError(null);
+    try {
+      await writeToClipboard(link);
+    } catch (error) {
+      // The document id is enough to trace it; the link itself stays out of the log.
+      console.warn("Trackers tab: copying a Flight Deck link failed", { documentId, error: describeError(error) });
+      setCopied(null);
+      setCopyError(`The link could not be copied. ${describeError(error)}`);
+      return;
+    }
+    setCopied(documentId);
+    // Counted once the link is on the clipboard, and not waited for: a failed report must not
+    // undo a copy that worked.
+    reportOpened(entry.tracker.id);
+  };
+
+  return (
+    <Paper variant="outlined" component="aside" aria-label={`From ${sourceName}`} sx={{ p: 2.5 }}>
+      <Stack spacing={2}>
+        <Stack direction="row" spacing={1.25} sx={{ alignItems: "center" }}>
+          <Box
+            sx={{
+              width: 28,
+              height: 28,
+              borderRadius: 1,
+              bgcolor: "#121E3B",
+              color: "#FF5800",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontWeight: 800,
+              fontSize: 13,
+            }}
+          >
+            {sourceName.charAt(0)}
+          </Box>
+          <Box>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+              From {sourceName}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Matched to <b>{keyword}</b>
+              {!search.isLoading && !search.error && materials.length > 0
+                ? ` · ${materials.length} ${materials.length === 1 ? "resource" : "resources"}`
+                : ""}
+            </Typography>
+          </Box>
+        </Stack>
+
+        {search.isLoading ? (
+          <Stack spacing={1}>
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} variant="rounded" height={56} />
+            ))}
+          </Stack>
+        ) : search.error ? (
+          <Typography variant="body2" color="text.secondary">
+            {sourceName} search is not available right now.
+          </Typography>
+        ) : materials.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            Nothing found for “{keyword}” in {sourceName}.
+          </Typography>
+        ) : (
+          <Stack spacing={1}>
+            {materials.map((m, i) => (
+              <Stack
+                key={m.documentId}
+                direction="row"
+                spacing={1.5}
+                sx={(theme) => ({
+                  alignItems: "center",
+                  minWidth: 0,
+                  p: 1.25,
+                  borderRadius: 1.5,
+                  border: i === 0 ? 1.5 : 1,
+                  borderColor: i === 0 ? "primary.main" : "divider",
+                  bgcolor: i === 0 ? alpha(theme.palette.primary.main, 0.06) : "transparent",
+                })}
+              >
+                <Box
+                  sx={{
+                    flex: "0 0 36px",
+                    height: 36,
+                    borderRadius: 1,
+                    bgcolor: "action.hover",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <FileTextIcon size={16} />
+                </Box>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
+                    {m.title}
+                  </Typography>
+                  {m.kind && (
+                    <Typography variant="caption" color="text.secondary">
+                      {m.kind}
+                    </Typography>
+                  )}
+                </Box>
+                <Tooltip title={copied === m.documentId ? "Copied" : "Copy link"}>
+                  <IconButton
+                    size="small"
+                    onClick={() => void copy(m.documentId, m.link)}
+                    aria-label={`Copy link to ${m.title}`}
+                  >
+                    <CopyIcon size={16} />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title={`Open in ${sourceName}`}>
+                  <IconButton
+                    size="small"
+                    component="a"
+                    href={m.link}
+                    onClick={() => reportOpened(entry.tracker.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${m.title} in ${sourceName}`}
+                  >
+                    <ExternalLinkIcon size={16} />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            ))}
+          </Stack>
+        )}
+
+        {copyError && (
+          <Alert severity="error" onClose={() => setCopyError(null)}>
+            {copyError}
+          </Alert>
+        )}
+
+        <Typography variant="caption" color="text.secondary">
+          Not the right match?{" "}
+          <Link component={RouterLink} to={libraryPath(keyword)} underline="hover">
+            Search {sourceName} for “{keyword}”
+          </Link>
+        </Typography>
+      </Stack>
+    </Paper>
+  );
+}

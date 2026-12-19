@@ -163,6 +163,14 @@ export type PreviewFeature =
    */
   | "aiSalesJourney"
   /**
+   * Sales → Echo → Smart Trackers: the Trackers tab on each call (where the keywords Sales Enablement
+   * chose came up, who said them, when, with related Flight Deck items) and the Trackers page.
+   * Needs the Echo backend's trackers routes and transcript scan. With the flag off the tab, the page
+   * and its menu row do not show and the page's address does not exist. Held back while the keywords
+   * are agreed with Sales Enablement and the scan is checked on staging.
+   */
+  | "smartTrackers"
+  /**
    * Sales → Echo Next Steps: the Next steps tab on an opportunity (a board per owner of a
    * Salesforce Next Step field, its tasks, and the reviewed sync to Salesforce), the lane text
    * and badges under each row of Opportunities, and My next steps on the Overview. With the
