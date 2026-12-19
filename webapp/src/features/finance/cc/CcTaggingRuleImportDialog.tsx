@@ -55,7 +55,7 @@ import { type CcRuleImportResult, useCcImportTaggingRules } from "./useCcMutatio
  */
 type ImportPhase =
   | { kind: "checking" }
-  | { kind: "loadFailed"; error: unknown }
+  | { kind: "loadFailed"; cause: "cards" | "rules"; error: unknown }
   | { kind: "errors"; errors: CsvError[] }
   | { kind: "preview"; steps: CcRuleImportStep[] }
   | { kind: "importing"; sent: number; total: number }
@@ -96,21 +96,27 @@ export function CcTaggingRuleImportDialog({
   const ownCards = useCcOwnCards();
   const rules = useCcTaggingRules();
   const importRules = useCcImportTaggingRules();
-  const [phase, setPhase] = useState<ImportPhase>({ kind: "checking" });
+  const [savedPhase, setPhase] = useState<ImportPhase>({ kind: "checking" });
   const titleId = useId();
 
-  const isChecking = phase.kind === "checking";
   const ownCardsSettled = !ownCards.isLoading && !ownCards.isFetching;
+  // A cards failure holds only while the cards are settled and still failing. A retry can report its fetch a
+  // render after the click, so a check run in between sees the old failure; once the cards are fetched again,
+  // the dialog is back to checking.
+  const cardsFailureIsStale =
+    savedPhase.kind === "loadFailed" && savedPhase.cause === "cards" && !(ownCardsSettled && ownCards.isError);
+  const phase: ImportPhase = cardsFailureIsStale ? { kind: "checking" } : savedPhase;
+  const isChecking = phase.kind === "checking";
 
   /** Reads the file and plans it against the rules as they are now, after the own cards have loaded. */
   const checkFile = useEffectEvent(async (): Promise<ImportPhase> => {
-    if (ownCards.isError) return { kind: "loadFailed", error: ownCards.error };
+    if (ownCards.isError) return { kind: "loadFailed", cause: "cards", error: ownCards.error };
     const ownCardNumbers = ownCards.cards.map((card) => card.ccNumber);
     const read = await readCsvFile(file, { columns: RULE_CSV_COLUMNS, maxBytes: RULE_CSV_MAX_BYTES });
     if (!read.ok) return { kind: "errors", errors: read.errors };
     // Refetched, not the list as loaded: a rule the bill processor added since then must be matched, not added again.
     const refetched = await rules.refetch();
-    if (refetched.isError || !refetched.data) return { kind: "loadFailed", error: refetched.error };
+    if (refetched.isError || !refetched.data) return { kind: "loadFailed", cause: "rules", error: refetched.error };
     const plan = planRuleImport(read.rows, ownCardNumbers, refetched.data);
     return plan.ok ? { kind: "preview", steps: plan.steps } : { kind: "errors", errors: plan.errors };
   });

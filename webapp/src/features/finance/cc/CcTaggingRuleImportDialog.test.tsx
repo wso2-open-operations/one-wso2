@@ -61,14 +61,29 @@ const server = {
   }[],
 };
 
-vi.mock("./useCc", () => ({
-  useCcOwnCards: () => ({
-    ...server.ownCards,
-    cards: server.ownCards.isError ? [] : [{ ccNumber: CARD }],
-    retry: server.retryOwnCards,
-  }),
-  useCcTaggingRules: () => ({ data: server.loadedRules, refetch: server.refetch }),
-}));
+/** Who re-renders when the own cards change while the dialog is open. */
+const ownCardsListeners = new Set<() => void>();
+
+/** Changes the own cards under an open dialog, as the queries behind them would. */
+function setOwnCards(next: Partial<typeof server.ownCards>) {
+  server.ownCards = { ...server.ownCards, ...next };
+  for (const listener of ownCardsListeners) listener();
+}
+
+vi.mock("./useCc", async () => {
+  const { useSyncExternalStore } = await vi.importActual<typeof import("react")>("react");
+  const subscribe = (listener: () => void) => {
+    ownCardsListeners.add(listener);
+    return () => ownCardsListeners.delete(listener);
+  };
+  return {
+    useCcOwnCards: () => {
+      const ownCards = useSyncExternalStore(subscribe, () => server.ownCards);
+      return { ...ownCards, cards: ownCards.isError ? [] : [{ ccNumber: CARD }], retry: server.retryOwnCards };
+    },
+    useCcTaggingRules: () => ({ data: server.loadedRules, refetch: server.refetch }),
+  };
+});
 
 vi.mock("./useCcMutations", () => ({
   useCcImportTaggingRules: () => ({
@@ -224,6 +239,23 @@ describe("CcTaggingRuleImportDialog", () => {
     open(csvFile([], [...RULE_CSV_COLUMNS, "Notes", "Notes"]));
 
     expect(await screen.findByRole("listitem")).toHaveTextContent("Row 1: Unknown column: Notes.");
+  });
+
+  // As when the sign-in identity failed: its retry only asks again, and the cards report the fetch on a later tick.
+  it("Retry after the cards fail to load checks the file once they load", async () => {
+    server.ownCards = { ...server.ownCards, isError: true, error: new Error("Cards are down.") };
+    rulesNow([rule()]);
+    open(csvFile([rowFor(rule(), { Comment: "Airport" })]));
+    expect(await screen.findByText(/Couldn't check the file against your rules\./)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(server.retryOwnCards).toHaveBeenCalledTimes(1);
+    act(() => setOwnCards({ isFetching: true }));
+    act(() => setOwnCards({ isFetching: false, isError: false, error: null }));
+
+    expect(await screen.findByText("1 to update · 0 unchanged")).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn't check the file against your rules\./)).toBeNull();
+    expect(server.retryOwnCards).toHaveBeenCalledTimes(1);
   });
 
   it("offers Retry when the rules can't be loaded", async () => {
