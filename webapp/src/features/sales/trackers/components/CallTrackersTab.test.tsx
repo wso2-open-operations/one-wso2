@@ -211,10 +211,14 @@ describe("CallTrackersTab", () => {
     };
     opened.mockClear();
     writeToClipboard.mockRejectedValueOnce(new Error("Clipboard is blocked"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     renderTab();
     await userEvent.click(screen.getByRole("button", { name: "Copy link to Kong battlecard" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not be copied/);
     expect(opened).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith("Trackers tab: copying a Flight Deck link failed", expect.objectContaining({ documentId: "5" }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("drive.example");
+    warn.mockRestore();
 
     await userEvent.click(screen.getByRole("button", { name: "Copy link to Kong battlecard" }));
     expect(opened).toHaveBeenCalledTimes(1);

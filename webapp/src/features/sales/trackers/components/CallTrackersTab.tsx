@@ -328,6 +328,8 @@ function RelatedMaterials({ entry }: { entry: CallTracker }) {
     try {
       await writeToClipboard(link);
     } catch (error) {
+      // The document id is enough to trace it; the link itself stays out of the log.
+      console.warn("Trackers tab: copying a Flight Deck link failed", { documentId, error: describeError(error) });
       setCopied(null);
       setCopyError(`The link could not be copied. ${describeError(error)}`);
       return;
