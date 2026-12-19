@@ -63,8 +63,8 @@ Everyone who has accepted an offer in the ATS.
 
 [Search name, email or position]   Start date from [11/14/2026]  Start date to [ MM/DD/YYYY ]  (o) Mine only  [Reset]
 
-Candidate   Personal email     Position            Employment type  Type      Country  Location  Start date  Accepted on  Onboarding email
-Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK       Colombo   2027-01-05  2026-12-10   [✉ Preview]
+Candidate   Personal email     Position            Employment type  Type      Country  Location  Start date  Accepted on  Onboarding email  Documents
+Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK       Colombo   2027-01-05  2026-12-10   [✉ Preview] Sent  [Documents] Ready to verify
                                                                                                                  ◂ 1–25 of 40 ▸
 ```
 
@@ -82,6 +82,7 @@ Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK
 | Start date | `hris_offer.offer_start_date` |
 | Accepted on | the date of `hris_offer.offer_updated_on` |
 | Onboarding email | A **Preview** button (named "Preview onboarding email for Jane Doe") that opens the joiner's onboarding email; see below. Beside it, a **Sent** chip (green) once the email was sent, or a **Draft** chip once HR has saved a draft. With nothing saved there is no chip: a "Template" chip would be wrong for joiners whose country and type have no template. From the People App's `recruit` table, not the ATS. |
+| Documents | Empty until the onboarding email is sent (`documentsStatus` is `null`). Then a **Documents** button (named "Open documents for Jane Doe") that opens the Documents dialog, and a chip: **Not started**, **In progress**, **Ready to verify** (warning) or **Verified** (success). From the People App's `recruit` table. See [new-joiners-documents.md](new-joiners-documents.md). |
 
 An empty value shows as "—".
 
@@ -127,7 +128,7 @@ on the rows loaded.
   `masterdata/OrgEntityTab.tsx` does. Changing the dates or the search goes back to the first
   page. If the list shrinks under the current page, show the last page that has rows
   (`lastRealPage`).
-- Rows are not clickable in this version.
+- Rows are not clickable in this version. The Preview and Documents buttons are the only ways in.
 
 ### States
 
@@ -142,6 +143,18 @@ on the rows loaded.
   search hides them all.
 - When either date is set, "Nobody in these dates" and "Nothing matches" add: "Widen the start
   dates to see more."
+
+### Documents
+
+**Documents** opens a dialog titled "Documents", with the joiner's name and the template's recruiter (or "No recruiter") under it and a status chip. It reads `GET new-joiners/{cvId}/documents` fresh every time it opens.
+
+- **Personal details,** read-only, in five groups: Name, Identity, Contact, Address and Emergency contacts. A blank shows as "—".
+- **Files:** each with its size and upload date. **View** opens PDFs and images in the finance receipt viewer; **Download** saves DOCX and XLSX under their own name. Both fetch through the People App with the user's sign-in.
+- **Mark as verified** shows only when the status is `READY`. **Undo verification** shows only when it is `VERIFIED`, and asks first. Both are disabled while their request is pending, so a double-click can't send two. After any failure the dialog reads the documents again, and shows the server's message (a `409`, say) in an error alert.
+- **Verified:** "Verified by … on …", in the same format as the onboarding email's sent time.
+- **Not open:** "The onboarding email hasn't been sent yet", with nothing to verify.
+- **Loading / failed:** a spinner named "Loading the documents"; "Couldn't load the documents." with **Retry**.
+- A verify or undo reads the New Joiners list again, so the chip behind the dialog updates.
 
 ### Onboarding email
 
@@ -242,7 +255,8 @@ comes, with no time zone conversion.
     "offerLocation": "Colombo",
     "startDate": "2027-01-05",
     "acceptedOn": "2026-12-10",
-    "onboardingEmailStatus": "SENT"
+    "onboardingEmailStatus": "SENT",
+    "documentsStatus": "READY"
   }
 ]
 ```
@@ -252,6 +266,10 @@ comes, with no time zone conversion.
   when nothing is saved. The ATS rows come from another database server, so they can't be joined
   with `recruit`: one query reads the statuses of all the returned joiners
   (`database:getOnboardingEmailStatuses`), and none is made for an empty list.
+  `documentsStatus` is `"NOT_STARTED"`, `"IN_PROGRESS"`, `"READY"` or `"VERIFIED"`, or `null` until the
+  onboarding email is sent. The documents endpoints are in [new-joiners-documents.md](new-joiners-documents.md):
+  `GET new-joiners/{cvId}/documents`, `GET .../documents/files/{name}`, and `POST` / `DELETE`
+  `.../documents/verification`.
   `candidateVacancyId` is the ATS application, which keeps its ID when an offer is resent, so what
   the People App keeps about a joiner hangs off it rather than the offer.
 - **Errors:** a database failure is logged with context and returns `500` with
@@ -425,6 +443,9 @@ bound as values; only rows with a saved or sent email; and no query for an empty
 | `src/features/people-ops/onboarding/newJoiners.ts`, `api/useNewJoiners.ts`, `pages/NewJoinersPage.tsx` | `newJoinersQueryString` and `useNewJoiners` take `mine`, which is part of the query key. The page adds the admin-only Mine only switch (`FormControlLabel` + `Switch`), which joins the paging key and which Reset turns off; a non-admin always sends `mine=true`. |
 | `src/features/people-ops/api/useOnboardingEmail.ts` | Mark the New Joiners list stale after a save, a reset, a send, a failed send and a `409`, so its chips update while it is open behind the dialog. A save the People App refuses (`400`) leaves it alone. |
 | Tests | The chips on the page, and the list read again (or not) after each change. |
+| `src/features/people-ops/api/useNewJoinerDocuments.ts`, `onboarding/documentFiles.ts`, `apiConfig.ts`, `peopleOpsTypes.ts` | The documents query, the verify and undo mutations, opening and saving a file, the three URLs and the documents types. |
+| `src/features/people-ops/onboarding/NewJoinerDocumentsDialog.tsx`, `NewJoinersPage.tsx`, `onboarding/newJoiners.ts` | The Documents dialog; the Documents column with its button and status chip (`DOCUMENTS_STATUS_CHIP`). |
+| Tests | The dialog (details, files, view and download, verify, undo, 409, not open) and the page column. |
 
 Nothing else lists the Onboarding pages one by one: the rail gate reads `requires`, and the Novera
 catalog has no per-page entries. The rail test is the only other place to update.
@@ -445,6 +466,9 @@ catalog has no per-page entries. The rail test is the only other place to update
      again), `[people.onboarding] onboardingEmailFrom`, `[people.storage.onboardingStorageConfig]`,
      the `onboarding_email_templates` rows, and on staging `debugRecipients`.
   4. The One WSO2 page ships when `feat/employee-onboarding` is merged and promoted.
+  5. For the Documents column: the People App backend with the documents endpoints is promoted
+     first. Only then do People Ops add the documents button to each template, because a
+     `[DOCUMENTS_LINK]` the backend can't fill makes Send fail.
 
 ## Approaches considered
 
@@ -471,6 +495,9 @@ catalog has no per-page entries. The rail test is the only other place to update
 - The email body is edited in place, not in a rich-text editor: Quill would flatten the template's
   tables, images and inline styles. Picked by the user on 2026-12-19.
 - Send saves unsaved changes first instead of refusing until they are saved.
+- The Documents button appears for any joiner whose `documentsStatus` isn't `null`, and the chip
+  names the status; there is no chip for `null`, as with the onboarding email.
+- Undo verification asks first; Mark as verified doesn't.
 - Resetting unsaved changes to the template doesn't call the People App; there is nothing saved to
   throw away.
 - "Went out but couldn't be recorded" is recognised by the start of the People App's message ("The

@@ -44,6 +44,16 @@ vi.mock("../api/useNewJoiners", () => ({
   },
 }));
 vi.mock("../api/usePeopleOpsGate", () => ({ usePeopleOpsGate: () => ({ isAdmin: state.isAdmin }) }));
+// The documents dialog has its own tests; here it only shows whose it is for.
+vi.mock("../onboarding/NewJoinerDocumentsDialog", () => ({
+  default: ({ joiner, onClose }: { joiner: NewJoiner | null; onClose: () => void }) =>
+    joiner === null ? null : (
+      <div role="dialog" aria-label="Documents">
+        {`${joiner.firstName} ${joiner.lastName} (${joiner.candidateVacancyId})`}
+        <button onClick={onClose}>Close</button>
+      </div>
+    ),
+}));
 // The preview dialog has its own tests; here it only shows whose email it is for.
 vi.mock("../onboarding/OnboardingEmailDialog", () => ({
   default: ({ joiner, onClose }: { joiner: NewJoiner | null; onClose: () => void }) =>
@@ -108,7 +118,7 @@ describe("NewJoinersPage", () => {
     Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [], mines: [], isAdmin: true });
   });
 
-  it("lists each new joiner under the ten columns, with — for an empty value", () => {
+  it("lists each new joiner under the eleven columns, with — for an empty value", () => {
     state.data = [joiner({ offerCountry: null, offerLocation: null })];
     render(<NewJoinersPage />);
     for (const header of [
@@ -122,6 +132,7 @@ describe("NewJoinersPage", () => {
       "Start date",
       "Accepted on",
       "Onboarding email",
+      "Documents",
     ]) {
       expect(screen.getByRole("columnheader", { name: header })).toBeInTheDocument();
     }
@@ -164,11 +175,48 @@ describe("NewJoinersPage", () => {
       joiner({ offerId: 3, candidateVacancyId: 3, firstName: "Jim", onboardingEmailStatus: null }),
     ];
     render(<NewJoinersPage />);
-    const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-1)!;
+    const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-2)!;
     expect(cell("Jane Doe")).toHaveTextContent(/^PreviewSent$/);
     expect(cell("John Doe")).toHaveTextContent(/^PreviewDraft$/);
     // Nothing saved yet: no chip, as some new joiners have no template at all.
     expect(cell("Jim Doe")).toHaveTextContent(/^Preview$/);
+  });
+
+  it("leaves the Documents cell empty until the documents step opens", () => {
+    state.data = [joiner({ documentsStatus: null })];
+    render(<NewJoinersPage />);
+    const cell = within(screen.getByRole("row", { name: /Jane Doe/ })).getAllByRole("cell").at(-1)!;
+    expect(cell).toBeEmptyDOMElement();
+  });
+
+  it("shows where each joiner's documents stand, beside a Documents button", () => {
+    state.data = [
+      joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Ann", documentsStatus: "NOT_STARTED" }),
+      joiner({ offerId: 2, candidateVacancyId: 2, firstName: "Bob", documentsStatus: "IN_PROGRESS" }),
+      joiner({ offerId: 3, candidateVacancyId: 3, firstName: "Cat", documentsStatus: "READY" }),
+      joiner({ offerId: 4, candidateVacancyId: 4, firstName: "Dan", documentsStatus: "VERIFIED" }),
+    ];
+    render(<NewJoinersPage />);
+    const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-1)!;
+    expect(cell("Ann Doe")).toHaveTextContent(/^DocumentsNot started$/);
+    expect(cell("Bob Doe")).toHaveTextContent(/^DocumentsIn progress$/);
+    expect(cell("Cat Doe")).toHaveTextContent(/^DocumentsReady to verify$/);
+    expect(cell("Dan Doe")).toHaveTextContent(/^DocumentsVerified$/);
+    expect(within(cell("Cat Doe")).getByText("Ready to verify")).toHaveClass("MuiChip-label");
+    expect(within(cell("Cat Doe")).getByText("Ready to verify").closest(".MuiChip-root")).toHaveClass("MuiChip-colorWarning");
+    expect(within(cell("Dan Doe")).getByText("Verified").closest(".MuiChip-root")).toHaveClass("MuiChip-colorSuccess");
+  });
+
+  it("opens a joiner's documents from their row, and closes it", async () => {
+    state.data = [
+      joiner({ offerId: 1, candidateVacancyId: 11, firstName: "Jane", documentsStatus: "READY" }),
+      joiner({ offerId: 2, candidateVacancyId: 22, firstName: "John", documentsStatus: "VERIFIED" }),
+    ];
+    render(<NewJoinersPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Open documents for John Doe" }));
+    expect(screen.getByRole("dialog", { name: "Documents" })).toHaveTextContent("John Doe (22)");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows a named spinner while loading", () => {

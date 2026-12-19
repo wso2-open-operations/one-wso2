@@ -1,6 +1,6 @@
 # New Joiners: documents — design
 
-**Status:** design, agreed in chat on 2026-12-20. Not built.
+**Status:** built on `feat/new-joiners` (One WSO2's Documents column and dialog included), 2026-12-20. The browser check is still to do.
 
 **Builds on:** [new-joiners.md](new-joiners.md), the New Joiners list and the onboarding email.
 

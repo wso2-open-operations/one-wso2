@@ -55,6 +55,7 @@ vi.mock("../api/useNewJoiners", () => ({
   useNewJoiners: () => ({ data: [], isLoading: false, isPending: false, isError: false }),
 }));
 vi.mock("../onboarding/OnboardingEmailDialog", () => ({ default: () => null }));
+vi.mock("../onboarding/NewJoinerDocumentsDialog", () => ({ default: () => null }));
 vi.mock("../masterdata/OrgEntityTab", () => ({ default: () => <p>org entities</p> }));
 vi.mock("../masterdata/HierarchyTab", () => ({ default: () => <p>hierarchy</p> }));
 

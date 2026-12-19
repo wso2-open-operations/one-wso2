@@ -37,7 +37,7 @@ import {
   TextField,
   Typography,
 } from "@wso2/oxygen-ui";
-import { InboxIcon, MailIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
+import { FileTextIcon, InboxIcon, MailIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import PeopleOpsShell from "../components/PeopleOpsShell";
@@ -45,8 +45,10 @@ import { lastRealPage } from "../components/paging";
 import { usePeopleOpsGate } from "../api/usePeopleOpsGate";
 import { useNewJoiners } from "../api/useNewJoiners";
 import type { NewJoiner } from "../api/peopleOpsTypes";
+import NewJoinerDocumentsDialog from "../onboarding/NewJoinerDocumentsDialog";
 import OnboardingEmailDialog from "../onboarding/OnboardingEmailDialog";
 import {
+  DOCUMENTS_STATUS_CHIP,
   NEW_JOINERS_PAGE_SIZE,
   defaultStartFrom,
   isDefaultStartRange,
@@ -59,6 +61,8 @@ import {
 // start onboarding them (docs/specs/new-joiners.md). Each row opens that
 // joiner's onboarding email (OnboardingEmailDialog), to change and send it, and
 // marks it Draft or Sent once HR has saved or sent it.
+// Once the email is sent, the Documents column shows where the joiner's
+// documents stand and opens them (NewJoinerDocumentsDialog), to verify.
 // Open to People Ops admins and the recruitment team, as the People App backend
 // has it. A recruiter who isn't an admin only ever gets their own new joiners;
 // admins get a "Mine only" switch, off by default.
@@ -81,6 +85,7 @@ const COLUMNS = [
   "Start date",
   "Accepted on",
   "Onboarding email",
+  "Documents",
 ] as const;
 
 const BAD_DATES = "Enter full dates, with “to” on or after “from”.";
@@ -119,6 +124,7 @@ function NewJoinersList() {
   const mine = !isAdmin || adminMine;
   const joiners = useNewJoiners(range, mine);
   const [emailFor, setEmailFor] = useState<NewJoiner | null>(null);
+  const [documentsFor, setDocumentsFor] = useState<NewJoiner | null>(null);
 
   // The page belongs to one set of dates + search. Any change starts again
   // from the first page — even one back to a view seen before, so the stored
@@ -276,6 +282,28 @@ function NewJoinersList() {
                           )}
                         </Stack>
                       </TableCell>
+                      <TableCell>
+                        {joiner.documentsStatus !== null && (
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              startIcon={<FileTextIcon size={14} />}
+                              onClick={() => setDocumentsFor(joiner)}
+                              aria-label={`Open documents for ${newJoinerName(joiner) || "this new joiner"}`}
+                              sx={{ whiteSpace: "nowrap" }}
+                            >
+                              Documents
+                            </Button>
+                            <Chip
+                              label={DOCUMENTS_STATUS_CHIP[joiner.documentsStatus].label}
+                              size="small"
+                              color={DOCUMENTS_STATUS_CHIP[joiner.documentsStatus].color}
+                              variant="outlined"
+                            />
+                          </Stack>
+                        )}
+                      </TableCell>
                     </TableRow>
                   ))
                 )}
@@ -295,6 +323,7 @@ function NewJoinersList() {
         </>
       )}
       <OnboardingEmailDialog joiner={emailFor} onClose={() => setEmailFor(null)} />
+      <NewJoinerDocumentsDialog joiner={documentsFor} onClose={() => setDocumentsFor(null)} />
     </Box>
   );
 }

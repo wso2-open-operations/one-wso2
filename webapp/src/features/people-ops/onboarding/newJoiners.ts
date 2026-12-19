@@ -20,7 +20,7 @@
 // the browser, on the rows that came.
 
 import { localIsoDate, localIsoDateOffset } from "@utils/localDate";
-import type { NewJoiner } from "../api/peopleOpsTypes";
+import type { DocumentsStatus, NewJoiner } from "../api/peopleOpsTypes";
 
 export const NEW_JOINERS_PAGE_SIZE = 25;
 
@@ -122,3 +122,16 @@ export function visibleNewJoiners(rows: NewJoiner[], view: { search: string }): 
     return newJoinerName(a).localeCompare(newJoinerName(b));
   });
 }
+
+// How a joiner's documents status reads, and the chip's colour. READY is
+// the one that waits for People Ops, so it is the one that stands out.
+export const DOCUMENTS_STATUS_CHIP: Record<
+  DocumentsStatus | "NOT_OPEN",
+  { label: string; color: "default" | "warning" | "success" }
+> = {
+  NOT_OPEN: { label: "Not open", color: "default" },
+  NOT_STARTED: { label: "Not started", color: "default" },
+  IN_PROGRESS: { label: "In progress", color: "default" },
+  READY: { label: "Ready to verify", color: "warning" },
+  VERIFIED: { label: "Verified", color: "success" },
+};
