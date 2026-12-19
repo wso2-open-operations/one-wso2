@@ -111,8 +111,10 @@ commits only if storage succeeded. So no file ever changes under a `READY` or `V
 
 ## Where things live
 
-All table changes run as SQL kept outside the repos, like the earlier `recruit` and template rows.
-The people-ops-suite repo is public.
+The new columns go into the `recruit` and `onboarding_email_templates` definitions in the People App's
+committed schema: `resources/people_app_table_update_v1.6.0.sql`, still unreleased, and
+`people_app_creation.sql`. Data stays outside the repo, because people-ops-suite is public. That
+covers the template rows and each template's recruiter.
 
 **`recruit`**, one row per ATS application, gains:
 
