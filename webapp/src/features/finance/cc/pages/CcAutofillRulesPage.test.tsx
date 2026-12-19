@@ -67,6 +67,7 @@ vi.mock("../CcTaggingRules", () => ({
     onEdit: (r: unknown) => void;
     onDelete: (r: unknown) => void;
     onHowItWorks: () => void;
+    onImport: (file: File) => void;
   }) => (
     <>
       <p>The rules list</p>
@@ -81,6 +82,9 @@ vi.mock("../CcTaggingRules", () => ({
       </button>
       <button type="button" onClick={() => p.onDelete(listed)}>
         Delete Uber
+      </button>
+      <button type="button" onClick={() => p.onImport(new File(["x"], "rules.csv"))}>
+        Pick rules.csv
       </button>
     </>
   ),
@@ -97,6 +101,16 @@ vi.mock("../CcTaggingRuleDialog", () => ({
 vi.mock("../CcTaggingRuleDeleteDialog", () => ({
   CcTaggingRuleDeleteDialog: (p: { rule: { supplier: string }; onClose: () => void }) => (
     <div role="dialog" aria-label={`Delete ${p.rule.supplier}`}>
+      <button type="button" onClick={p.onClose}>
+        Done
+      </button>
+    </div>
+  ),
+}));
+
+vi.mock("../CcTaggingRuleImportDialog", () => ({
+  CcTaggingRuleImportDialog: (p: { file: File; onClose: () => void }) => (
+    <div role="dialog" aria-label={`Import ${p.file.name}`}>
       <button type="button" onClick={p.onClose}>
         Done
       </button>
@@ -217,6 +231,12 @@ describe("CcAutofillRulesPage", () => {
     render(<CcAutofillRulesPage />);
     await userEvent.click(screen.getByRole("button", { name: "Delete Uber" }));
     expect(screen.getByRole("dialog", { name: "Delete Uber" })).toBeInTheDocument();
+  });
+
+  it("picking a file opens the import dialog", async () => {
+    render(<CcAutofillRulesPage />);
+    await userEvent.click(screen.getByRole("button", { name: "Pick rules.csv" }));
+    expect(screen.getByRole("dialog", { name: "Import rules.csv" })).toBeInTheDocument();
   });
 
   it("closes a dialog once it's done", async () => {
