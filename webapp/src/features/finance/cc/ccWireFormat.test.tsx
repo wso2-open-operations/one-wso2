@@ -519,6 +519,17 @@ describe("the autofill rule changes", () => {
     expect(requestsAtRefresh).toEqual([2]);
   });
 
+  // The dialog leaves its importing phase from this callback, so a slow refresh must not hold it back.
+  it("useCcImportTaggingRules delivers the result while the rules refresh is still pending", async () => {
+    const { result, client } = withClient(() => useCcImportTaggingRules());
+    const refresh = vi.spyOn(client, "invalidateQueries").mockReturnValue(new Promise<void>(() => {}));
+    const onSuccess = vi.fn();
+    act(() => result.current.mutate({ steps: [{ rowNumber: 2, kind: "create", input: input }] }, { onSuccess }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(onSuccess.mock.calls[0][0]).toEqual({ created: 1, updated: 0, skipped: 0, failed: [] });
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ["cc-tagging-rules"] });
+  });
+
   it("useCcImportTaggingRules reports progress excluding skips", async () => {
     responses.writeFailures = [undefined, new MockHttpError(409, overlapBody)];
     const { result } = withClient(() => useCcImportTaggingRules());

@@ -323,6 +323,9 @@ export function useCcImportTaggingRules() {
       }
       return result;
     },
-    onSettled: () => invalidateRules(qc),
+    // Not awaited, so a slow refresh doesn't hold back the caller's result.
+    onSettled: () => {
+      void invalidateRules(qc);
+    },
   });
 }

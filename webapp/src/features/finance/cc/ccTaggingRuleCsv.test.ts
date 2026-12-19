@@ -210,6 +210,18 @@ describe("planRuleImport", () => {
     ]);
   });
 
+  it("a Travel row with a Product Unit and no Business Unit is a create without either", () => {
+    const row = rowFor(rule(), {
+      Supplier: "Emirates",
+      "Expense Category": "Travel",
+      "Expense Type": "Airfare",
+      "Business Unit": "",
+    });
+    const steps = stepsOf(plan([row], []));
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ kind: "create", input: { productUnit: null, businessUnit: null } });
+  });
+
   it("a changed amount range is a create, not an update", () => {
     const r = rule({ id: 10, amountMin: 0, amountMax: 100 });
     const steps = stepsOf(plan([rowFor(r, { "Min Amount ($)": "50.00", "Max Amount ($)": "" })], [r]));
@@ -246,6 +258,11 @@ describe("planRuleImport", () => {
 
     const steps = stepsOf(plan(rows.slice(0, 4), []));
     expect(steps.map((s) => (s.kind === "create" ? s.input.active : null))).toEqual([true, false, true, false]);
+  });
+
+  it("rejects an Active cell naming a property every object has", () => {
+    const rows = ["constructor", "__proto__"].map((active, i) => rowFor(rule(), { Supplier: `S${i}`, Active: active }));
+    expect(errorsOf(plan(rows, []))).toEqual(["2: Active: Enter Yes or No.", "3: Active: Enter Yes or No."]);
   });
 
   it("rejects a blank card and a card not among the holder's own, and accepts an inactive own card", () => {

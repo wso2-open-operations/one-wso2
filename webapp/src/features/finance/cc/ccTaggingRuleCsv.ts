@@ -133,7 +133,7 @@ export function planRuleImport(
     const errors = [
       ...(activeError ? [activeError] : []),
       ...(cardError ? [cardError] : []),
-      ...fieldErrors(form, match?.source === "auto"),
+      ...fieldErrors(withoutHiddenFields(form), match?.source === "auto"),
     ];
     if (key !== null) {
       const earlier = firstRowByKey.get(key);
@@ -202,7 +202,7 @@ function rowToForm(row: CsvRow): { form: CcRuleForm; activeError: string | null 
       continue;
     }
     const active = ACTIVE_VALUES[cell.toLowerCase()];
-    if (active === undefined) activeError = `${column}: Enter ${ACTIVE_TEXT.yes} or ${ACTIVE_TEXT.no}.`;
+    if (typeof active !== "boolean") activeError = `${column}: Enter ${ACTIVE_TEXT.yes} or ${ACTIVE_TEXT.no}.`;
     else form.active = active;
   }
   return { form, activeError };
