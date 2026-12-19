@@ -22,9 +22,11 @@ import {
   Chip,
   CircularProgress,
   DatePickers,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   Stack,
+  Switch,
   Table,
   TableBody,
   TableCell,
@@ -40,6 +42,7 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import PeopleOpsShell from "../components/PeopleOpsShell";
 import { lastRealPage } from "../components/paging";
+import { usePeopleOpsGate } from "../api/usePeopleOpsGate";
 import { useNewJoiners } from "../api/useNewJoiners";
 import type { NewJoiner } from "../api/peopleOpsTypes";
 import OnboardingEmailDialog from "../onboarding/OnboardingEmailDialog";
@@ -56,7 +59,9 @@ import {
 // start onboarding them (docs/specs/new-joiners.md). Each row opens that
 // joiner's onboarding email (OnboardingEmailDialog), to change and send it, and
 // marks it Draft or Sent once HR has saved or sent it.
-// Admin only, as the People App backend has it.
+// Open to People Ops admins and the recruitment team, as the People App backend
+// has it. A recruiter who isn't an admin only ever gets their own new joiners;
+// admins get a "Mine only" switch, off by default.
 //
 // Only the new joiners whose start date falls in the picked range are loaded:
 // the backend filters the dates, so the page never downloads the whole history.
@@ -107,22 +112,29 @@ function NewJoinersList() {
   const [from, setFrom] = useState<Date | null>(defaultStartFrom);
   const [to, setTo] = useState<Date | null>(null);
   const range = startRangeFor(useDebouncedValue(from, DATE_SETTLE_MS), useDebouncedValue(to, DATE_SETTLE_MS));
-  const joiners = useNewJoiners(range);
+  const { isAdmin } = usePeopleOpsGate();
+  // The backend narrows a non-admin recruiter to their own regardless; asking
+  // for it keeps the request and the cache entry honest.
+  const [adminMine, setAdminMine] = useState(false);
+  const mine = !isAdmin || adminMine;
+  const joiners = useNewJoiners(range, mine);
   const [emailFor, setEmailFor] = useState<NewJoiner | null>(null);
 
   // The page belongs to one set of dates + search. Any change starts again
   // from the first page — even one back to a view seen before, so the stored
   // page is reset on the change itself, not just left behind under an old key.
-  const viewKey = `${dateKey(from)}|${dateKey(to)}|${search}`;
+  const viewKey = `${dateKey(from)}|${dateKey(to)}|${search}|${mine}`;
   const [paging, setPaging] = useState({ key: viewKey, page: 0 });
-  const changeView = (next: { search?: string; from?: Date | null; to?: Date | null }) => {
+  const changeView = (next: { search?: string; from?: Date | null; to?: Date | null; mine?: boolean }) => {
     const nextSearch = next.search ?? search;
     const nextFrom = next.from !== undefined ? next.from : from;
     const nextTo = next.to !== undefined ? next.to : to;
+    const nextMine = next.mine !== undefined ? next.mine : adminMine;
     setSearch(nextSearch);
+    setAdminMine(nextMine);
     setFrom(nextFrom);
     setTo(nextTo);
-    setPaging({ key: `${dateKey(nextFrom)}|${dateKey(nextTo)}|${nextSearch}`, page: 0 });
+    setPaging({ key: `${dateKey(nextFrom)}|${dateKey(nextTo)}|${nextSearch}|${!isAdmin || nextMine}`, page: 0 });
   };
 
   const all = joiners.data;
@@ -178,10 +190,17 @@ function NewJoinersList() {
           onChange={(date: Date | null) => changeView({ to: date })}
           slotProps={PICKER_SLOTS}
         />
-        {!isDefaultStartRange(from, to) && (
+        {isAdmin && (
+          <FormControlLabel
+            label="Mine only"
+            control={<Switch checked={adminMine} onChange={(e) => changeView({ mine: e.target.checked })} />}
+            sx={{ mt: 0.5 }}
+          />
+        )}
+        {(!isDefaultStartRange(from, to) || adminMine) && (
           <Button
             size="small"
-            onClick={() => changeView({ from: defaultStartFrom(), to: null, search: "" })}
+            onClick={() => changeView({ from: defaultStartFrom(), to: null, search: "", mine: false })}
             sx={{ mt: 0.5 }}
           >
             Reset

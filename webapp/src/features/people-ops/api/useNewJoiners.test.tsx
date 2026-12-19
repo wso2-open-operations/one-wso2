@@ -40,12 +40,15 @@ const { useNewJoiners } = await import("./useNewJoiners");
 
 const ROW = { offerId: 1, firstName: "Jane", lastName: "Doe", personalEmail: "jane@example.com" };
 
-function render(range: StartRange | null) {
+function render(range: StartRange | null, mine = false) {
   const client = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
-  return renderHook(({ range: current }) => useNewJoiners(current), { wrapper, initialProps: { range } });
+  return renderHook(({ range: current, mine: own }) => useNewJoiners(current, own), {
+    wrapper,
+    initialProps: { range, mine },
+  });
 }
 
 beforeEach(() => {
@@ -60,6 +63,17 @@ describe("useNewJoiners", () => {
     expect(mocks.get).toHaveBeenCalledWith("https://people.test/new-joiners?startFrom=2026-11-14", "tok");
   });
 
+  it("asks for only the caller's own new joiners with mine, and keeps that apart from everyone", async () => {
+    const { result, rerender } = render({ from: "2026-11-14", to: null }, true);
+    await waitFor(() => expect(result.current.data).toEqual([ROW]));
+    expect(mocks.get).toHaveBeenLastCalledWith("https://people.test/new-joiners?startFrom=2026-11-14&mine=true", "tok");
+    rerender({ range: { from: "2026-11-14", to: null }, mine: false });
+    await waitFor(() =>
+      expect(mocks.get).toHaveBeenLastCalledWith("https://people.test/new-joiners?startFrom=2026-11-14", "tok"),
+    );
+    expect(mocks.get).toHaveBeenCalledTimes(2);
+  });
+
   it("asks for nothing while the dates can't be used", async () => {
     const { result } = render(null);
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -70,7 +84,7 @@ describe("useNewJoiners", () => {
   it("keeps unusable dates apart from loading everyone", async () => {
     const { result, rerender } = render({ from: null, to: null });
     await waitFor(() => expect(result.current.data).toEqual([ROW]));
-    rerender({ range: null });
+    rerender({ range: null, mine: false });
     expect(result.current.data).toBeUndefined();
   });
 
@@ -82,7 +96,7 @@ describe("useNewJoiners", () => {
       await result.current.refetch();
     });
     expect(result.current.data).toBeUndefined();
-    rerender({ range: { from: null, to: null } });
+    rerender({ range: { from: null, to: null }, mine: false });
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith("https://people.test/new-joiners", "tok"));
     await waitFor(() => expect(result.current.data).toEqual([ROW]));
   });

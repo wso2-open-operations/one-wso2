@@ -175,6 +175,12 @@ describe("newJoinersQueryString", () => {
     expect(newJoinersQueryString({ from: null, to: "2027-01-31" })).toBe("?startTo=2027-01-31");
     expect(newJoinersQueryString({ from: "2026-11-14", to: "2027-01-31" })).toBe("?startFrom=2026-11-14&startTo=2027-01-31");
   });
+
+  it("adds mine=true last when only the caller's own new joiners are wanted", () => {
+    expect(newJoinersQueryString({ from: "2026-11-14", to: null }, true)).toBe("?startFrom=2026-11-14&mine=true");
+    expect(newJoinersQueryString({ from: null, to: null }, true)).toBe("?mine=true");
+    expect(newJoinersQueryString({ from: "2026-11-14", to: null }, false)).toBe("?startFrom=2026-11-14");
+  });
 });
 
 describe("the on-load dates", () => {

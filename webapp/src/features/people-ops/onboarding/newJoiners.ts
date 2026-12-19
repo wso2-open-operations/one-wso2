@@ -68,11 +68,15 @@ export function startRangeFor(from: Date | null, to: Date | null): StartRange | 
   return { from: fromDay, to: toDay };
 }
 
-/** The query string GET new-joiners takes for a range: only the dates given, from first. */
-export function newJoinersQueryString(range: StartRange): string {
+/**
+ * The query string GET new-joiners takes for a range: only the dates given,
+ * from first, then mine=true when only the caller's own new joiners are wanted.
+ */
+export function newJoinersQueryString(range: StartRange, mine = false): string {
   const params = new URLSearchParams();
   if (range.from !== null) params.set("startFrom", range.from);
   if (range.to !== null) params.set("startTo", range.to);
+  if (mine) params.set("mine", "true");
   const query = params.toString();
   return query ? `?${query}` : "";
 }

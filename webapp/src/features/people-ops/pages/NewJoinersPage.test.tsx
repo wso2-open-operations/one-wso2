@@ -33,13 +33,17 @@ const state = vi.hoisted(() => ({
   error: null as unknown,
   refetch: vi.fn(),
   ranges: [] as unknown[],
+  mines: [] as boolean[],
+  isAdmin: true,
 }));
 vi.mock("../api/useNewJoiners", () => ({
-  useNewJoiners: (range: unknown) => {
+  useNewJoiners: (range: unknown, mine: boolean) => {
     state.ranges.push(range);
+    state.mines.push(mine);
     return state;
   },
 }));
+vi.mock("../api/usePeopleOpsGate", () => ({ usePeopleOpsGate: () => ({ isAdmin: state.isAdmin }) }));
 // The preview dialog has its own tests; here it only shows whose email it is for.
 vi.mock("../onboarding/OnboardingEmailDialog", () => ({
   default: ({ joiner, onClose }: { joiner: NewJoiner | null; onClose: () => void }) =>
@@ -86,6 +90,7 @@ const WIDEN = "Widen the start dates to see more.";
 
 // The request's start dates: what the page last handed the hook.
 const lastRange = () => state.ranges.at(-1);
+const lastMine = () => state.mines.at(-1);
 // MUI X 8 renders a date field as a group of Month / Day / Year spinbuttons.
 const field = (label: string) => screen.getByRole("group", { name: label });
 async function typeDate(label: string, mmddyyyy: string) {
@@ -99,7 +104,7 @@ async function clearDate(label: string) {
 
 describe("NewJoinersPage", () => {
   beforeEach(() => {
-    Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [] });
+    Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [], mines: [], isAdmin: true });
   });
 
   it("lists each new joiner under the ten columns, with — for an empty value", () => {
@@ -286,5 +291,37 @@ describe("NewJoinersPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(await screen.findByText("Person00 Doe")).toBeInTheDocument();
     expect(screen.queryByText("Person25 Doe")).not.toBeInTheDocument();
+  });
+
+  it("gives an admin a Mine only switch, off, that asks for their own and goes back to the first page", async () => {
+    state.data = Array.from({ length: 60 }, (_, i) =>
+      joiner({ offerId: i, firstName: `Person${String(i).padStart(2, "0")}` }),
+    );
+    render(<NewJoinersPage />);
+    const mine = screen.getByRole("switch", { name: "Mine only" });
+    expect(mine).not.toBeChecked();
+    expect(lastMine()).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(screen.getByText("Person25 Doe")).toBeInTheDocument();
+    await userEvent.click(mine);
+    expect(mine).toBeChecked();
+    expect(lastMine()).toBe(true);
+    expect(await screen.findByText("Person00 Doe")).toBeInTheDocument();
+    expect(screen.queryByText("Person25 Doe")).not.toBeInTheDocument();
+  });
+
+  it("Reset turns Mine only off", async () => {
+    render(<NewJoinersPage />);
+    await userEvent.click(screen.getByRole("switch", { name: "Mine only" }));
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByRole("switch", { name: "Mine only" })).not.toBeChecked();
+    expect(lastMine()).toBe(false);
+  });
+
+  it("shows a recruiter who isn't an admin no switch, and always asks for their own", () => {
+    state.isAdmin = false;
+    render(<NewJoinersPage />);
+    expect(screen.queryByRole("switch", { name: "Mine only" })).not.toBeInTheDocument();
+    expect(lastMine()).toBe(true);
   });
 });

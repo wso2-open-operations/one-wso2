@@ -16,8 +16,9 @@
 
 // Everyone whose latest ATS offer is accepted and whose start date falls in a
 // range — the New Joiners page. The People App backend reads them from the ATS
-// database, filters the dates, and serves them to admins only; anyone else gets
-// a 403, which is not retried. With no usable range (a date half typed, or "to"
+// database, filters the dates, and serves them to admins and the recruitment
+// team; anyone else gets a 403, which is not retried. With mine, only the new
+// joiners whose onboarding email template names the caller as recruiter. With no usable range (a date half typed, or "to"
 // before "from") nothing is requested.
 
 import { useQuery } from "@tanstack/react-query";
@@ -32,7 +33,7 @@ import type { NewJoiner } from "./peopleOpsTypes";
 
 export const NEW_JOINERS_KEY = ["people-ops", "new-joiners"] as const;
 
-export function useNewJoiners(range: StartRange | null) {
+export function useNewJoiners(range: StartRange | null, mine: boolean) {
   const { isSignedIn } = useAsgardeo();
   const getAccessToken = useAccessToken();
   const { state: subState, retry: retryIdentity } = useAsgardeoSub();
@@ -40,14 +41,14 @@ export function useNewJoiners(range: StartRange | null) {
 
   const query = useQuery<NewJoiner[]>({
     // Keyed on the range itself, so "no usable dates" (null) never shares an
-    // entry with "everyone" ({ from: null, to: null }).
-    queryKey: [...NEW_JOINERS_KEY, userSub, range],
+    // entry with "everyone" ({ from: null, to: null }). "Mine" is its own entry.
+    queryKey: [...NEW_JOINERS_KEY, userSub, range, mine],
     enabled: isSignedIn && Boolean(peopleBackendUrl) && Boolean(userSub) && range !== null,
     queryFn: async () => {
       // refetch() runs even while disabled. With no dates to send, fail rather
       // than store an empty list that would read as "nobody".
       if (range === null) throw new Error("No usable start dates to load new joiners for.");
-      const url = peopleServiceUrls.newJoiners + newJoinersQueryString(range);
+      const url = peopleServiceUrls.newJoiners + newJoinersQueryString(range, mine);
       return (await authedGet<NewJoiner[]>(url, await getAccessToken())) ?? [];
     },
     staleTime: 60 * 1000,

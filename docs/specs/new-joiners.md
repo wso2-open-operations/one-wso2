@@ -36,9 +36,11 @@ template and send once. The list marks which onboarding emails are drafts and wh
 
 - **Menu:** People Ops ▸ Onboarding ▸ Single · Bulk · **New Joiners**.
 - **Route:** `/people-ops/onboarding/new-joiners`.
-- **Access:** admin only, the same as Single and Bulk. The rail item has `requires: ["admin"]`. The
-  page uses `PeopleOpsShell access="admin"`, so the gate ladder (not configured, resolving, failed,
-  denied) works as on the other People Ops pages. The backend re-checks the admin role.
+- **Access:** People Ops admins and the recruitment team. The page uses
+  `PeopleOpsShell access="newJoiners"`, so the gate ladder (not configured, resolving, failed,
+  denied) works as on the other People Ops pages. The backend re-checks the role. A recruiter who
+  isn't an admin sees only the new joiners whose onboarding email template names them as the
+  recruiter; admins see everyone, and get a **Mine only** switch (below).
 - **No preview flag.** The page shows as soon as it is merged.
 
 ## Who is listed
@@ -59,7 +61,7 @@ away from `HIRED` drops off the list.
 New Joiners
 Everyone who has accepted an offer in the ATS.
 
-[Search name, email or position]   Start date from [11/14/2026]  Start date to [ MM/DD/YYYY ]  [Reset]
+[Search name, email or position]   Start date from [11/14/2026]  Start date to [ MM/DD/YYYY ]  (o) Mine only  [Reset]
 
 Candidate   Personal email     Position            Employment type  Type      Country  Location  Start date  Accepted on  Onboarding email
 Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK       Colombo   2027-01-05  2026-12-10   [✉ Preview]
@@ -111,8 +113,12 @@ on the rows loaded.
     `minDate` set to "from", so it is marked in error too.
   - A change loads after a 300 ms pause (`useDebouncedValue`), so typing a date doesn't send a
     request for each keystroke.
-- **Reset:** a button, shown when the dates differ from the on-load ones. It puts both dates back and
-  clears the search.
+- **Mine only:** a switch for admins, off by default, after the second date picker. On, the page
+  asks for `mine=true` and lists only the new joiners whose onboarding email template names the
+  admin as recruiter. A recruiter who isn't an admin has no switch: the page always asks for
+  `mine=true`. Turning it on or off goes back to the first page.
+- **Reset:** a button, shown when the dates differ from the on-load ones or Mine only is on. It puts
+  both dates back, clears the search and turns Mine only off.
 - **Search:** case-insensitive "contains" on the candidate's full name, personal email and position.
   It searches only the rows loaded for the dates.
 - **Sort:** earliest start date first, like a calendar. Ties are sorted by name. A row with no start
@@ -150,11 +156,16 @@ template and its files can change.
   on: this email goes only to …, not to the new joiner or anyone copied."
 - **To:** the joiner's personal email, from the ATS; it can't be changed. With none, it reads "No
   personal email in the ATS, so this email can't be sent yet." and Send is off.
-- **Cc:** the addresses as chips. Typing a comma, semicolon or space, pressing Enter, or leaving the
+- **Cc:** the addresses as chips. It starts with the template's cc and the template's recruiter,
+  and the recruiter can be removed like any other address. Typing a comma, semicolon or space, pressing Enter, or leaving the
   box adds what was typed; an address already there isn't added twice.
 - **Subject:** a one-line text box.
 - **Attachments:** each file in the template's storage folder, with its size ("979 B", "1.6 KB").
   An empty folder shows "No files to attach." They can't be changed here.
+- **Documents link:** a template can hold a `<!-- [DOCUMENTS_LINK] -->` placeholder. It becomes
+  `<careersAppUrl>/applications/<candidateVacancyId>#documents`, and is filled only when the
+  backend's `careersAppUrl` setting is set; otherwise Send refuses. The documents step itself is in
+  `new-joiners-documents.md`.
 - **The email:** HR edits it where it stands, so the template's layout, colours, images and tables
   stay as designed. It is the template's HTML in an `iframe` with `sandbox="allow-same-origin"` and
   `designMode` on: without `allow-scripts` nothing in the template can run, and `allow-same-origin`
@@ -198,15 +209,17 @@ comes, with no time zone conversion.
 
 ### Endpoint
 
-`GET new-joiners?startFrom=yyyy-MM-dd&startTo=yyyy-MM-dd`
+`GET new-joiners?startFrom=yyyy-MM-dd&startTo=yyyy-MM-dd&mine=true`
 
-- **Parameters:** both are optional and inclusive, and either can be left out.
+- **Parameters:** all are optional, and either date can be left out. The dates are inclusive.
+  - `mine=true` keeps only the new joiners whose onboarding email template names the caller as
+    recruiter. A recruiter who isn't an admin always gets this filter, whatever is sent.
   - `startFrom` keeps rows with `offer_start_date >= startFrom`.
   - `startTo` keeps rows with `offer_start_date <= startTo`.
   - A row with no start date matches only when neither is given. With neither, every listed row
     comes back.
-- **Admin only:** callers without `ADMIN_ROLE` get `403`, as on the onboarding endpoints. The admin
-  check runs before the parameters are checked.
+- **Admins and the recruitment team:** other callers get `403`. The role check runs before the
+  parameters are checked.
 - **Bad parameters:** `400` with one of these messages:
   - `{"message": "startFrom must be a date, yyyy-MM-dd"}`: not a real calendar date, including an
     empty value
@@ -409,6 +422,7 @@ bound as values; only rows with a saved or sent email; and no query for an empty
 | Tests | The helpers (including leaving out extension markup), the three mutation hooks, the body editor (sandbox, editing on and off, plain-text paste, refused drop, an undone edit reported as no change, Grammarly asked to stay out) and a dialog test for each control and refusal. |
 | `src/features/people-ops/api/peopleOpsTypes.ts` | Add `onboardingEmailStatus` (`"DRAFT"`, `"SENT"` or `null`) to `NewJoiner`. |
 | `src/features/people-ops/pages/NewJoinersPage.tsx` | The Sent and Draft chips beside Preview. |
+| `src/features/people-ops/onboarding/newJoiners.ts`, `api/useNewJoiners.ts`, `pages/NewJoinersPage.tsx` | `newJoinersQueryString` and `useNewJoiners` take `mine`, which is part of the query key. The page adds the admin-only Mine only switch (`FormControlLabel` + `Switch`), which joins the paging key and which Reset turns off; a non-admin always sends `mine=true`. |
 | `src/features/people-ops/api/useOnboardingEmail.ts` | Mark the New Joiners list stale after a save, a reset, a send, a failed send and a `409`, so its chips update while it is open behind the dialog. A save the People App refuses (`400`) leaves it alone. |
 | Tests | The chips on the page, and the list read again (or not) after each change. |
 
@@ -466,4 +480,6 @@ catalog has no per-page entries. The rail test is the only other place to update
 - The list has no filter or sort by onboarding email status, and the Sent chip has no tooltip with
   the date; both can come later.
 - `atsDbConfig` is required, as `promotionDbConfig` is, rather than optional.
+- Mine only is off by default and admin-only: a recruiter who isn't an admin is always narrowed to
+  their own, so a switch would do nothing for them.
 - People App goes to 1.6.0 (minor) and One WSO2 to 0.3.4 (patch).
