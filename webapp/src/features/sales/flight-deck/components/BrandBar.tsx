@@ -18,6 +18,7 @@ import { Box } from "@wso2/oxygen-ui";
 import { isPreviewEnabled } from "@config/previewFeatures";
 import { useLiveScheme } from "@components/charts/useLiveScheme";
 import FlightVars, { FD } from "../flight/palette";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 const BASE = `${import.meta.env.BASE_URL}flight-deck/wingman/`;
 const FONT = "'Sora Variable', Sora, Inter, Arial, sans-serif";
@@ -41,6 +42,7 @@ export default function BrandBar() {
           <ellipse cx="50" cy="58" rx="7" ry="3.8" style={{ fill: FD.mark }} />
         </svg>
         <Box component="span" sx={{ fontFamily: FONT, fontSize: 20, fontWeight: 700, letterSpacing: "-0.3px", lineHeight: 1, color: FD.ink }}>Flight Deck</Box>
+        <PreviewBadge feature="flightDeck" />
       </Box>
       <Box component="img" src={dark ? LOGO_ON_DARK : LOGO_ON_LIGHT} alt="Choreo Labs" sx={{ height: 20, ml: "auto", display: "block" }} />
     </Box>

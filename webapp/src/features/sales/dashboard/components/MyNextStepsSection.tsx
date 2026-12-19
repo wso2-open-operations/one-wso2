@@ -23,6 +23,7 @@ import { describeError, isForbidden } from "../../util/salesError";
 import { dealPath } from "../../util/salesPaths";
 import { dealListSx } from "../util/dealListLayout";
 import OverviewCard from "./OverviewCard";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 /** How many of the person's steps the card lists; the rest are on each deal's board. */
 export const MY_NEXT_STEPS_LIMIT = 8;
@@ -51,11 +52,14 @@ export default function MyNextStepsSection() {
     <OverviewCard
       title="My next steps"
       action={
-        steps.length > 0 ? (
-          <Typography variant="caption" color={overdue > 0 ? "error" : "text.secondary"} sx={{ fontWeight: 600 }}>
-            {steps.length} open{overdue > 0 ? ` · ${overdue} overdue` : ""}
-          </Typography>
-        ) : undefined
+        <Box sx={{ display: "flex", alignItems: "center" }}>
+          {steps.length > 0 && (
+            <Typography variant="caption" color={overdue > 0 ? "error" : "text.secondary"} sx={{ fontWeight: 600 }}>
+              {steps.length} open{overdue > 0 ? ` · ${overdue} overdue` : ""}
+            </Typography>
+          )}
+          <PreviewBadge feature="echoNextSteps" />
+        </Box>
       }
     >
       {steps.length === 0 ? (

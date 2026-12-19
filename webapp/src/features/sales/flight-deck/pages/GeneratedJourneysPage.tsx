@@ -29,6 +29,7 @@ import { NIGHT_CANVAS_SX } from "../flight/bold";
 import { journeyPath, SALES_FLIGHT_DECK_HOME_PATH, SALES_FLIGHT_DECK_JOURNEYS_PATH } from "../flightDeckPaths";
 import { useJourneyProducts } from "../journeyGen/useJourney";
 import { withFlightScope } from "../flight/FlightScope";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 const LOOKS: { scene: Scene; accent: Accent }[] = [
   { scene: "launch", accent: "orange" },
@@ -102,7 +103,7 @@ function GeneratedJourneysPage() {
       <BrandBar />
       <Box sx={{ maxWidth: 1200, mx: "auto" }}>
         <Button component={Link} to={SALES_FLIGHT_DECK_HOME_PATH} startIcon={<ArrowLeftIcon size={16} />} sx={{ mb: 2 }}>Home</Button>
-        <PageHero title="Sales journeys" scene="formation">
+        <PageHero title={<>Sales journeys<PreviewBadge feature="aiSalesJourney" /></>} label="Sales journeys" scene="formation">
           <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)" }}>One path for each product, from what it is to getting certified.</Typography>
         </PageHero>
         {body}
