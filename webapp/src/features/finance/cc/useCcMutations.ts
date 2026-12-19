@@ -335,10 +335,12 @@ export function useCcImportTaggingRules() {
           unsent++;
           continue;
         }
+        let writeStarted = false;
         const request = (async () => {
           const token = await getAccessToken();
-          // Stopped while the token was fetched: the row is already reported as pending, and must not be sent now.
+          // Stopped while the token was fetched: the row is already reported as not sent.
           if (signal?.aborted) return;
+          writeStarted = true;
           if (step.kind === "create") await authedPost(ccServiceUrls.taggingRules, token, step.input);
           else await authedPatch(ccServiceUrls.taggingRule(step.id), token, step.patch);
         })();
@@ -348,6 +350,10 @@ export function useCcImportTaggingRules() {
         );
         const outcome = await Promise.race([failure, stop]);
         if (outcome === STOPPED) {
+          if (!writeStarted) {
+            unsent++;
+            continue;
+          }
           pendingRow = step.rowNumber;
           // The write isn't cancelled, so it can land after the refresh below: refresh again once it answers.
           void failure.then(() => invalidateRules(qc));

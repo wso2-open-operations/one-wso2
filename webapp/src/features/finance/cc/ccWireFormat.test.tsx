@@ -35,9 +35,9 @@ const responses = {
   rule: {} as unknown,
   /** What each POST or PATCH does in turn: rejects with the error, or resolves when there is none. */
   writeFailures: [] as (Error | undefined)[],
-  /** Set to hold back the answer to every write after the first `n`. */
+  /** Set to hold back the answer to every POST after the first `n`. */
   writesAnswered: Number.POSITIVE_INFINITY,
-  /** Answers the write last held back. */
+  /** Answers the POST last held back. */
   answerHeldWrite: () => {},
   /** The access token a request is sent with. */
   token: () => Promise.resolve("token"),
@@ -611,7 +611,7 @@ describe("the autofill rule changes", () => {
     const outcome = await act(() => importing);
     await act(async () => giveToken?.("token"));
     expect(requests).toHaveLength(0);
-    expect(outcome).toEqual({ created: 0, updated: 0, skipped: 0, failed: [], stopped: { unsent: 0, pendingRow: 2 } });
+    expect(outcome).toEqual({ created: 0, updated: 0, skipped: 0, failed: [], stopped: { unsent: 1 } });
   });
 
   it("useCcImportTaggingRules reports progress excluding skips", async () => {
