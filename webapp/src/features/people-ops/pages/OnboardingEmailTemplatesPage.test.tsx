@@ -65,7 +65,11 @@ const template = (over: Partial<OnboardingEmailTemplateListItem>): OnboardingEma
 });
 
 const choices = (over: Partial<OnboardingEmailTemplateChoices> = {}): OnboardingEmailTemplateChoices => ({
-  countryCodes: ["BR", "LK", "PL"],
+  countries: [
+    { code: "BR", name: "Brazil" },
+    { code: "LK", name: "Sri Lanka" },
+    { code: "US", name: "US" },
+  ],
   employmentTypes: ["Internship", "Permanent"],
   missing: [],
   unplaced: 0,
@@ -118,6 +122,14 @@ describe("OnboardingEmailTemplatesPage", () => {
     expect(within(rows[1]).getByText(/jane@example.com/)).toBeTruthy();
   });
 
+  it("shows each template's country by name and code", () => {
+    data.templates = [template({ id: 3 }), template({ id: 4, countryCode: "US" })];
+    show();
+    const rows = screen.getAllByRole("row");
+    expect(within(rows[1]).getByRole("cell", { name: "Sri Lanka (LK)" })).toBeTruthy();
+    expect(within(rows[2]).getByRole("cell", { name: "US" })).toBeTruthy();
+  });
+
   it("shows neither rows nor the empty text while loading", () => {
     data.state = "loading";
     data.templates = [template({ id: 3 })];
@@ -156,8 +168,8 @@ describe("OnboardingEmailTemplatesPage", () => {
       ],
     });
     show();
-    expect(screen.getByText("BR · Internship — 1 new joiner waiting")).toBeTruthy();
-    expect(screen.getByText("LK · Intern — 2 new joiners waiting")).toBeTruthy();
+    expect(screen.getByText("Brazil (BR) · Internship — 1 new joiner waiting")).toBeTruthy();
+    expect(screen.getByText("Sri Lanka (LK) · Intern — 2 new joiners waiting")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Create" })[0].hasAttribute("disabled")).toBe(false);
   });
 
@@ -193,8 +205,16 @@ describe("New template dialog", () => {
     show();
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("combobox", { name: "Country" }).textContent).toBe("BR");
+    expect(within(dialog).getByRole("combobox", { name: "Country" }).textContent).toBe("Brazil (BR)");
     expect(within(dialog).getByRole("combobox", { name: "Employment type" }).textContent).toBe("Internship");
+  });
+
+  it("lists the hiring countries by name, in the order given", async () => {
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "New template" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("combobox", { name: "Country" }));
+    const options = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Brazil (BR)", "Sri Lanka (LK)", "US"]);
   });
 
   it("starts empty when reopened from New template", async () => {
@@ -216,10 +236,11 @@ describe("New template dialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create" }));
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Country" }));
-    await userEvent.click(screen.getByRole("option", { name: "LK" }));
+    await userEvent.click(screen.getByRole("option", { name: "Sri Lanka (LK)" }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Employment type" }));
     await userEvent.click(screen.getByRole("option", { name: "Permanent" }));
     expect(within(dialog).getByRole("button", { name: "Continue" }).hasAttribute("disabled")).toBe(true);
+    expect(within(dialog).getByText(/Sri Lanka \(LK\) · Permanent already has an onboarding email\./)).toBeTruthy();
     const link = within(dialog).getByRole("link", { name: /open it/i });
     expect(link.getAttribute("href")).toBe("/people-ops/master-data/onboarding-emails/3");
   });
@@ -240,7 +261,7 @@ describe("New template dialog", () => {
     const dialog = screen.getByRole("dialog");
     await userEvent.click(within(dialog).getByRole("radio", { name: "Copy from…" }));
     await userEvent.click(within(dialog).getByRole("combobox", { name: "Template to copy" }));
-    await userEvent.click(screen.getByRole("option", { name: /LK · Permanent/ }));
+    await userEvent.click(screen.getByRole("option", { name: /Sri Lanka \(LK\) · Permanent/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Continue" }));
     expect(screen.getByTestId("where").textContent).toBe(
       "/people-ops/master-data/onboarding-emails/new?country=BR&type=Internship&from=3",

@@ -600,8 +600,17 @@ export interface MissingTemplate {
   hasLocation: boolean;
 }
 
+// A country new joiners can be hired in: an active hiring location's country.
+export interface HiringCountry {
+  // As the ATS records it, e.g. "LK".
+  code: string;
+  // The hiring location's name, e.g. "Sri Lanka".
+  name: string;
+}
+
 export interface OnboardingEmailTemplateChoices {
-  countryCodes: string[];
+  // Sorted by name.
+  countries: HiringCountry[];
   employmentTypes: string[];
   missing: MissingTemplate[];
   // New joiners whose country or employment type is unknown.

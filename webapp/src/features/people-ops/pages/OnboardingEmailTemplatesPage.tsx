@@ -39,6 +39,7 @@ import { PlusIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import PeopleOpsShell from "../components/PeopleOpsShell";
 import { useOnboardingEmailTemplateChoices, useOnboardingEmailTemplates } from "../api/useOnboardingEmailTemplates";
+import { countryLabel } from "../masterdata/countryLabel";
 import NewTemplateDialog, { ONBOARDING_EMAILS_PATH } from "../masterdata/NewTemplateDialog";
 
 type DialogState = { countryCode: string; employmentType: string } | "blank" | null;
@@ -84,7 +85,7 @@ function OnboardingEmailTemplates() {
               sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, py: 0.5 }}
             >
               <Typography>
-                {m.countryCode} · {m.employmentType} — {joiners(m.waiting)} waiting
+                {countryLabel(m.countryCode, choices.data?.countries)} · {m.employmentType} — {joiners(m.waiting)} waiting
               </Typography>
               <Tooltip title={m.hasLocation ? "" : `${m.countryCode} isn't a hiring location in the People App yet.`}>
                 <span>
@@ -156,7 +157,7 @@ function OnboardingEmailTemplates() {
                     sx={{ cursor: "pointer" }}
                     onClick={() => void navigate(`${ONBOARDING_EMAILS_PATH}/${t.id}`)}
                   >
-                    <TableCell>{t.countryCode}</TableCell>
+                    <TableCell>{countryLabel(t.countryCode, choices.data?.countries)}</TableCell>
                     <TableCell>{t.employmentType}</TableCell>
                     <TableCell>
                       {/* A real link, so the row opens by keyboard and in a new tab too. */}

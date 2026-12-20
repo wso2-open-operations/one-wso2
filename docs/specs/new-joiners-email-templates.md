@@ -90,8 +90,12 @@ adding or changing any of that needs a developer.
 
 A dialog with:
 
-- **Country:** a drop-down of the ATS country codes of active hiring locations, i.e. the distinct,
-  non-empty `companies_allowed_locations.country_code` of active rows.
+- **Country:** a drop-down of the countries of active hiring locations, i.e. the distinct, non-empty
+  `companies_allowed_locations.country_code` of active rows, each shown with its location's name
+  (`allowed_location`) as "Sri Lanka (LK)" and sorted by name. A code with several active rows
+  (India under two companies) appears once. A location named by its code (US, UK, UAE) shows the
+  code alone. The Onboarding Emails pages show a country the same way everywhere: the list, the
+  waiting pairs, the dialog and the template's title.
 - **Employment type:** a drop-down of the employment types the ATS's requisitions actually use (the
   distinct, non-empty `hris_job_requisition.jr_employment_type`), read live. A type appears once any
   requisition uses it.
@@ -204,7 +208,7 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
 | Method and path | Does |
 |:--|:--|
 | `GET onboarding-email-templates` | The list: id, country, type, subject, recruiter, Cc, file count, updated by and on |
-| `GET onboarding-email-templates/choices` | The country codes, the employment types, the missing pairs with counts, and the count of joiners the ATS can't place |
+| `GET onboarding-email-templates/choices` | The hiring countries (`{code, name}`, sorted by name), the employment types, the missing pairs with counts, and the count of joiners the ATS can't place |
 | `GET onboarding-email-templates/[id]` | One template with its HTML, files, `updatedOn` and `version` |
 | `POST onboarding-email-templates` | Create. `409` if the pair exists; `400` with the problem if a check fails |
 | `PATCH onboarding-email-templates/[id]` | Save subject, body, Cc and recruiter, with `version`. `409` if stale, `404` if gone |
@@ -235,7 +239,7 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
   an opaque string. A seconds-only value would miss two saves in the same second.
 - **Stale saves.** `UPDATE … WHERE id = ? AND updated_on = ?`. No row changed means stale, or gone if
   the id no longer exists.
-- **Where the choices come from.** Country codes come from People App data. Employment types and the
+- **Where the choices come from.** Countries and their names come from People App data. Employment types and the
   missing pairs come from the ATS, through the `ats` module's read-only user. Its existing grant on
   `hris_job_requisition` covers them.
 

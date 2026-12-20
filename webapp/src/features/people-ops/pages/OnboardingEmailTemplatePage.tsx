@@ -31,10 +31,12 @@ import { useWarnBeforeUnload } from "@features/marketing-ops/events/lib/useWarnB
 import PeopleOpsShell from "../components/PeopleOpsShell";
 import EmployeeEmailPicker from "../components/EmployeeEmailPicker";
 import { ONBOARDING_EMAILS_PATH } from "../masterdata/NewTemplateDialog";
+import { countryLabel } from "../masterdata/countryLabel";
 import {
   useCreateOnboardingEmailTemplate,
   useDeleteOnboardingEmailTemplate,
   useOnboardingEmailTemplate,
+  useOnboardingEmailTemplateChoices,
   useSaveOnboardingEmailTemplate,
 } from "../api/useOnboardingEmailTemplates";
 import type { OnboardingEmailTemplateContent, OnboardingEmailTemplateView, TemplateFile } from "../api/peopleOpsTypes";
@@ -215,6 +217,8 @@ function Editor({
   const create = useCreateOnboardingEmailTemplate();
   const save = useSaveOnboardingEmailTemplate(stored?.id ?? 0);
   const remove = useDeleteOnboardingEmailTemplate();
+  // Only for the country's name; until it loads, the code is shown.
+  const countries = useOnboardingEmailTemplateChoices().data?.countries;
 
   // What is stored, as last read or saved: the form is "changed" against it.
   const [baseline, setBaseline] = useState(initial);
@@ -320,7 +324,7 @@ function Editor({
     setAsking({
       title: "Delete onboarding email?",
       text:
-        `Delete the ${stored.countryCode} · ${stored.employmentType} onboarding email and its ${n} ${n === 1 ? "file" : "files"}? ` +
+        `Delete the ${countryLabel(stored.countryCode, countries)} · ${stored.employmentType} onboarding email and its ${n} ${n === 1 ? "file" : "files"}? ` +
         `New joiners without an email sent yet will show no onboarding email until a new one is created.${listed}`,
       confirmLabel: "Delete",
       confirmColor: "error",
@@ -343,7 +347,7 @@ function Editor({
     <Stack spacing={2.5} sx={{ maxWidth: 1100 }}>
       <Box>
         <Typography variant="h6" component="h2">
-          {pair && `${pair.countryCode} · ${pair.employmentType}`}
+          {pair && `${countryLabel(pair.countryCode, countries)} · ${pair.employmentType}`}
         </Typography>
         {meta && (
           <Typography variant="body2" color="text.secondary">

@@ -37,6 +37,7 @@ import {
   TextField,
 } from "@wso2/oxygen-ui";
 import type { OnboardingEmailTemplateChoices, OnboardingEmailTemplateListItem } from "../api/peopleOpsTypes";
+import { countryLabel } from "./countryLabel";
 
 export const ONBOARDING_EMAILS_PATH = "/people-ops/master-data/onboarding-emails";
 
@@ -75,9 +76,9 @@ export default function NewTemplateDialog({ open, initial, choices, templates, o
       <DialogContent>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
           <TextField select size="small" label="Country" value={country} onChange={(e) => setCountry(e.target.value)}>
-            {choices.countryCodes.map((c) => (
-              <MenuItem key={c} value={c}>
-                {c}
+            {choices.countries.map((c) => (
+              <MenuItem key={c.code} value={c.code}>
+                {countryLabel(c.code, choices.countries)}
               </MenuItem>
             ))}
           </TextField>
@@ -96,7 +97,7 @@ export default function NewTemplateDialog({ open, initial, choices, templates, o
           </TextField>
           {existing && (
             <Alert severity="warning">
-              {country} · {type} already has an onboarding email.{" "}
+              {countryLabel(country, choices.countries)} · {type} already has an onboarding email.{" "}
               <RouterLink to={`${ONBOARDING_EMAILS_PATH}/${existing.id}`} onClick={onClose}>
                 Open it
               </RouterLink>{" "}
@@ -124,7 +125,7 @@ export default function NewTemplateDialog({ open, initial, choices, templates, o
             >
               {templates.map((t) => (
                 <MenuItem key={t.id} value={t.id}>
-                  {t.countryCode} · {t.employmentType}
+                  {countryLabel(t.countryCode, choices.countries)} · {t.employmentType}
                 </MenuItem>
               ))}
             </TextField>

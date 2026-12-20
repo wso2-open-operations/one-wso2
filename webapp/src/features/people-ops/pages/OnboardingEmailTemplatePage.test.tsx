@@ -43,6 +43,7 @@ const data = vi.hoisted(() => ({
   asked: [] as (number | null)[],
   fresh: true,
   readers: new Set<() => void>(),
+  choices: undefined as unknown,
 }));
 
 vi.mock("../api/useOnboardingEmailTemplates", async () => {
@@ -70,6 +71,7 @@ vi.mock("../api/useOnboardingEmailTemplates", async () => {
   useSaveOnboardingEmailTemplate: () => ({ mutateAsync: data.save }),
   useDeleteOnboardingEmailTemplate: () => ({ mutateAsync: data.remove }),
   usePreviewOnboardingEmailTemplate: () => ({ mutateAsync: data.preview }),
+  useOnboardingEmailTemplateChoices: () => ({ data: data.choices }),
   };
 });
 
@@ -180,6 +182,15 @@ const button = (name: string) => screen.getByRole("button", { name });
 const NEW = `${LIST}/new?country=BR&type=Internship`;
 
 beforeEach(() => {
+  data.choices = {
+    countries: [
+      { code: "BR", name: "Brazil" },
+      { code: "LK", name: "Sri Lanka" },
+    ],
+    employmentTypes: ["Internship", "Permanent"],
+    missing: [],
+    unplaced: 0,
+  };
   data.views = { 3: view() };
   data.failure = null;
   data.fresh = true;
@@ -237,11 +248,24 @@ describe("a new template", () => {
   );
 });
 
+describe("the title", () => {
+  it("names a new template's country", () => {
+    show(`${NEW}&from=paste`);
+    expect(screen.getByRole("heading", { name: "Brazil (BR) · Internship" })).toBeInTheDocument();
+  });
+
+  it("shows the country code until the countries load", () => {
+    data.choices = undefined;
+    show(`${LIST}/3`);
+    expect(screen.getByRole("heading", { name: "LK · Permanent" })).toBeInTheDocument();
+  });
+});
+
 describe("an existing template", () => {
   it("shows when and by whom it was last changed", () => {
     show(`${LIST}/3`);
     expect(screen.getByText("Updated 20 Dec 2026 by jane@example.com")).toBeInTheDocument();
-    expect(screen.getByText("LK · Permanent")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sri Lanka (LK) · Permanent" })).toBeInTheDocument();
     expect(field("Subject")).toHaveValue("Welcome aboard");
     expect(field("Recruiter")).toHaveValue("recruiter@example.com");
   });
@@ -514,7 +538,7 @@ describe("deleting", () => {
     const asked = screen.getByRole("dialog");
     expect(
       within(asked).getByText(
-        /Delete the LK · Permanent onboarding email and its 2 files\? New joiners without an email sent yet will show no onboarding email until a new one is created\./,
+        /Delete the Sri Lanka \(LK\) · Permanent onboarding email and its 2 files\? New joiners without an email sent yet will show no onboarding email until a new one is created\./,
       ),
     ).toBeInTheDocument();
     expect(within(asked).getByText(/Policy\.pdf, Guide\.docx/)).toBeInTheDocument();

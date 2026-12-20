@@ -131,7 +131,7 @@ describe("reading templates", () => {
   });
 
   it("reads the choices", async () => {
-    const choices = { countryCodes: ["LK"], employmentTypes: ["Permanent"], missing: [], unplaced: 0 };
+    const choices = { countries: [{ code: "LK", name: "Sri Lanka" }], employmentTypes: ["Permanent"], missing: [], unplaced: 0 };
     mocks.get.mockResolvedValue(choices);
     const { result } = renderHook(() => useOnboardingEmailTemplateChoices(), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual(choices));
