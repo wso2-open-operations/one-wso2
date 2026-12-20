@@ -429,6 +429,9 @@ export interface NewJoiner {
   // It picks the onboarding email, never the offer type.
   employmentType: string;
   offerCountry: string | null;
+  // The hiring location's name for offerCountry, from the People App; null (or missing,
+  // from an older People App) when no active hiring location has that code.
+  offerCountryName?: string | null;
   offerLocation: string | null;
   startDate: string | null;
   // The offer's last update: the ATS never changes an offer once accepted.

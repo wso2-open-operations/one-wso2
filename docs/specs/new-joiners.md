@@ -76,7 +76,7 @@ Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK
 | Personal email | `hris_candidate.candidate_personal_email` |
 | Position | `hris_vacancy.vacancy_title` |
 | Employment type | `hris_job_requisition.jr_employment_type`, through the vacancy's `jr_id`: Internship, Permanent or Consultancy. It picks the onboarding email and always wins over the offer's own type. |
-| Country | `hris_offer.offer_country`: the ATS code, as stored (for example `LK`) |
+| Country | `hris_offer.offer_country`: the ATS code, as stored (for example `LK`), shown with its hiring location's name, "Sri Lanka (LK)", like the Onboarding Emails pages. The People App adds the name (`offerCountryName`) from the active `companies_allowed_locations`; with no name, or a name that is the code, the column shows just the code. |
 | Location | `hris_offer.offer_location`: free text from the offer |
 | Start date | `hris_offer.offer_start_date` |
 | Accepted on | the date of `hris_offer.offer_updated_on` |
@@ -251,6 +251,7 @@ comes, with no time zone conversion.
     "offerType": "General",
     "employmentType": "Permanent",
     "offerCountry": "LK",
+    "offerCountryName": "Sri Lanka",
     "offerLocation": "Colombo",
     "startDate": "2027-01-05",
     "acceptedOn": "2026-12-10",
@@ -406,6 +407,12 @@ They check that the query:
 
 The statuses query has its tests in `modules/database/tests/`: one query for all the joiners,
 bound as values; only rows with a saved or sent email; and no query for an empty list.
+
+Country names come from the same hiring-countries query as the template choices. They are only for
+display, so if that query fails the list still loads, with `offerCountryName` empty. `onboarding:countryNames`
+and `onboarding:offerCountryName` have their tests in `modules/onboarding/tests/`: names keyed by code and
+trimmed, a blank name left out, the offer country matched whatever its case and spaces, and no name for an
+offer country with no active hiring location or for a joiner with no offer country.
 
 `ats:startRangeError` checks the parameters, and its tests cover:
 - each date being a real calendar date

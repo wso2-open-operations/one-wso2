@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { countryLabel } from "./countryLabel";
+import { countryLabel, namedCountry } from "./countryLabel";
 
 const countries = [
   { code: "LK", name: "Sri Lanka" },
@@ -39,5 +39,18 @@ describe("countryLabel", () => {
 
   it("shows only the code until the countries are known", () => {
     expect(countryLabel("LK", undefined)).toBe("LK");
+  });
+});
+
+describe("namedCountry", () => {
+  it("shows a country's name with its code", () => {
+    expect(namedCountry("LK", " Sri Lanka ")).toBe("Sri Lanka (LK)");
+  });
+
+  it("shows only the code when there is no name, or the name is the code", () => {
+    expect(namedCountry("AR", null)).toBe("AR");
+    expect(namedCountry("AR", undefined)).toBe("AR");
+    expect(namedCountry("AR", "  ")).toBe("AR");
+    expect(namedCountry("US", "us")).toBe("US");
   });
 });

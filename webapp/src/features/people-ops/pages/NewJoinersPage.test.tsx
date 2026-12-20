@@ -154,6 +154,16 @@ describe("NewJoinersPage", () => {
     expect(within(screen.getByRole("row", { name: /John Doe/ })).getAllByText("—")).toHaveLength(1);
   });
 
+  it("names each joiner's offer country, or shows just its code when it has no hiring location", () => {
+    state.data = [
+      joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Jane", offerCountry: "LK", offerCountryName: "Sri Lanka" }),
+      joiner({ offerId: 2, candidateVacancyId: 2, firstName: "John", offerCountry: "AR", offerCountryName: null }),
+    ];
+    render(<NewJoinersPage />);
+    expect(within(screen.getByRole("row", { name: /Jane Doe/ })).getByText("Sri Lanka (LK)")).toBeInTheDocument();
+    expect(within(screen.getByRole("row", { name: /John Doe/ })).getByText("AR")).toBeInTheDocument();
+  });
+
   it("opens a joiner's onboarding email from their row, and closes it", async () => {
     state.data = [
       joiner({ offerId: 1, candidateVacancyId: 11, firstName: "Jane" }),

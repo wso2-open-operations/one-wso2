@@ -20,6 +20,11 @@ import type { HiringCountry } from "../api/peopleOpsTypes";
 // Just the code when the country isn't a hiring location, before the countries
 // have loaded, or when the location is named by its code (the US, UK and UAE are).
 export function countryLabel(code: string, countries: readonly HiringCountry[] | undefined): string {
-  const name = countries?.find((c) => c.code === code)?.name.trim();
-  return name && name.toLowerCase() !== code.toLowerCase() ? `${name} (${code})` : code;
+  return namedCountry(code, countries?.find((c) => c.code === code)?.name);
+}
+
+// The same label from a name already known, such as a new joiner's offerCountryName.
+export function namedCountry(code: string, name: string | null | undefined): string {
+  const trimmed = name?.trim();
+  return trimmed && trimmed.toLowerCase() !== code.toLowerCase() ? `${trimmed} (${code})` : code;
 }

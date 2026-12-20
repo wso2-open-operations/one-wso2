@@ -45,6 +45,7 @@ import { lastRealPage } from "../components/paging";
 import { usePeopleOpsGate } from "../api/usePeopleOpsGate";
 import { useNewJoiners } from "../api/useNewJoiners";
 import type { NewJoiner } from "../api/peopleOpsTypes";
+import { namedCountry } from "../masterdata/countryLabel";
 import NewJoinerDocumentsDialog from "../onboarding/NewJoinerDocumentsDialog";
 import OnboardingEmailDialog from "../onboarding/OnboardingEmailDialog";
 import {
@@ -252,7 +253,9 @@ function NewJoinersList() {
                       <TableCell>{orDash(joiner.personalEmail)}</TableCell>
                       <TableCell>{orDash(joiner.position)}</TableCell>
                       <TableCell>{orDash(joiner.employmentType)}</TableCell>
-                      <TableCell>{orDash(joiner.offerCountry)}</TableCell>
+                      <TableCell>
+                        {orDash(joiner.offerCountry && namedCountry(joiner.offerCountry, joiner.offerCountryName))}
+                      </TableCell>
                       <TableCell>{orDash(joiner.offerLocation)}</TableCell>
                       <TableCell sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                         {orDash(joiner.startDate)}
