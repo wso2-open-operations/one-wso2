@@ -39,7 +39,7 @@ const rule = (over: Partial<CcTaggingRule> = {}): CcTaggingRule => ({
   id: 1,
   creditCardId: 10,
   ccNumber: CARD,
-  employeeEmail: "jane@wso2.com",
+  employeeEmail: "jane@example.com",
   supplier: "Uber",
   account: null,
   amountMin: null,
