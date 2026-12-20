@@ -76,7 +76,6 @@ Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK
 | Personal email | `hris_candidate.candidate_personal_email` |
 | Position | `hris_vacancy.vacancy_title` |
 | Employment type | `hris_job_requisition.jr_employment_type`, through the vacancy's `jr_id`: Internship, Permanent or Consultancy. It picks the onboarding email and always wins over the offer's own type. |
-| Type | `hris_offer.offer_type`: General, Secondment or Consultancy |
 | Country | `hris_offer.offer_country`: the ATS code, as stored (for example `LK`) |
 | Location | `hris_offer.offer_location`: free text from the offer |
 | Start date | `hris_offer.offer_start_date` |

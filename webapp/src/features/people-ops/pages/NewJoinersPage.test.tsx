@@ -118,25 +118,24 @@ describe("NewJoinersPage", () => {
     Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [], mines: [], isAdmin: true });
   });
 
-  it("lists each new joiner under the eleven columns, with — for an empty value", () => {
+  it("lists each new joiner under the ten columns, with — for an empty value", () => {
     state.data = [joiner({ offerCountry: null, offerLocation: null })];
     render(<NewJoinersPage />);
-    for (const header of [
+    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
       "Candidate",
       "Personal email",
       "Position",
       "Employment type",
-      "Type",
       "Country",
       "Location",
       "Start date",
       "Accepted on",
       "Onboarding email",
       "Documents",
-    ]) {
-      expect(screen.getByRole("columnheader", { name: header })).toBeInTheDocument();
-    }
+    ]);
     const row = screen.getByRole("row", { name: /Jane Doe/ });
+    // The offer type (General, Secondment or Consultancy) isn't shown; the employment type is the one that matters.
+    expect(within(row).queryByText("General")).not.toBeInTheDocument();
     expect(within(row).getByText("jane@example.com")).toBeInTheDocument();
     expect(within(row).getByText("2027-01-05")).toBeInTheDocument();
     expect(within(row).getAllByText("—")).toHaveLength(2);

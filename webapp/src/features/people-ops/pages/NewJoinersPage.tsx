@@ -79,7 +79,6 @@ const COLUMNS = [
   "Personal email",
   "Position",
   "Employment type",
-  "Type",
   "Country",
   "Location",
   "Start date",
@@ -253,7 +252,6 @@ function NewJoinersList() {
                       <TableCell>{orDash(joiner.personalEmail)}</TableCell>
                       <TableCell>{orDash(joiner.position)}</TableCell>
                       <TableCell>{orDash(joiner.employmentType)}</TableCell>
-                      <TableCell>{orDash(joiner.offerType)}</TableCell>
                       <TableCell>{orDash(joiner.offerCountry)}</TableCell>
                       <TableCell>{orDash(joiner.offerLocation)}</TableCell>
                       <TableCell sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
