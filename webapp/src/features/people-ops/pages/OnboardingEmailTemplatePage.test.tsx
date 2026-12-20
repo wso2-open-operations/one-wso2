@@ -95,6 +95,15 @@ vi.mock("../components/EmployeeEmailPicker", () => ({
   ),
 }));
 
+// The files section has its own tests; here it only shows what it is given.
+vi.mock("../onboarding/TemplateFilesSection", () => ({
+  default: ({ templateId, files }: { templateId: number; files: { name: string }[] }) => (
+    <section aria-label="Files">
+      Files of {templateId}: {files.map((f) => f.name).join(", ")}
+    </section>
+  ),
+}));
+
 // Stands in for the frame: shows what it was loaded with and lets a test "type" the whole email.
 vi.mock("../onboarding/OnboardingEmailBodyEditor", () => ({
   default: function BodyEditorStandIn({
@@ -191,7 +200,7 @@ describe("a new template", () => {
     expect(screen.getByRole("combobox", { name: "Cc" })).toBeInTheDocument();
     expect(screen.getByText("hr@example.com")).toBeInTheDocument();
     expect(field("Recruiter")).toHaveValue("");
-    expect(screen.queryByText("Files")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
     expect(screen.queryByText(/^Updated /)).toBeNull();
   });
 
@@ -235,6 +244,11 @@ describe("an existing template", () => {
     expect(screen.getByText("LK · Permanent")).toBeInTheDocument();
     expect(field("Subject")).toHaveValue("Welcome aboard");
     expect(field("Recruiter")).toHaveValue("recruiter@example.com");
+  });
+
+  it("shows the template's files, as the latest read has them", () => {
+    show(`${LIST}/3`);
+    expect(screen.getByRole("region", { name: "Files" })).toHaveTextContent("Files of 3: Policy.pdf, Guide.docx");
   });
 
   it("saves with the version it was opened at and says so", async () => {

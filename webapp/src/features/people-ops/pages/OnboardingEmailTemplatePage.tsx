@@ -40,6 +40,8 @@ import {
 import type { OnboardingEmailTemplateContent, OnboardingEmailTemplateView } from "../api/peopleOpsTypes";
 import CcField from "../onboarding/CcField";
 import TemplateBodyField from "../onboarding/TemplateBodyField";
+import TemplateFilesSection from "../onboarding/TemplateFilesSection";
+import type { TemplateFile } from "../api/peopleOpsTypes";
 import { dayLabel } from "../onboarding/onboardingEmail";
 import { PLACEHOLDERS, hasDocumentsButton, invalidAddresses, placeholder, unknownPlaceholders } from "../onboarding/templateBody";
 
@@ -170,6 +172,9 @@ function Loader({ mode }: { mode: Mode }) {
       mode={mode}
       initial={initial}
       stored={mode.kind === "edit" ? snapshot : null}
+      // The files as last read: a file change updates the cached template at
+      // once, while the form keeps what is being typed.
+      files={mode.kind === "edit" ? (source.data?.files ?? snapshot?.files ?? []) : []}
       onReload={reload}
       onDeleted={() => setGone(true)}
     />
@@ -195,12 +200,14 @@ function Editor({
   mode,
   initial,
   stored,
+  files,
   onReload,
   onDeleted,
 }: {
   mode: Mode;
   initial: OnboardingEmailTemplateContent;
   stored: OnboardingEmailTemplateView | null;
+  files: TemplateFile[];
   onReload: () => Promise<void>;
   onDeleted: () => void;
 }) {
@@ -309,8 +316,8 @@ function Editor({
 
   const onDelete = () => {
     if (!stored) return;
-    const n = stored.files.length;
-    const listed = n > 0 ? ` Files: ${stored.files.map((f) => f.name).join(", ")}.` : "";
+    const n = files.length;
+    const listed = n > 0 ? ` Files: ${files.map((f) => f.name).join(", ")}.` : "";
     setAsking({
       title: "Delete onboarding email?",
       text:
@@ -382,6 +389,8 @@ function Editor({
           recruiter === "" ? "Only admins handle these new joiners while there's no recruiter." : undefined
         }
       />
+
+      {stored && <TemplateFilesSection templateId={stored.id} files={files} />}
 
       <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between" }}>
         <Box>

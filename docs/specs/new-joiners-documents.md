@@ -45,7 +45,8 @@ Creating the employee from the verified details is the step after this one.
 - A "needs changes" step. Fixes are agreed offline, by email or phone.
 - Ticking each file. Verification is one decision about the whole new joiner.
 - Emails or notifications when a candidate marks complete.
-- A screen for setting each template's recruiter. It's set in the database.
+- A screen for setting each template's recruiter in this feature. The Onboarding Emails page in Master Data now
+  does it (see [new-joiners-email-templates.md](new-joiners-email-templates.md)).
 - Deleting documents automatically.
 
 **Anti-goals: it fails if…**
@@ -113,8 +114,8 @@ commits only if storage succeeded. So no file ever changes under a `READY` or `V
 
 The new columns go into the `recruit` and `onboarding_email_templates` definitions in the People App's
 committed schema: `resources/people_app_table_update_v1.6.0.sql`, still unreleased, and
-`people_app_creation.sql`. Data stays outside the repo, because people-ops-suite is public. That
-covers the template rows and each template's recruiter.
+`people_app_creation.sql`. The template rows, each template's recruiter and its files are made in One WSO2's
+Onboarding Emails page in Master Data, so they aren't set up outside the repo.
 
 **`recruit`**, one row per ATS application, gains:
 

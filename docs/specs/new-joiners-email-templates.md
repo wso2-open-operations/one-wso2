@@ -1,6 +1,6 @@
 # New Joiners: onboarding email templates — design
 
-**Status:** designed 2026-12-20, not built. Builds on [new-joiners.md](new-joiners.md) (the onboarding
+**Status:** built on `feat/new-joiners`. Builds on [new-joiners.md](new-joiners.md) (the onboarding
 email) and [new-joiners-documents.md](new-joiners-documents.md) (the documents button). Everything
 here goes on `feat/new-joiners` in the people-ops-suite and one-wso2 repos.
 

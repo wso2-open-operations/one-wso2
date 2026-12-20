@@ -464,7 +464,9 @@ catalog has no per-page entries. The rail test is the only other place to update
   3. The People App backend is promoted. Sending onboarding emails also needs, before it is promoted:
      the `[people.email]` settings (the email module was switched off in June 2026 and is required
      again), `[people.onboarding] onboardingEmailFrom`, `[people.storage.onboardingStorageConfig]`,
-     the `onboarding_email_templates` rows, and on staging `debugRecipients`.
+     and on staging `debugRecipients`. The templates and their files are made in One WSO2's
+     Master Data page, Onboarding Emails, once both are promoted (see
+     [new-joiners-email-templates.md](new-joiners-email-templates.md)), not set up outside the repo.
   4. The One WSO2 page ships when `feat/employee-onboarding` is merged and promoted.
   5. For the Documents column: the People App backend with the documents endpoints is promoted
      first. Only then do People Ops add the documents button to each template, because a

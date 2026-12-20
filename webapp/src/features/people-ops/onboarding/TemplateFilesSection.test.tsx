@@ -1,0 +1,230 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+
+// A template's Files section. The People App's hooks and the file helpers are
+// faked; the size and type checks and the confirmations are real.
+
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@api/http";
+import type { TemplateFile } from "../api/peopleOpsTypes";
+
+const mutations = vi.hoisted(() => ({
+  upload: { mutateAsync: vi.fn(), isPending: false },
+  remove: { mutateAsync: vi.fn(), isPending: false },
+}));
+vi.mock("../api/useOnboardingEmailTemplates", () => ({
+  useUploadTemplateFile: () => mutations.upload,
+  useDeleteTemplateFile: () => mutations.remove,
+}));
+const helpers = vi.hoisted(() => ({
+  fetchDocumentPreview: vi.fn(),
+  downloadDocumentFile: vi.fn(),
+}));
+vi.mock("./documentFiles", () => helpers);
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "tok" }));
+vi.mock("@features/finance/components/ReceiptViewer", () => ({
+  ReceiptViewer: ({ title, load, onClose }: { title?: string; load: (() => Promise<unknown>) | null; onClose: () => void }) =>
+    load === null ? null : (
+      <div role="dialog" aria-label="Viewer">
+        {title}
+        <button onClick={() => void load()}>Load it</button>
+        <button onClick={onClose}>Close viewer</button>
+      </div>
+    ),
+}));
+
+const { peopleServiceUrls } = await import("@config/apiConfig");
+const { default: TemplateFilesSection } = await import("./TemplateFilesSection");
+
+const FILES: TemplateFile[] = [
+  { name: "Policy.pdf", size: 2048, uploadedOn: "2026-12-19 21:50:34" },
+  { name: "Photo.png", size: 3 * 1024 * 1024, uploadedOn: "2026-12-19 21:51:00" },
+  { name: "Guide.docx", size: 979, uploadedOn: "2026-12-19 21:52:00" },
+  { name: "Sheet.xlsx", size: 1637, uploadedOn: "2026-12-19 21:53:00" },
+];
+
+const row = (name: string) => screen.getByRole("listitem", { name });
+// The picker is filtered by its accept list in a browser; the checks must hold without it.
+const pick = (...picked: File[]) =>
+  userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText("Choose files to upload"), picked);
+const named = (name: string, size = 100) => new File([new Uint8Array(size)], name);
+
+function show(files: TemplateFile[] = FILES) {
+  render(<TemplateFilesSection templateId={5} files={files} />);
+}
+
+beforeEach(() => {
+  mutations.upload.mutateAsync.mockReset().mockResolvedValue(FILES);
+  mutations.remove.mutateAsync.mockReset().mockResolvedValue([]);
+  mutations.upload.isPending = false;
+  mutations.remove.isPending = false;
+  helpers.fetchDocumentPreview.mockReset();
+  helpers.downloadDocumentFile.mockReset().mockResolvedValue(undefined);
+});
+
+describe("the list", () => {
+  it("shows each file's name, size and upload date", () => {
+    show();
+    expect(within(row("Policy.pdf")).getByText("2 KB")).toBeInTheDocument();
+    expect(within(row("Policy.pdf")).getByText("19 Dec 2026, 21:50")).toBeInTheDocument();
+    expect(within(row("Photo.png")).getByText("3 MB")).toBeInTheDocument();
+  });
+
+  it("says when nothing is attached", () => {
+    show([]);
+    expect(screen.getByText("No files attached.")).toBeInTheDocument();
+  });
+
+  it("offers View for PDF and images and Download for the rest", () => {
+    show();
+    expect(within(row("Policy.pdf")).getByRole("button", { name: "View Policy.pdf" })).toBeInTheDocument();
+    expect(within(row("Photo.png")).getByRole("button", { name: "View Photo.png" })).toBeInTheDocument();
+    expect(within(row("Guide.docx")).getByRole("button", { name: "Download Guide.docx" })).toBeInTheDocument();
+    expect(within(row("Sheet.xlsx")).getByRole("button", { name: "Download Sheet.xlsx" })).toBeInTheDocument();
+    expect(within(row("Guide.docx")).queryByRole("button", { name: /^View/ })).not.toBeInTheDocument();
+  });
+
+  it("opens a PDF in the viewer, loading it from the template's file URL", async () => {
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "View Policy.pdf" }));
+    const viewer = screen.getByRole("dialog", { name: "Viewer" });
+    await userEvent.click(within(viewer).getByRole("button", { name: "Load it" }));
+    await waitFor(() =>
+      expect(helpers.fetchDocumentPreview).toHaveBeenCalledWith(
+        peopleServiceUrls.onboardingEmailTemplateFile(5, "Policy.pdf"),
+        "tok",
+      ),
+    );
+    await userEvent.click(within(viewer).getByRole("button", { name: "Close viewer" }));
+    expect(screen.queryByRole("dialog", { name: "Viewer" })).not.toBeInTheDocument();
+  });
+
+  it("downloads a DOCX under its own name", async () => {
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Download Guide.docx" }));
+    await waitFor(() =>
+      expect(helpers.downloadDocumentFile).toHaveBeenCalledWith(
+        peopleServiceUrls.onboardingEmailTemplateFile(5, "Guide.docx"),
+        "tok",
+        "Guide.docx",
+      ),
+    );
+  });
+});
+
+describe("deleting", () => {
+  it("asks first, and deletes only once confirmed", async () => {
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Delete Policy.pdf" }));
+    const asked = screen.getByRole("dialog");
+    expect(within(asked).getByText("Delete Policy.pdf?")).toBeInTheDocument();
+    expect(mutations.remove.mutateAsync).not.toHaveBeenCalled();
+    await userEvent.click(within(asked).getByRole("button", { name: "Delete" }));
+    expect(mutations.remove.mutateAsync).toHaveBeenCalledWith("Policy.pdf");
+  });
+
+  it("keeps the file when cancelled", async () => {
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Delete Policy.pdf" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(mutations.remove.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's message when the delete fails", async () => {
+    mutations.remove.mutateAsync.mockRejectedValue(
+      new HttpError("https://people.test/f", 500, JSON.stringify({ message: "Storage is down." })),
+    );
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Delete Policy.pdf" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText(/Storage is down\./)).toBeInTheDocument();
+  });
+});
+
+describe("uploading", () => {
+  it("sends two files one at a time, the second after the first is done", async () => {
+    const order: string[] = [];
+    let finishFirst: (files: TemplateFile[]) => void = () => {};
+    mutations.upload.mutateAsync.mockImplementation(({ file }: { file: File }) => {
+      order.push(`start ${file.name}`);
+      if (file.name === "one.pdf") {
+        return new Promise<TemplateFile[]>((resolve) => {
+          finishFirst = (files) => {
+            order.push("end one.pdf");
+            resolve(files);
+          };
+        });
+      }
+      return Promise.resolve(FILES);
+    });
+    show();
+    await pick(named("one.pdf"), named("two.png"));
+    await waitFor(() => expect(order).toEqual(["start one.pdf"]));
+    finishFirst(FILES);
+    await waitFor(() => expect(order).toEqual(["start one.pdf", "end one.pdf", "start two.png"]));
+    expect(mutations.upload.mutateAsync.mock.calls.map(([arg]) => arg.replace)).toEqual([false, false]);
+  });
+
+  it("asks before replacing a name that is already listed, then uploads with replace", async () => {
+    show();
+    await pick(named("Policy.pdf"));
+    const asked = await screen.findByRole("dialog");
+    expect(within(asked).getByText("Replace Policy.pdf?")).toBeInTheDocument();
+    expect(mutations.upload.mutateAsync).not.toHaveBeenCalled();
+    await userEvent.click(within(asked).getByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(mutations.upload.mutateAsync).toHaveBeenCalledTimes(1));
+    expect(mutations.upload.mutateAsync.mock.calls[0]?.[0]).toMatchObject({ replace: true });
+    expect(mutations.upload.mutateAsync.mock.calls[0]?.[0].file.name).toBe("Policy.pdf");
+  });
+
+  it("skips only the file whose replacement is cancelled", async () => {
+    show();
+    await pick(named("Policy.pdf"), named("New.pdf"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(mutations.upload.mutateAsync).toHaveBeenCalledTimes(1));
+    const sent = mutations.upload.mutateAsync.mock.calls[0]?.[0];
+    expect(sent.file.name).toBe("New.pdf");
+    expect(sent.replace).toBe(false);
+  });
+
+  it("doesn't send a file that fails the checks, and says why", async () => {
+    show();
+    await pick(named("notes.txt"), named("Fine.pdf"));
+    expect(await screen.findByText(/notes\.txt: Upload a PDF, JPG, PNG, DOCX or XLSX file/)).toBeInTheDocument();
+    expect(mutations.upload.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(mutations.upload.mutateAsync.mock.calls[0]?.[0].file.name).toBe("Fine.pdf");
+  });
+
+  it("refuses a file over 10 MB", async () => {
+    show();
+    await pick(named("Big.pdf", 10 * 1024 * 1024 + 1));
+    expect(await screen.findByText(/Big\.pdf: Each file can be up to 10 MB/)).toBeInTheDocument();
+    expect(mutations.upload.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's message when an upload fails, and goes on with the next file", async () => {
+    mutations.upload.mutateAsync.mockImplementation(({ file }: { file: File }) =>
+      file.name === "one.pdf"
+        ? Promise.reject(new HttpError("https://people.test/f", 400, JSON.stringify({ message: "That PDF is damaged." })))
+        : Promise.resolve(FILES),
+    );
+    show();
+    await pick(named("one.pdf"), named("two.pdf"));
+    expect(await screen.findByText(/one\.pdf: That PDF is damaged\./)).toBeInTheDocument();
+    expect(mutations.upload.mutateAsync).toHaveBeenCalledTimes(2);
+  });
+});
