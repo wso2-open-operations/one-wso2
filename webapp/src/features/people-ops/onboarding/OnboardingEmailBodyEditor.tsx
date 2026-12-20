@@ -60,7 +60,7 @@ export default function OnboardingEmailBodyEditor({
       const doc = frame.current?.contentDocument;
       if (!doc || !latest.current.editable) return;
       doc.execCommand("insertHTML", false, inserted);
-      latest.current.onChange(serializeDocument(doc));
+      latest.current.report?.();
     },
   }));
   useEffect(() => {
@@ -90,6 +90,8 @@ const CHECKERS_STAY_OUT = ["data-gramm", "data-gramm_editor", "data-enable-gramm
 interface Latest {
   editable: boolean;
   onChange: (html: string) => void;
+  /** Reports the edited email; set once the frame's document has loaded. */
+  report?: () => void;
 }
 
 // Switches on editing in the frame's newly loaded document and listens to it.
@@ -105,11 +107,12 @@ function startEditing(element: HTMLIFrameElement | null, latest: Latest) {
   // against its own first reading, so an undone edit reports no change.
   const pristine = serializeDocument(doc);
   doc.designMode = latest.editable ? "on" : "off";
-  doc.addEventListener("input", () => {
+  latest.report = () => {
     if (!latest.editable) return;
     const now = serializeDocument(doc);
     latest.onChange(now === pristine ? loaded : now);
-  });
+  };
+  doc.addEventListener("input", () => latest.report?.());
   doc.addEventListener("paste", (event) => {
     event.preventDefault();
     const text = event.clipboardData?.getData("text/plain") ?? "";

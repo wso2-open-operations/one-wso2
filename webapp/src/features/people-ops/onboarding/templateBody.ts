@@ -79,11 +79,16 @@ export function toEditable(html: string): string {
   return serializeDocument(doc);
 }
 
-/** Swaps every chip back for its comment, and un-escapes placeholders in attributes. */
+/**
+ * Swaps every chip back for its comment, and un-escapes the four known
+ * placeholders the browser escaped in an attribute. Only known names are
+ * restored. The same applies to body text: a known placeholder HR types as
+ * literal text in Visual becomes a real placeholder, on purpose.
+ */
 export function fromEditable(html: string): string {
   return html
     .replace(CHIP, (_all, name: string) => `<!-- [${name}] -->`)
-    .replace(ESCAPED_PLACEHOLDER, (_all, name: string) => `<!-- [${name}] -->`);
+    .replace(ESCAPED_PLACEHOLDER, (all, name: string) => (isKnown(name) ? `<!-- [${name}] -->` : all));
 }
 
 /** The People App's rule for an email address. */

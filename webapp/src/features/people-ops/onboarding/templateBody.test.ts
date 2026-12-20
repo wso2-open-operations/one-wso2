@@ -65,4 +65,44 @@ describe("templateBody", () => {
     expect(isEmailAddress("jane")).toBe(false);
     expect(isEmailAddress("a@b")).toBe(false);
   });
+
+  it("keeps the href placeholder through toEditable and restores it from either form", () => {
+    const editable = toEditable('<a href="<!-- [DOCUMENTS_LINK] -->">Go</a>');
+    expect(editable).toMatch(/href="(<!-- \[DOCUMENTS_LINK\] -->|&lt;!-- \[DOCUMENTS_LINK\] --&gt;)"/);
+    expect(editable).not.toContain("data-placeholder");
+    const escaped = editable.replace('href="<!-- [DOCUMENTS_LINK] -->"', 'href="&lt;!-- [DOCUMENTS_LINK] --&gt;"');
+    expect(fromEditable(editable)).toContain('href="<!-- [DOCUMENTS_LINK] -->"');
+    expect(fromEditable(escaped)).toContain('href="<!-- [DOCUMENTS_LINK] -->"');
+  });
+
+  it("makes a chip of a placeholder next to text with no spaces", () => {
+    const editable = toEditable("<p>Hi<!-- [FIRST_NAME] -->!</p>");
+    expect(editable).toMatch(/Hi<span data-placeholder="FIRST_NAME"[^>]*>First name<\/span>!/);
+    expect(fromEditable(editable)).toContain("<p>Hi<!-- [FIRST_NAME] -->!</p>");
+  });
+
+  it("restores a chip inside a span HR made", () => {
+    const back = fromEditable(toEditable('<p><span style="color:red">Hi <!-- [FIRST_NAME] --></span></p>'));
+    expect(back).toContain('<span style="color:red">Hi <!-- [FIRST_NAME] --></span>');
+  });
+
+  it("leaves an unknown placeholder comment as a comment", () => {
+    const editable = toEditable("<p><!-- [MANAGER] --></p>");
+    expect(editable).toContain("<!-- [MANAGER] -->");
+    expect(editable).not.toContain("data-placeholder");
+  });
+
+  it("recognises a placeholder written without spaces", () => {
+    const editable = toEditable("<p><!--[YEAR]--></p>");
+    expect(editable).toContain('data-placeholder="YEAR"');
+    expect(fromEditable(editable)).toContain("<!-- [YEAR] -->");
+  });
+
+  it("turns an escaped known placeholder in body text into a comment", () => {
+    expect(fromEditable("<p>&lt;!-- [YEAR] --&gt;</p>")).toBe("<p><!-- [YEAR] --></p>");
+  });
+
+  it("leaves an escaped unknown placeholder as text", () => {
+    expect(fromEditable("<p>&lt;!-- [MANAGER] --&gt;</p>")).toBe("<p>&lt;!-- [MANAGER] --&gt;</p>");
+  });
 });

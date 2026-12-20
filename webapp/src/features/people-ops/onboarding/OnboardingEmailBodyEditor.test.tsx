@@ -145,5 +145,58 @@ describe("OnboardingEmailBodyEditor", () => {
     handle.current!.insertHtml("<b>x</b>");
     expect(doc.execCommand).toHaveBeenCalledWith("insertHTML", false, "<b>x</b>");
     expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.lastCall?.[0]).toContain("<p>Dear Jane,</p>");
+  });
+
+  it("reports an insert that changed nothing as the email as loaded", () => {
+    const onChange = vi.fn();
+    const handle = createRef<BodyEditorHandle>();
+    render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
+    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
+    frame.contentDocument!.body.innerHTML = HTML;
+    fireEvent.load(frame);
+    frame.contentDocument!.execCommand = vi.fn();
+    handle.current!.insertHtml("<b>x</b>");
+    expect(onChange).toHaveBeenCalledWith(HTML);
+  });
+
+  it("reports the inserted HTML in the edited email", () => {
+    const onChange = vi.fn();
+    const handle = createRef<BodyEditorHandle>();
+    render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
+    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
+    const doc = frame.contentDocument!;
+    doc.body.innerHTML = HTML;
+    fireEvent.load(frame);
+    doc.execCommand = vi.fn(() => {
+      doc.body.insertAdjacentHTML("beforeend", "<b>x</b>");
+      return true;
+    });
+    handle.current!.insertHtml("<b>x</b>");
+    expect(onChange.mock.lastCall?.[0]).toContain("<b>x</b>");
+  });
+
+  it("inserts nothing while the email can't be changed", () => {
+    const onChange = vi.fn();
+    const handle = createRef<BodyEditorHandle>();
+    render(<OnboardingEmailBodyEditor html={HTML} editable={false} onChange={onChange} handle={handle} />);
+    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
+    const doc = frame.contentDocument!;
+    doc.body.innerHTML = HTML;
+    fireEvent.load(frame);
+    doc.execCommand = vi.fn();
+    handle.current!.insertHtml("<b>x</b>");
+    expect(doc.execCommand).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the frame has no document", () => {
+    const onChange = vi.fn();
+    const handle = createRef<BodyEditorHandle>();
+    render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
+    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
+    Object.defineProperty(frame, "contentDocument", { value: null });
+    expect(() => handle.current!.insertHtml("<b>x</b>")).not.toThrow();
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
