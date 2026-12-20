@@ -97,7 +97,6 @@ const DETAILS: CandidatePersonalDetails = {
   stateOrProvince: null,
   postalCode: "00100",
   country: "Sri Lanka",
-  emergencyContacts: [{ name: "John Doe", relationship: "Father", mobile: "+94 77 111 1111", telephone: null }],
 };
 
 const DOCUMENTS: NewJoinerDocuments = {
@@ -212,17 +211,17 @@ describe("a step that isn't open", () => {
 });
 
 describe("personal details", () => {
-  it("shows the five groups, with — for a blank", () => {
+  it("shows the four groups, with — for a blank", () => {
     open();
-    for (const group of ["Name", "Identity", "Contact", "Address", "Emergency contacts"]) {
+    for (const group of ["Name", "Identity", "Contact", "Address"]) {
       expect(within(dialog()).getByRole("heading", { name: group })).toBeInTheDocument();
     }
     expect(within(dialog()).getByText("Jane Marie Doe")).toBeInTheDocument();
     expect(within(dialog()).getByText("9 Mar 1998")).toBeInTheDocument();
     expect(within(dialog()).getByText("N1234567")).toBeInTheDocument();
-    expect(within(dialog()).getByText("John Doe")).toBeInTheDocument();
-    // resident number, address line 2, state / province, the contact's telephone
-    expect(within(dialog()).getAllByText("—")).toHaveLength(4);
+    expect(within(dialog()).queryByText("Emergency contacts")).toBeNull();
+    // resident number, address line 2, state / province
+    expect(within(dialog()).getAllByText("—")).toHaveLength(3);
   });
 
   it("says so when nothing is saved yet", () => {

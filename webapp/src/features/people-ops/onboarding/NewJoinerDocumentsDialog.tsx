@@ -264,15 +264,6 @@ function PersonalDetails({ details }: { details: CandidatePersonalDetails | null
         { label: "Country", value: show(details.country) },
       ],
     },
-    {
-      title: "Emergency contacts",
-      fields: details.emergencyContacts.flatMap((c, i) => [
-        { label: `Contact ${i + 1}`, value: show(c.name) },
-        { label: "Relationship", value: show(c.relationship) },
-        { label: "Mobile", value: show(c.mobile) },
-        { label: "Telephone", value: show(c.telephone) },
-      ]),
-    },
   ];
   return (
     <Stack spacing={2}>

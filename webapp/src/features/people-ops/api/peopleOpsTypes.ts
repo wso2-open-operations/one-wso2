@@ -443,14 +443,6 @@ export interface NewJoiner {
 // READY: submitted, waiting for HR. VERIFIED: HR has verified it.
 export type DocumentsStatus = "NOT_STARTED" | "IN_PROGRESS" | "READY" | "VERIFIED";
 
-// An emergency contact, as the People App's EmergencyContact record.
-export interface CandidateEmergencyContact {
-  name: string;
-  relationship: string;
-  mobile: string;
-  telephone: string | null;
-}
-
 // The personal details a new joiner saved, as the People App's PersonalDetails
 // record. A partial save leaves the required strings "". dob is yyyy-MM-dd.
 export interface CandidatePersonalDetails {
@@ -470,8 +462,6 @@ export interface CandidatePersonalDetails {
   stateOrProvince: string | null;
   postalCode: string | null;
   country: string | null;
-  // At most four.
-  emergencyContacts: CandidateEmergencyContact[];
 }
 
 // A file a new joiner uploaded.
