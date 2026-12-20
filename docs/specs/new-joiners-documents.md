@@ -190,7 +190,8 @@ made only for accepted offers. The answer drives both the stepper and the sectio
 - **The old `/applications/:id/documents` address** forwards to `/applications/:id#documents`.
 
 **The fields** are the Personal step of One WSO2's Single onboarding wizard
-(`PersonalInfoStep.tsx`) without its emergency contacts, with the same required fields and option lists:
+(`PersonalInfoStep.tsx`) without its emergency contacts, with the same required fields and option
+lists:
 
 - titles: Mr, Mrs, Miss, Ms, Dr, Prof
 - genders: Male, Female, Not Specified

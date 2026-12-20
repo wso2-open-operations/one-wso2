@@ -272,13 +272,7 @@ function PersonalDetails({ details }: { details: CandidatePersonalDetails | null
           <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
             {title}
           </Typography>
-          {fields.length === 0 ? (
-            <Typography variant="body2" color="text.secondary">
-              None added.
-            </Typography>
-          ) : (
-            <FieldGrid fields={fields} />
-          )}
+          <FieldGrid fields={fields} />
         </Box>
       ))}
     </Stack>
