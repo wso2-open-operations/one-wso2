@@ -18,14 +18,16 @@
 // Save, and one at a time, each as its own request. PDFs and images open in
 // the viewer; anything else is downloaded.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Box, Button, Stack, Typography } from "@wso2/oxygen-ui";
 import { serverMessage } from "@api/errors";
+import { HttpError } from "@api/http";
 import ConfirmationDialog, { type ConfirmationContent } from "@components/confirmation-dialog/ConfirmationDialog";
 import { peopleServiceUrls } from "@config/apiConfig";
 import { ReceiptViewer } from "@features/finance/components/ReceiptViewer";
 import { useAccessToken } from "@hooks/useAccessToken";
-import { useDeleteTemplateFile, useUploadTemplateFile } from "../api/useOnboardingEmailTemplates";
+import { ONBOARDING_EMAIL_TEMPLATES_KEY, useDeleteTemplateFile, useUploadTemplateFile } from "../api/useOnboardingEmailTemplates";
 import type { TemplateFile } from "../api/peopleOpsTypes";
 import { downloadDocumentFile, fetchDocumentPreview } from "./documentFiles";
 import { fileSize, sentOnLabel } from "./onboardingEmail";
@@ -44,6 +46,19 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
   const [viewing, setViewing] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
   const answer = useRef<((yes: boolean) => void) | null>(null);
+  const qc = useQueryClient();
+  const mounted = useRef(true);
+
+  // Leaving the page answers any open question with no, which also stops an
+  // upload loop waiting on it.
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      answer.current?.(false);
+      answer.current = null;
+    };
+  }, []);
 
   const busy = working || upload.isPending || remove.isPending;
 
@@ -67,6 +82,13 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
     setAsking(null);
   };
 
+  const askReplace = (name: string) =>
+    ask({
+      title: `Replace ${name}?`,
+      text: "The file already attached is replaced with this one.",
+      confirmLabel: "Replace",
+    });
+
   async function uploadAll(picked: File[]) {
     setWorking(true);
     setProblems([]);
@@ -75,29 +97,38 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
     let current = files;
     try {
       for (const file of picked) {
+        if (!mounted.current) return;
         const problem = templateFileProblem(file, current);
         if (problem) {
           found.push(`${file.name}: ${problem}`);
           continue;
         }
-        const replace = current.some((f) => f.name === file.name);
-        if (replace) {
-          const yes = await ask({
-            title: `Replace ${file.name}?`,
-            text: "The file already attached is replaced with this one.",
-            confirmLabel: "Replace",
-          });
-          if (!yes) continue;
-        }
-        try {
-          current = await upload.mutateAsync({ file, replace });
-        } catch (err) {
-          found.push(`${file.name}: ${serverMessage(err) ?? "Couldn't upload it."}`);
+        let replace = current.some((f) => f.name === file.name);
+        if (replace && !(await askReplace(file.name))) continue;
+        if (!mounted.current) return;
+        for (;;) {
+          try {
+            current = await upload.mutateAsync({ file, replace });
+            break;
+          } catch (err) {
+            // Someone else attached this name since the list was read: read
+            // it again, and ask the same question.
+            if (err instanceof HttpError && err.status === 409 && !replace && mounted.current) {
+              void qc.invalidateQueries({ queryKey: ONBOARDING_EMAIL_TEMPLATES_KEY });
+              if (!(await askReplace(file.name))) break;
+              replace = true;
+              continue;
+            }
+            found.push(`${file.name}: ${serverMessage(err) ?? "Couldn't upload it."}`);
+            break;
+          }
         }
       }
     } finally {
-      setProblems(found);
-      setWorking(false);
+      if (mounted.current) {
+        setProblems(found);
+        setWorking(false);
+      }
     }
   }
 

@@ -17,6 +17,7 @@
 // faked; the size and type checks and the confirmations are real.
 
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@api/http";
@@ -27,6 +28,7 @@ const mutations = vi.hoisted(() => ({
   remove: { mutateAsync: vi.fn(), isPending: false },
 }));
 vi.mock("../api/useOnboardingEmailTemplates", () => ({
+  ONBOARDING_EMAIL_TEMPLATES_KEY: ["people-ops", "onboarding-email-templates"],
   useUploadTemplateFile: () => mutations.upload,
   useDeleteTemplateFile: () => mutations.remove,
 }));
@@ -64,8 +66,15 @@ const pick = (...picked: File[]) =>
 const named = (name: string, size = 100) => new File([new Uint8Array(size)], name);
 
 function show(files: TemplateFile[] = FILES) {
-  render(<TemplateFilesSection templateId={5} files={files} />);
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TemplateFilesSection templateId={5} files={files} />
+    </QueryClientProvider>,
+  );
 }
+
+const conflict = () =>
+  new HttpError("https://people.test/f", 409, JSON.stringify({ message: '"a.pdf" is already attached. Replace it?' }));
 
 beforeEach(() => {
   mutations.upload.mutateAsync.mockReset().mockResolvedValue(FILES);
@@ -213,6 +222,37 @@ describe("uploading", () => {
     show();
     await pick(named("Big.pdf", 10 * 1024 * 1024 + 1));
     expect(await screen.findByText(/Big\.pdf: Each file can be up to 10 MB/)).toBeInTheDocument();
+    expect(mutations.upload.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("asks to replace after a 409 from a stale list, and retries that file with replace", async () => {
+    mutations.upload.mutateAsync.mockRejectedValueOnce(conflict()).mockResolvedValueOnce(FILES);
+    show([]);
+    await pick(named("a.pdf"));
+    const asked = await screen.findByRole("dialog");
+    expect(within(asked).getByText("Replace a.pdf?")).toBeInTheDocument();
+    await userEvent.click(within(asked).getByRole("button", { name: "Replace" }));
+    await waitFor(() => expect(mutations.upload.mutateAsync).toHaveBeenCalledTimes(2));
+    expect(mutations.upload.mutateAsync.mock.calls.map(([arg]) => arg.replace)).toEqual([false, true]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("skips the file with no error when the replace after a 409 is cancelled", async () => {
+    mutations.upload.mutateAsync.mockRejectedValueOnce(conflict());
+    show([]);
+    await pick(named("a.pdf"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Upload files" })).toBeEnabled());
+    expect(mutations.upload.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sends nothing more when the page is left with a replace question open", async () => {
+    const { unmount } = show();
+    await pick(named("Policy.pdf"), named("Next.pdf"));
+    await screen.findByRole("dialog");
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mutations.upload.mutateAsync).not.toHaveBeenCalled();
   });
 
