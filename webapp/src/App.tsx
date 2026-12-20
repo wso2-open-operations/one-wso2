@@ -81,6 +81,7 @@ import ResignationsReportPage from "@features/people-ops/pages/ResignationsRepor
 import OrgStructurePage from "@features/people-ops/pages/OrgStructurePage";
 import CareerFunctionsPage from "@features/people-ops/pages/CareerFunctionsPage";
 import LeadershipAttributesPage from "@features/people-ops/pages/LeadershipAttributesPage";
+import OnboardingEmailTemplatesPage from "@features/people-ops/pages/OnboardingEmailTemplatesPage";
 import SingleOnboardingPage from "@features/people-ops/pages/SingleOnboardingPage";
 import BulkOnboardingPage from "@features/people-ops/pages/BulkOnboardingPage";
 import NewJoinersPage from "@features/people-ops/pages/NewJoinersPage";
@@ -1078,6 +1079,10 @@ export default function App() {
           <Route
             path="people-ops/master-data/leadership-attributes"
             element={<LeadershipAttributesPage />}
+          />
+          <Route
+            path="people-ops/master-data/onboarding-emails"
+            element={<OnboardingEmailTemplatesPage />}
           />
           {/* The organisation's employee list — people-app's Employees › All —
               and one employee's record, reached from it or a report row. Same

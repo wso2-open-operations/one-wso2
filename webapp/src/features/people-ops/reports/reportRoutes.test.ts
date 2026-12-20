@@ -69,7 +69,8 @@ describe("People Ops rail sections", () => {
   });
 
   it("routes Master data through a child, not the group itself", () => {
-    // Master data is a GROUP of the People App's three screens, so each
+    // Master data is a GROUP of the People App's three screens plus One WSO2's
+    // Onboarding Emails, so each
     // route hangs off a child and the group has no path of its own. The
     // overview card and the rail both key off that distinction.
     const masterData = section("people-master-data");
@@ -78,6 +79,11 @@ describe("People Ops rail sections", () => {
       expect.objectContaining({ label: "Org Structure", path: ORG_STRUCTURE_PATH, requires: ["admin"] }),
       expect.objectContaining({ label: "Career Functions", path: CAREER_FUNCTIONS_PATH, requires: ["admin"] }),
       expect.objectContaining({ label: "Leadership Attributes", path: LEADERSHIP_ATTRIBUTES_PATH, requires: ["admin"] }),
+      expect.objectContaining({
+        label: "Onboarding Emails",
+        path: "/people-ops/master-data/onboarding-emails",
+        requires: ["admin"],
+      }),
     ]);
   });
 

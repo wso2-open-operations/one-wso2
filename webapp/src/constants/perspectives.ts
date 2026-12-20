@@ -447,7 +447,8 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
     ],
   },
   // A group, not a leaf: people-app's Master Data has three screens — Org
-  // Structure, Career Functions and Leadership Attributes.
+  // Structure, Career Functions and Leadership Attributes — and One WSO2 adds a
+  // fourth, Onboarding Emails.
   {
     id: "people-master-data",
     label: "Master Data",
@@ -470,6 +471,12 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
         id: "people-master-data-leadership-attributes",
         label: "Leadership Attributes",
         path: "/people-ops/master-data/leadership-attributes",
+        requires: ["admin"],
+      },
+      {
+        id: "people-master-data-onboarding-emails",
+        label: "Onboarding Emails",
+        path: "/people-ops/master-data/onboarding-emails",
         requires: ["admin"],
       },
     ],
