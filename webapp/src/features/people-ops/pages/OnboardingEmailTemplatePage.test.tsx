@@ -283,7 +283,7 @@ describe("an existing template", () => {
     expect(screen.getByRole("link", { name: "Back to Onboarding Emails" })).toHaveAttribute("href", LIST);
   });
 
-  it("explains the placeholders can't be typed into, via its recruiter helper text only when empty", async () => {
+  it("explains that admins handle these new joiners, in the recruiter helper text, only when the recruiter is empty", async () => {
     const user = userEvent.setup();
     show(`${LIST}/3`);
     expect(screen.queryByText(/Only admins handle these new joiners/)).toBeNull();

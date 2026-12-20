@@ -23,6 +23,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 const { default: OnboardingEmailBodyEditor } = await import("./OnboardingEmailBodyEditor");
+const { chipHtml, fromEditable } = await import("./templateBody");
 import type { BodyEditorHandle } from "./OnboardingEmailBodyEditor";
 
 const HTML = "<p>Dear Jane,</p><!-- a note --><p>Welcome aboard.</p>";
@@ -133,60 +134,79 @@ describe("OnboardingEmailBodyEditor", () => {
     expect(doc.designMode).toBe("off");
   });
 
-  it("inserts HTML at the caret for a handle, and reports the result", () => {
+  function setUpWithHandle(editable = true) {
     const onChange = vi.fn();
     const handle = createRef<BodyEditorHandle>();
-    render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
+    render(<OnboardingEmailBodyEditor html={HTML} editable={editable} onChange={onChange} handle={handle} />);
     const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
     const doc = frame.contentDocument!;
     doc.body.innerHTML = HTML;
     fireEvent.load(frame);
-    doc.execCommand = vi.fn();
-    handle.current!.insertHtml("<b>x</b>");
-    expect(doc.execCommand).toHaveBeenCalledWith("insertHTML", false, "<b>x</b>");
+    return { onChange, handle, doc };
+  }
+
+  // jsdom has no execCommand, so these also guard against going back to it.
+  it("inserts a placeholder chip at the caret, and it saves as its placeholder", () => {
+    const { onChange, handle, doc } = setUpWithHandle();
+    doc.getSelection()!.collapse(firstParagraph(doc).firstChild, 5);
+
+    expect(handle.current!.insertHtml(chipHtml("FIRST_NAME"))).toBe(true);
+
+    const chip = doc.querySelector('[data-placeholder="FIRST_NAME"]');
+    expect(chip).not.toBeNull();
+    expect(chip!.getAttribute("contenteditable")).toBe("false");
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange.mock.lastCall?.[0]).toContain("<p>Dear Jane,</p>");
+    const edited = onChange.mock.lastCall![0] as string;
+    expect(fromEditable(edited)).toContain("<p>Dear <!-- [FIRST_NAME] -->Jane,</p>");
+    expect(fromEditable(edited)).toContain("<!-- [FIRST_NAME] -->");
   });
 
-  it("reports an insert that changed nothing as the email as loaded", () => {
-    const onChange = vi.fn();
-    const handle = createRef<BodyEditorHandle>();
-    render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
-    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
-    frame.contentDocument!.body.innerHTML = HTML;
-    fireEvent.load(frame);
-    frame.contentDocument!.execCommand = vi.fn();
+  it("puts the caret after what was inserted", () => {
+    const { handle, doc } = setUpWithHandle();
+    doc.getSelection()!.collapse(firstParagraph(doc).firstChild, 5);
     handle.current!.insertHtml("<b>x</b>");
-    expect(onChange).toHaveBeenCalledWith(HTML);
+    const range = doc.getSelection()!.getRangeAt(0);
+    const inserted = doc.querySelector("b")!;
+    expect(range.collapsed).toBe(true);
+    expect(range.startContainer).toBe(inserted.parentNode);
+    expect(range.startOffset).toBe(Array.from(inserted.parentNode!.childNodes).indexOf(inserted) + 1);
   });
 
-  it("reports the inserted HTML in the edited email", () => {
-    const onChange = vi.fn();
-    const handle = createRef<BodyEditorHandle>();
-    render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
-    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
-    const doc = frame.contentDocument!;
-    doc.body.innerHTML = HTML;
-    fireEvent.load(frame);
-    doc.execCommand = vi.fn(() => {
-      doc.body.insertAdjacentHTML("beforeend", "<b>x</b>");
-      return true;
-    });
-    handle.current!.insertHtml("<b>x</b>");
-    expect(onChange.mock.lastCall?.[0]).toContain("<b>x</b>");
+  it("replaces a selected chip instead of nesting the new one in it", () => {
+    const { onChange, handle, doc } = setUpWithHandle();
+    firstParagraph(doc).innerHTML = `Dear ${chipHtml("FIRST_NAME")}`;
+    const chip = doc.querySelector('[data-placeholder="FIRST_NAME"]')!;
+    doc.getSelection()!.collapse(chip.firstChild, 0);
+    doc.getSelection()!.getRangeAt(0).selectNodeContents(chip);
+
+    expect(handle.current!.insertHtml(chipHtml("LAST_NAME"))).toBe(true);
+
+    expect(doc.querySelectorAll("[data-placeholder]")).toHaveLength(1);
+    expect(doc.querySelector('[data-placeholder="LAST_NAME"]')).not.toBeNull();
+    expect(doc.querySelector("[data-placeholder] [data-placeholder]")).toBeNull();
+    expect(fromEditable(onChange.mock.lastCall![0] as string)).toContain("<p>Dear <!-- [LAST_NAME] --></p>");
+  });
+
+  it("inserts nothing and says so when there is no caret in the email", () => {
+    const { onChange, handle, doc } = setUpWithHandle();
+    doc.getSelection()!.removeAllRanges();
+    expect(handle.current!.insertHtml(chipHtml("YEAR"))).toBe(false);
+    expect(doc.querySelector("[data-placeholder]")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("inserts nothing when the caret is outside the email's body", () => {
+    const { onChange, handle, doc } = setUpWithHandle();
+    doc.getSelection()!.collapse(doc.documentElement, 0);
+    expect(handle.current!.insertHtml(chipHtml("YEAR"))).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("inserts nothing while the email can't be changed", () => {
-    const onChange = vi.fn();
-    const handle = createRef<BodyEditorHandle>();
-    render(<OnboardingEmailBodyEditor html={HTML} editable={false} onChange={onChange} handle={handle} />);
-    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
-    const doc = frame.contentDocument!;
-    doc.body.innerHTML = HTML;
-    fireEvent.load(frame);
-    doc.execCommand = vi.fn();
-    handle.current!.insertHtml("<b>x</b>");
-    expect(doc.execCommand).not.toHaveBeenCalled();
+    const { onChange, handle, doc } = setUpWithHandle(false);
+    doc.getSelection()!.collapse(firstParagraph(doc).firstChild, 5);
+    expect(handle.current!.insertHtml("<b>x</b>")).toBe(false);
+    expect(doc.querySelector("b")).toBeNull();
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -196,7 +216,7 @@ describe("OnboardingEmailBodyEditor", () => {
     render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
     const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
     Object.defineProperty(frame, "contentDocument", { value: null });
-    expect(() => handle.current!.insertHtml("<b>x</b>")).not.toThrow();
+    expect(handle.current!.insertHtml("<b>x</b>")).toBe(false);
     expect(onChange).not.toHaveBeenCalled();
   });
 });

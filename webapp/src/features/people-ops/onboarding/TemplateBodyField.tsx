@@ -61,6 +61,8 @@ export default function TemplateBodyField({
   const editable = useMemo(() => toEditable(loaded), [loaded]);
   const editor = useRef<BodyEditorHandle>(null);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
+  // Set when an insert found no caret in the email; cleared by the next insert or view change.
+  const [noCaret, setNoCaret] = useState(false);
   const [preview, setPreview] = useState<PreviewState>({ status: "loading" });
   const asked = useRef(0);
   const previewer = usePreviewOnboardingEmailTemplate();
@@ -68,6 +70,7 @@ export default function TemplateBodyField({
   const open = async (next: BodyView) => {
     if (next === "visual") setLoaded(body);
     setView(next);
+    setNoCaret(false);
     if (next !== "preview") return;
     const mine = ++asked.current;
     setPreview({ status: "loading" });
@@ -81,7 +84,7 @@ export default function TemplateBodyField({
 
   const insert = (html: string) => {
     setMenu(null);
-    editor.current?.insertHtml(html);
+    setNoCaret(!editor.current?.insertHtml(html));
   };
 
   return (
@@ -122,6 +125,11 @@ export default function TemplateBodyField({
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 0.75 }}>
             Click into the email to change its words. Pasted text comes in plain.
           </Typography>
+          {noCaret && (
+            <Typography variant="caption" color="warning.main" component="p" role="status" sx={{ mb: 0.75 }}>
+              Click into the email where it should go, then choose Insert.
+            </Typography>
+          )}
           <OnboardingEmailBodyEditor
             html={editable}
             editable={!disabled}

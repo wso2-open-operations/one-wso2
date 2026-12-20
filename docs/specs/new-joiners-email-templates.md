@@ -54,7 +54,7 @@ adding or changing any of that needs a developer.
 
 ## What admins do
 
-1. **Open People Ops ▸ Master Data ▸ Onboarding Emails.** A "Missing templates" panel sits above the
+1. **Open People Ops ▸ Master Data ▸ Onboarding Emails.** A "Waiting on a template" panel sits above the
    list of templates.
 2. **Create a template.** Use "New template", or "Create" on a missing pair. Pick the country and the
    employment type, then start from "Copy from…" or "Paste HTML". The editor opens.
@@ -64,7 +64,7 @@ adding or changing any of that needs a developer.
 
 ## The page
 
-### Missing templates
+### Missing templates (the "Waiting on a template" panel)
 
 - **The pairs.** Each country and employment type pair that new joiners need, from the New Joiners
   list's default view (start date from 30 days ago, onward), with no template covering it. Joiners
@@ -128,7 +128,9 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
 - **Files:** the template's files with their size and upload date, each with View and Delete, plus
   **Upload files**. The section shows once the template exists.
 - **Updated:** "Updated 20 Dec 2026 by jane@example.com".
-- **Save** and **Cancel**. Leaving with unsaved changes asks first.
+- **Save** and **Cancel**. Reloading the page, closing the tab and Cancel ask first when there are unsaved
+  changes. Sidebar links and the browser's Back don't, because the app's router has no blocker; this
+  matches the rest of One WSO2.
 
 **Placeholders.** Each is an HTML comment in the template.
 
@@ -196,16 +198,17 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
 ### Endpoints
 
 All of these are admin only, with the inline `ADMIN_ROLE` check each Master Data resource uses. A
-template's `updatedOn` is its version: changes send it back, and a stale one gets `409`.
+template's version travels as `version` (an opaque string): PATCH sends it in the body and DELETE as
+`?version=…`, and a stale one gets `409`. `updatedOn` is only the seconds-precision display value.
 
 | Method and path | Does |
 |:--|:--|
 | `GET onboarding-email-templates` | The list: id, country, type, subject, recruiter, Cc, file count, updated by and on |
 | `GET onboarding-email-templates/choices` | The country codes, the employment types, the missing pairs with counts, and the count of joiners the ATS can't place |
-| `GET onboarding-email-templates/[id]` | One template with its HTML, files and `updatedOn` |
+| `GET onboarding-email-templates/[id]` | One template with its HTML, files, `updatedOn` and `version` |
 | `POST onboarding-email-templates` | Create. `409` if the pair exists; `400` with the problem if a check fails |
-| `PATCH onboarding-email-templates/[id]` | Save subject, body, Cc and recruiter, with `updatedOn`. `409` if stale, `404` if gone |
-| `DELETE onboarding-email-templates/[id]?updatedOn=…` | Delete the files, unless another template shares the folder, then the row |
+| `PATCH onboarding-email-templates/[id]` | Save subject, body, Cc and recruiter, with `version`. `409` if stale, `404` if gone |
+| `DELETE onboarding-email-templates/[id]?version=…` | Delete the files, unless another template shares the folder, then the row |
 | `POST onboarding-email-templates/preview` | Fill a subject and body with sample data. `400` naming any unknown placeholder |
 | `GET onboarding-email-templates/[id]/files/[name]` | Download one file |
 | `PUT onboarding-email-templates/[id]/files` | Upload `{name, content}` as base64 JSON. An existing name needs `?replace=true`, otherwise `409` |

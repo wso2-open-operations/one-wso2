@@ -29,8 +29,11 @@ import { Box } from "@wso2/oxygen-ui";
 import { serializeDocument } from "./onboardingEmail";
 
 export interface BodyEditorHandle {
-  /** Inserts HTML at the caret and reports the edited email. */
-  insertHtml(html: string): void;
+  /**
+   * Inserts HTML at the caret and reports the edited email. Returns false, and
+   * inserts nothing, when the email can't be changed or has no caret in it.
+   */
+  insertHtml(html: string): boolean;
 }
 
 export default function OnboardingEmailBodyEditor({
@@ -58,9 +61,28 @@ export default function OnboardingEmailBodyEditor({
   useImperativeHandle(handle, () => ({
     insertHtml(inserted: string) {
       const doc = frame.current?.contentDocument;
-      if (!doc || !latest.current.editable) return;
-      doc.execCommand("insertHTML", false, inserted);
+      if (!doc?.body || !latest.current.editable) return false;
+      const selection = doc.getSelection();
+      const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+      if (!selection || !range || !doc.body.contains(range.commonAncestorContainer)) return false;
+      // Built with the DOM, not execCommand("insertHTML"): the browser's editing
+      // engine rebuilds what it is given and drops a chip's data-placeholder.
+      const holder = doc.createElement("template");
+      holder.innerHTML = inserted;
+      const last = holder.content.lastChild;
+      if (!last) return false;
+      // A chip is selected whole when clicked: replace it, never nest in it.
+      const at = range.startContainer;
+      const chip = (at.nodeType === Node.ELEMENT_NODE ? (at as Element) : at.parentElement)?.closest("[data-placeholder]");
+      if (chip) range.selectNode(chip);
+      range.deleteContents();
+      range.insertNode(holder.content);
+      range.setStartAfter(last);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
       latest.current.report?.();
+      return true;
     },
   }));
   useEffect(() => {

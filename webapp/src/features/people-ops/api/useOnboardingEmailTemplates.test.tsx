@@ -116,6 +116,8 @@ describe("onboarding email template URLs", () => {
     const { peopleServiceUrls } = await vi.importActual<typeof import("@config/apiConfig")>("@config/apiConfig");
     const url = peopleServiceUrls.onboardingEmailTemplateFile(4, "Jane Doe #2.pdf");
     expect(url.endsWith("/onboarding-email-templates/4/files/Jane%20Doe%20%232.pdf")).toBe(true);
+    const accented = peopleServiceUrls.onboardingEmailTemplateFile(4, "Résumé ü 100%.pdf");
+    expect(accented.endsWith("/onboarding-email-templates/4/files/R%C3%A9sum%C3%A9%20%C3%BC%20100%25.pdf")).toBe(true);
   });
 });
 

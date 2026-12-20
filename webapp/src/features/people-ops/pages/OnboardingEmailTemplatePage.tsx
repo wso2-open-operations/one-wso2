@@ -37,11 +37,10 @@ import {
   useOnboardingEmailTemplate,
   useSaveOnboardingEmailTemplate,
 } from "../api/useOnboardingEmailTemplates";
-import type { OnboardingEmailTemplateContent, OnboardingEmailTemplateView } from "../api/peopleOpsTypes";
+import type { OnboardingEmailTemplateContent, OnboardingEmailTemplateView, TemplateFile } from "../api/peopleOpsTypes";
 import CcField from "../onboarding/CcField";
 import TemplateBodyField from "../onboarding/TemplateBodyField";
 import TemplateFilesSection from "../onboarding/TemplateFilesSection";
-import type { TemplateFile } from "../api/peopleOpsTypes";
 import { dayLabel } from "../onboarding/onboardingEmail";
 import { PLACEHOLDERS, hasDocumentsButton, invalidAddresses, placeholder, unknownPlaceholders } from "../onboarding/templateBody";
 
