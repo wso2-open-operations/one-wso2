@@ -24,14 +24,20 @@
 // refused, so no outside HTML gets in that way. Writing checkers such as
 // Grammarly are asked to stay out, and their markup is never saved.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { Box } from "@wso2/oxygen-ui";
 import { serializeDocument } from "./onboardingEmail";
+
+export interface BodyEditorHandle {
+  /** Inserts HTML at the caret and reports the edited email. */
+  insertHtml(html: string): void;
+}
 
 export default function OnboardingEmailBodyEditor({
   html,
   editable,
   onChange,
+  handle,
 }: {
   /** The email as last loaded or saved. A new value reloads the frame. */
   html: string;
@@ -39,6 +45,8 @@ export default function OnboardingEmailBodyEditor({
   editable: boolean;
   /** The edited email, whole; `html` itself once every change is undone. */
   onChange: (html: string) => void;
+  /** Lets the page insert at the caret, e.g. from an Insert menu. */
+  handle?: Ref<BodyEditorHandle>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   // The document's listeners outlive renders: they read the latest props here.
@@ -47,9 +55,16 @@ export default function OnboardingEmailBodyEditor({
     latest.current.editable = editable;
     latest.current.onChange = onChange;
   });
+  useImperativeHandle(handle, () => ({
+    insertHtml(inserted: string) {
+      const doc = frame.current?.contentDocument;
+      if (!doc || !latest.current.editable) return;
+      doc.execCommand("insertHTML", false, inserted);
+      latest.current.onChange(serializeDocument(doc));
+    },
+  }));
   useEffect(() => {
-    const doc = frame.current?.contentDocument;
-    if (doc) doc.designMode = editable ? "on" : "off";
+    setDesignMode(frame.current, editable);
   }, [editable]);
 
   return (
@@ -63,6 +78,11 @@ export default function OnboardingEmailBodyEditor({
       sx={{ width: "100%", height: 520, border: 1, borderColor: "divider", borderRadius: 1, bgcolor: "#fff" }}
     />
   );
+}
+
+function setDesignMode(element: HTMLIFrameElement | null, on: boolean) {
+  const doc = element?.contentDocument;
+  if (doc) doc.designMode = on ? "on" : "off";
 }
 
 const CHECKERS_STAY_OUT = ["data-gramm", "data-gramm_editor", "data-enable-grammarly"];

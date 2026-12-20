@@ -19,9 +19,11 @@
 // document itself, says it loaded, and plays the browser's part from there.
 
 import { fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 const { default: OnboardingEmailBodyEditor } = await import("./OnboardingEmailBodyEditor");
+import type { BodyEditorHandle } from "./OnboardingEmailBodyEditor";
 
 const HTML = "<p>Dear Jane,</p><!-- a note --><p>Welcome aboard.</p>";
 
@@ -129,5 +131,19 @@ describe("OnboardingEmailBodyEditor", () => {
   it("is read-only from the start when it can't be changed", () => {
     const { doc } = setUp(false);
     expect(doc.designMode).toBe("off");
+  });
+
+  it("inserts HTML at the caret for a handle, and reports the result", () => {
+    const onChange = vi.fn();
+    const handle = createRef<BodyEditorHandle>();
+    render(<OnboardingEmailBodyEditor html={HTML} editable onChange={onChange} handle={handle} />);
+    const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
+    const doc = frame.contentDocument!;
+    doc.body.innerHTML = HTML;
+    fireEvent.load(frame);
+    doc.execCommand = vi.fn();
+    handle.current!.insertHtml("<b>x</b>");
+    expect(doc.execCommand).toHaveBeenCalledWith("insertHTML", false, "<b>x</b>");
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });
