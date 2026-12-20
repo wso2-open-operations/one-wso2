@@ -19,7 +19,7 @@
 // are the real ones.
 
 import { useImperativeHandle } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,15 +41,27 @@ const data = vi.hoisted(() => ({
   preview: vi.fn(),
   insertHtml: vi.fn(),
   asked: [] as (number | null)[],
+  fresh: true,
+  readers: new Set<() => void>(),
 }));
 
-vi.mock("../api/useOnboardingEmailTemplates", () => ({
+vi.mock("../api/useOnboardingEmailTemplates", async () => {
+  const { useEffect, useState } = await import("react");
+  return {
   useOnboardingEmailTemplate: (id: number | null) => {
+    const [, again] = useState(0);
+    useEffect(() => {
+      const read = () => again((n) => n + 1);
+      data.readers.add(read);
+      return () => void data.readers.delete(read);
+    }, []);
     data.asked.push(id);
     const view = id === null ? undefined : data.views[id];
     return {
       data: view,
       error: data.failure,
+      isFetchedAfterMount: data.fresh,
+      isFetching: !data.fresh,
       isError: id !== null && data.failure !== null,
       refetch: data.refetch,
     };
@@ -58,7 +70,8 @@ vi.mock("../api/useOnboardingEmailTemplates", () => ({
   useSaveOnboardingEmailTemplate: () => ({ mutateAsync: data.save }),
   useDeleteOnboardingEmailTemplate: () => ({ mutateAsync: data.remove }),
   usePreviewOnboardingEmailTemplate: () => ({ mutateAsync: data.preview }),
-}));
+  };
+});
 
 vi.mock("../components/EmployeeEmailPicker", () => ({
   default: ({
@@ -137,8 +150,7 @@ function Where() {
   );
 }
 
-const show = (path: string) =>
-  render(
+const tree = (path: string) => (
     <NotificationsProvider>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
@@ -148,8 +160,10 @@ const show = (path: string) =>
         </Routes>
         <Where />
       </MemoryRouter>
-    </NotificationsProvider>,
-  );
+    </NotificationsProvider>
+);
+
+const show = (path: string) => render(tree(path));
 
 const where = () => screen.getByTestId("where").textContent;
 const field = (name: string) => screen.getByRole("textbox", { name });
@@ -159,6 +173,7 @@ const NEW = `${LIST}/new?country=BR&type=Internship`;
 beforeEach(() => {
   data.views = { 3: view() };
   data.failure = null;
+  data.fresh = true;
   data.asked = [];
   data.refetch.mockReset().mockImplementation(async () => ({ data: data.views[3] }));
   data.create.mockReset().mockResolvedValue(view({ id: 9, countryCode: "BR", employmentType: "Internship", files: [] }));
@@ -262,6 +277,72 @@ describe("an existing template", () => {
     expect(
       screen.getByText("Only admins handle these new joiners while there's no recruiter."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("opening on fresh data", () => {
+  it("waits for the read made since opening, not the cached one, and saves at its version", async () => {
+    const user = userEvent.setup();
+    data.fresh = false;
+    data.views[3] = view({ subject: "Cached subject", version: "old" });
+    show(`${LIST}/3`);
+    expect(screen.queryByRole("textbox", { name: "Subject" })).toBeNull();
+    data.fresh = true;
+    data.views[3] = view({ subject: "Fresh subject", version: "new" });
+    act(() => data.readers.forEach((read) => read()));
+    expect(await screen.findByDisplayValue("Fresh subject")).toBeInTheDocument();
+    await user.click(button("Save"));
+    await waitFor(() => expect(data.save).toHaveBeenCalled());
+    expect(data.save.mock.calls[0][0].version).toBe("new");
+  });
+});
+
+describe("failed saves and deletes", () => {
+  it("shows the People App's message when a save is refused, and stays", async () => {
+    const user = userEvent.setup();
+    data.save.mockRejectedValueOnce(
+      new HttpError("https://people.test/x", 400, JSON.stringify({ message: "The subject is too long." })),
+    );
+    show(`${LIST}/3`);
+    await user.click(button("Save"));
+    expect(await screen.findByText("The subject is too long.")).toBeInTheDocument();
+    expect(where()).toBe(`${LIST}/3`);
+  });
+
+  it("shows the message as it is when creating a duplicate pair, not the stale one", async () => {
+    const user = userEvent.setup();
+    data.create.mockRejectedValueOnce(
+      new HttpError("https://people.test/x", 409, JSON.stringify({ message: "BR · Internship already has one." })),
+    );
+    show(`${NEW}&from=3`);
+    await user.click(button("Save"));
+    expect(await screen.findByText("BR · Internship already has one.")).toBeInTheDocument();
+    expect(screen.queryByText(/Someone else changed/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull();
+    expect(where()).toContain("/new");
+  });
+
+  it("says it changed when a delete is refused as stale, and stays", async () => {
+    const user = userEvent.setup();
+    data.remove.mockRejectedValueOnce(new HttpError("https://people.test/x", 409, ""));
+    show(`${LIST}/3`);
+    await user.click(button("Delete"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(
+      await screen.findByText("Someone else changed this template. Reload to see their version."),
+    ).toBeInTheDocument();
+    expect(where()).toBe(`${LIST}/3`);
+  });
+
+  it("goes straight back after a save: the saved form isn't an unsaved change", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.type(field("Subject"), "!");
+    await user.click(button("Save"));
+    await waitFor(() => expect(screen.getByText("Onboarding email saved")).toBeInTheDocument());
+    await user.click(button("Cancel"));
+    expect(screen.queryByText("Discard your changes?")).toBeNull();
+    expect(where()).toBe(LIST);
   });
 });
 

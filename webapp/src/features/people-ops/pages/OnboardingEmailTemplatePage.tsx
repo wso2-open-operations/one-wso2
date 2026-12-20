@@ -116,7 +116,9 @@ function Loader({ mode }: { mode: Mode }) {
   const [snapshot, setSnapshot] = useState<OnboardingEmailTemplateView | null>(null);
   const [epoch, setEpoch] = useState(0);
   const [gone, setGone] = useState(false);
-  if (snapshot === null && source.data) setSnapshot(source.data);
+  // Cached data is shown by the query at once, but the version must be the
+  // latest: wait for the read made since this page opened.
+  if (snapshot === null && source.data && source.isFetchedAfterMount && !source.isFetching) setSnapshot(source.data);
 
   if (gone) return <CircularProgress size={24} aria-label="Going back to the list" />;
 
