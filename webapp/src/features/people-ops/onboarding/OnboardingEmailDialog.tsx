@@ -28,7 +28,6 @@
 import { useState, type ReactNode } from "react";
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Chip,
@@ -55,7 +54,8 @@ import {
 } from "../api/useOnboardingEmail";
 import type { NewJoiner, OnboardingAttachment, OnboardingEmail, OnboardingEmailDraft } from "../api/peopleOpsTypes";
 import { newJoinerName } from "./newJoiners";
-import { emailChanged, fileSize, sentOnLabel, splitAddresses } from "./onboardingEmail";
+import { emailChanged, fileSize, sentOnLabel } from "./onboardingEmail";
+import CcField from "./CcField";
 import OnboardingEmailBodyEditor from "./OnboardingEmailBodyEditor";
 
 const NO_EMAIL = "This new joiner has no onboarding email.";
@@ -325,48 +325,6 @@ function OnboardingEmailPanel({
       </Dialog>
       <ConfirmationDialog content={asking} onClose={() => setAsking(null)} />
     </>
-  );
-}
-
-// The cc addresses as chips. Typing a comma, a semicolon or a space, pressing
-// Enter, or leaving the box adds what was typed.
-function CcField({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: string[];
-  disabled: boolean;
-  onChange: (cc: string[]) => void;
-}) {
-  const [typed, setTyped] = useState("");
-  const add = (text: string) => {
-    const more = splitAddresses(text).filter((address, i, all) => !value.includes(address) && all.indexOf(address) === i);
-    if (more.length > 0) onChange([...value, ...more]);
-    setTyped("");
-  };
-  return (
-    <Autocomplete<string, true, false, true>
-      multiple
-      freeSolo
-      size="small"
-      options={[]}
-      value={value}
-      disabled={disabled}
-      inputValue={typed}
-      onInputChange={(_, text, reason) => {
-        if (reason === "reset") setTyped("");
-        else if (/[\s,;]/.test(text)) add(text);
-        else setTyped(text);
-      }}
-      onChange={(_, next) => onChange(Array.from(new Set(next.flatMap(splitAddresses))))}
-      onBlur={() => {
-        if (typed.trim() !== "") add(typed);
-      }}
-      renderInput={(params) => (
-        <TextField {...params} label="Cc" placeholder={value.length === 0 ? "Add an address" : undefined} />
-      )}
-    />
   );
 }
 

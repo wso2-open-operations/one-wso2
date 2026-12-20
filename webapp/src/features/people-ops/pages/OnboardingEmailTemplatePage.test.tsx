@@ -1,0 +1,456 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+
+// The onboarding email template editor. Only the network, the employee picker
+// and the in-place body editor are faked; the placeholders and the save checks
+// are the real ones.
+
+import { useImperativeHandle } from "react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HttpError } from "@api/http";
+import type { OnboardingEmailTemplateView } from "../api/peopleOpsTypes";
+
+vi.mock("@api/useUserInfo", () => ({
+  useUserInfo: () => ({ data: { privileges: [987, 999] }, isPending: false, isError: false, refetch: () => {} }),
+}));
+vi.mock("../api/useEmployeeReport", () => ({ isPeopleBackendConfigured: () => true }));
+
+const data = vi.hoisted(() => ({
+  views: {} as Record<number, unknown>,
+  failure: null as unknown,
+  refetch: vi.fn(),
+  create: vi.fn(),
+  save: vi.fn(),
+  remove: vi.fn(),
+  preview: vi.fn(),
+  insertHtml: vi.fn(),
+  asked: [] as (number | null)[],
+}));
+
+vi.mock("../api/useOnboardingEmailTemplates", () => ({
+  useOnboardingEmailTemplate: (id: number | null) => {
+    data.asked.push(id);
+    const view = id === null ? undefined : data.views[id];
+    return {
+      data: view,
+      error: data.failure,
+      isError: id !== null && data.failure !== null,
+      refetch: data.refetch,
+    };
+  },
+  useCreateOnboardingEmailTemplate: () => ({ mutateAsync: data.create }),
+  useSaveOnboardingEmailTemplate: () => ({ mutateAsync: data.save }),
+  useDeleteOnboardingEmailTemplate: () => ({ mutateAsync: data.remove }),
+  usePreviewOnboardingEmailTemplate: () => ({ mutateAsync: data.preview }),
+}));
+
+vi.mock("../components/EmployeeEmailPicker", () => ({
+  default: ({
+    label,
+    value,
+    onChange,
+    helperText,
+  }: {
+    label: string;
+    value: string;
+    onChange: (v: string) => void;
+    helperText?: React.ReactNode;
+  }) => (
+    <div>
+      <label>
+        {label}
+        <input value={value} onChange={(e) => onChange(e.target.value)} />
+      </label>
+      <span>{helperText}</span>
+    </div>
+  ),
+}));
+
+// Stands in for the frame: shows what it was loaded with and lets a test "type" the whole email.
+vi.mock("../onboarding/OnboardingEmailBodyEditor", () => ({
+  default: function BodyEditorStandIn({
+    html,
+    onChange,
+    handle,
+  }: {
+    html: string;
+    onChange: (html: string) => void;
+    handle?: React.Ref<{ insertHtml(html: string): void }>;
+  }) {
+    useImperativeHandle(handle, () => ({ insertHtml: data.insertHtml }));
+    return (
+      <div>
+        <output data-testid="loaded">{html}</output>
+        <textarea aria-label="Visual body" defaultValue="" onChange={(e) => onChange(e.target.value)} />
+      </div>
+    );
+  },
+}));
+
+const { NotificationsProvider } = await import("@context/notifications/NotificationsContext");
+const { default: OnboardingEmailTemplatePage } = await import("./OnboardingEmailTemplatePage");
+const { DOCUMENTS_BUTTON_HTML, chipHtml } = await import("../onboarding/templateBody");
+
+const LIST = "/people-ops/master-data/onboarding-emails";
+
+const view = (over: Partial<OnboardingEmailTemplateView> = {}): OnboardingEmailTemplateView => ({
+  id: 3,
+  countryCode: "LK",
+  employmentType: "Permanent",
+  subject: "Welcome aboard",
+  body: '<p>Hi <!-- [FIRST_NAME] --></p><a href="<!-- [DOCUMENTS_LINK] -->">Upload</a>',
+  cc: ["hr@example.com"],
+  recruiter: "recruiter@example.com",
+  files: [
+    { name: "Policy.pdf", size: 2048, uploadedOn: "2026-12-01" },
+    { name: "Guide.docx", size: 4096, uploadedOn: "2026-12-02" },
+  ],
+  updatedBy: "jane@example.com",
+  updatedOn: "2026-12-20 09:05:00",
+  version: "2026-12-20 09:05:00.123456",
+  ...over,
+});
+
+function Where() {
+  const loc = useLocation();
+  return (
+    <>
+      <div data-testid="where">{loc.pathname + loc.search}</div>
+      <div data-testid="how">{useNavigationType()}</div>
+    </>
+  );
+}
+
+const show = (path: string) =>
+  render(
+    <NotificationsProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path={`${LIST}/new`} element={<OnboardingEmailTemplatePage />} />
+          <Route path={`${LIST}/:id`} element={<OnboardingEmailTemplatePage />} />
+          <Route path={LIST} element={<div>The list</div>} />
+        </Routes>
+        <Where />
+      </MemoryRouter>
+    </NotificationsProvider>,
+  );
+
+const where = () => screen.getByTestId("where").textContent;
+const field = (name: string) => screen.getByRole("textbox", { name });
+const button = (name: string) => screen.getByRole("button", { name });
+const NEW = `${LIST}/new?country=BR&type=Internship`;
+
+beforeEach(() => {
+  data.views = { 3: view() };
+  data.failure = null;
+  data.asked = [];
+  data.refetch.mockReset().mockImplementation(async () => ({ data: data.views[3] }));
+  data.create.mockReset().mockResolvedValue(view({ id: 9, countryCode: "BR", employmentType: "Internship", files: [] }));
+  data.save.mockReset().mockImplementation(async (change) => view({ ...change, version: "2026-12-20 09:06:00.000001" }));
+  data.remove.mockReset().mockResolvedValue(undefined);
+  data.preview.mockReset().mockResolvedValue({ subject: "Welcome aboard, Jane", body: "<p>Hi Jane</p>" });
+  data.insertHtml.mockReset();
+});
+
+describe("a new template", () => {
+  it("starts from a copy of the template picked, with no recruiter and no files section", async () => {
+    show(`${NEW}&from=3`);
+    expect(data.asked).toContain(3);
+    expect(field("Subject")).toHaveValue("Welcome aboard");
+    expect(screen.getByRole("combobox", { name: "Cc" })).toBeInTheDocument();
+    expect(screen.getByText("hr@example.com")).toBeInTheDocument();
+    expect(field("Recruiter")).toHaveValue("");
+    expect(screen.queryByText("Files")).toBeNull();
+    expect(screen.queryByText(/^Updated /)).toBeNull();
+  });
+
+  it("creates it, then opens it in place of this page in the history", async () => {
+    const user = userEvent.setup();
+    show(`${NEW}&from=3`);
+    await user.click(button("Save"));
+    await waitFor(() => expect(where()).toBe(`${LIST}/9`));
+    expect(data.create).toHaveBeenCalledWith({
+      countryCode: "BR",
+      employmentType: "Internship",
+      subject: "Welcome aboard",
+      body: view().body,
+      cc: ["hr@example.com"],
+      recruiter: null,
+    });
+    expect(screen.getByTestId("how")).toHaveTextContent("REPLACE");
+  });
+
+  it("opens on Edit HTML with an empty body when pasting", () => {
+    show(`${NEW}&from=paste`);
+    expect(screen.getByRole("tab", { name: "Edit HTML" })).toHaveAttribute("aria-selected", "true");
+    expect(field("HTML")).toHaveValue("");
+    expect(data.asked.every((id) => id === null)).toBe(true);
+  });
+
+  it.each([["?type=Internship&from=paste"], ["?country=BR&from=paste"], ["?country=BR&type=Internship"], [""]])(
+    "says the link is wrong when the query is %j",
+    (query) => {
+      show(`${LIST}/new${query}`);
+      expect(screen.getByText(/That link isn't right/)).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Back to Onboarding Emails" })).toHaveAttribute("href", LIST);
+    },
+  );
+});
+
+describe("an existing template", () => {
+  it("shows when and by whom it was last changed", () => {
+    show(`${LIST}/3`);
+    expect(screen.getByText("Updated 20 Dec 2026 by jane@example.com")).toBeInTheDocument();
+    expect(screen.getByText("LK · Permanent")).toBeInTheDocument();
+    expect(field("Subject")).toHaveValue("Welcome aboard");
+    expect(field("Recruiter")).toHaveValue("recruiter@example.com");
+  });
+
+  it("saves with the version it was opened at and says so", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.type(field("Subject"), "!");
+    await user.click(button("Save"));
+    await waitFor(() => expect(screen.getByText("Onboarding email saved")).toBeInTheDocument());
+    expect(data.save).toHaveBeenCalledWith({
+      version: "2026-12-20 09:05:00.123456",
+      subject: "Welcome aboard!",
+      body: view().body,
+      cc: ["hr@example.com"],
+      recruiter: "recruiter@example.com",
+    });
+  });
+
+  it("saves again at the version the last save gave", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.click(button("Save"));
+    await waitFor(() => expect(data.save).toHaveBeenCalledTimes(1));
+    await user.click(button("Save"));
+    await waitFor(() => expect(data.save).toHaveBeenCalledTimes(2));
+    expect(data.save.mock.calls[1][0].version).toBe("2026-12-20 09:06:00.000001");
+  });
+
+  it("says the template doesn't exist, with a way back, when it's a 404", () => {
+    data.failure = new HttpError("https://people.test/x", 404, JSON.stringify({ message: "Not found" }));
+    show(`${LIST}/77`);
+    expect(screen.getByText(/doesn't exist/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to Onboarding Emails" })).toHaveAttribute("href", LIST);
+  });
+
+  it("explains the placeholders can't be typed into, via its recruiter helper text only when empty", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    expect(screen.queryByText(/Only admins handle these new joiners/)).toBeNull();
+    await user.clear(field("Recruiter"));
+    expect(
+      screen.getByText("Only admins handle these new joiners while there's no recruiter."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("save checks", () => {
+  it("asks first when the body has no Documents button, and saves on Save anyway", async () => {
+    const user = userEvent.setup();
+    data.views[3] = view({ body: "<p>Hi <!-- [FIRST_NAME] --></p>" });
+    show(`${LIST}/3`);
+    await user.click(button("Save"));
+    expect(
+      screen.getByText(
+        "This email has no Documents button, so new joiners won't get a link to upload their documents. Save anyway?",
+      ),
+    ).toBeInTheDocument();
+    expect(data.save).not.toHaveBeenCalled();
+    await user.click(button("Save anyway"));
+    await waitFor(() => expect(data.save).toHaveBeenCalledTimes(1));
+  });
+
+  it("refuses a placeholder the People App can't fill in", async () => {
+    const user = userEvent.setup();
+    data.views[3] = view({ body: "<p><!-- [MANAGER] --></p>" });
+    show(`${LIST}/3`);
+    await user.click(button("Save"));
+    expect(screen.getByText("The email has [MANAGER], which the People App can't fill in.")).toBeInTheDocument();
+    expect(data.save).not.toHaveBeenCalled();
+    expect(screen.queryByText(/no Documents button/)).toBeNull();
+  });
+
+  it("disables Save for a cc that isn't an email address", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.type(screen.getByRole("combobox", { name: "Cc" }), "jane,");
+    expect(screen.getByText(`"jane" isn't an email address.`)).toBeInTheDocument();
+    expect(button("Save")).toBeDisabled();
+  });
+
+  it("drops a cc already there in another case", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.type(screen.getByRole("combobox", { name: "Cc" }), "HR@Example.com,");
+    await user.click(button("Save"));
+    await waitFor(() => expect(data.save).toHaveBeenCalled());
+    expect(data.save.mock.calls[0][0].cc).toEqual(["hr@example.com"]);
+  });
+});
+
+describe("when someone else changed it", () => {
+  it("says so, and Reload reads it again and resets the form", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    data.save.mockRejectedValueOnce(new HttpError("https://people.test/x", 409, JSON.stringify({ message: "stale" })));
+    await user.type(field("Subject"), " edited");
+    await user.click(button("Save"));
+    expect(
+      await screen.findByText("Someone else changed this template. Reload to see their version."),
+    ).toBeInTheDocument();
+    data.views[3] = view({ subject: "Their subject", version: "2026-12-20 10:00:00.000000" });
+    await user.click(button("Reload"));
+    await waitFor(() => expect(field("Subject")).toHaveValue("Their subject"));
+    expect(data.refetch).toHaveBeenCalled();
+    expect(screen.queryByText(/Someone else changed/)).toBeNull();
+    await user.click(button("Save"));
+    await waitFor(() => expect(data.save).toHaveBeenCalledTimes(2));
+    expect(data.save.mock.calls[1][0].version).toBe("2026-12-20 10:00:00.000000");
+  });
+});
+
+describe("inserting placeholders", () => {
+  it("offers the subject First name, Last name and Year, and puts one at the cursor", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.click(button("Insert into subject"));
+    const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
+    expect(items).toEqual(["First name", "Last name", "Year"]);
+    await user.click(screen.getByRole("menuitem", { name: "First name" }));
+    expect(field("Subject")).toHaveValue("Welcome aboard<!-- [FIRST_NAME] -->");
+  });
+
+  it("offers the Visual body all four, a chip for a name and the button for the Documents button", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.click(button("Insert into body"));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "First name",
+      "Last name",
+      "Year",
+      "Documents button",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "Year" }));
+    expect(data.insertHtml).toHaveBeenLastCalledWith(chipHtml("YEAR"));
+    await user.click(button("Insert into body"));
+    await user.click(screen.getByRole("menuitem", { name: "Documents button" }));
+    expect(data.insertHtml).toHaveBeenLastCalledWith(DOCUMENTS_BUTTON_HTML);
+  });
+});
+
+describe("the body's views", () => {
+  it("opens Visual on the template with its placeholders as chips", () => {
+    show(`${LIST}/3`);
+    expect(screen.getByTestId("loaded").textContent).toContain('data-placeholder="FIRST_NAME"');
+    expect(screen.getByTestId("loaded").textContent).not.toContain("<!-- [FIRST_NAME] -->");
+  });
+
+  it("doesn't reload the frame as the body is typed in, but does on coming back from Edit HTML", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    const before = screen.getByTestId("loaded").textContent;
+    await user.type(screen.getByLabelText("Visual body"), "x");
+    expect(screen.getByTestId("loaded").textContent).toBe(before);
+    await user.click(screen.getByRole("tab", { name: "Edit HTML" }));
+    expect(field("HTML")).toHaveValue("x");
+    await user.clear(field("HTML"));
+    await user.type(field("HTML"), "<p>Typed</p>");
+    await user.click(screen.getByRole("tab", { name: "Visual" }));
+    expect(screen.getByTestId("loaded").textContent).toContain("<p>Typed</p>");
+  });
+
+  it("turns the chips back into placeholders in what it saves", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    fireEvent.change(screen.getByLabelText("Visual body"), {
+      target: { value: `<p>Hi ${chipHtml("FIRST_NAME")} <a href="&lt;!-- [DOCUMENTS_LINK] --&gt;">Go</a></p>` },
+    });
+    await user.click(button("Save"));
+    await waitFor(() => expect(data.save).toHaveBeenCalled());
+    expect(data.save.mock.calls[0][0].body).toBe('<p>Hi <!-- [FIRST_NAME] --> <a href="<!-- [DOCUMENTS_LINK] -->">Go</a></p>');
+  });
+
+  it("previews the template as the People App fills it in", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.click(screen.getByRole("tab", { name: "Preview" }));
+    expect(await screen.findByText("Welcome aboard, Jane")).toBeInTheDocument();
+    expect(data.preview).toHaveBeenCalledWith({ subject: "Welcome aboard", body: view().body });
+    expect(screen.getByTitle("Preview of the onboarding email")).toHaveAttribute("sandbox", "");
+  });
+
+  it("shows the People App's message when the preview is refused", async () => {
+    const user = userEvent.setup();
+    data.preview.mockRejectedValueOnce(
+      new HttpError("https://people.test/x", 400, JSON.stringify({ message: "The email has [MANAGER]." })),
+    );
+    show(`${LIST}/3`);
+    await user.click(screen.getByRole("tab", { name: "Preview" }));
+    expect(await screen.findByText("The email has [MANAGER].")).toBeInTheDocument();
+  });
+});
+
+describe("deleting", () => {
+  it("asks with the files listed, deletes at the version opened, and goes back to the list", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.click(button("Delete"));
+    const asked = screen.getByRole("dialog");
+    expect(
+      within(asked).getByText(
+        /Delete the LK · Permanent onboarding email and its 2 files\? New joiners without an email sent yet will show no onboarding email until a new one is created\./,
+      ),
+    ).toBeInTheDocument();
+    expect(within(asked).getByText(/Policy\.pdf, Guide\.docx/)).toBeInTheDocument();
+    await user.click(within(asked).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(where()).toBe(LIST));
+    expect(data.remove).toHaveBeenCalledWith({ id: 3, version: "2026-12-20 09:05:00.123456" });
+    expect(screen.getByText("Onboarding email deleted")).toBeInTheDocument();
+  });
+
+  it("is not offered before the template exists", () => {
+    show(`${NEW}&from=paste`);
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+});
+
+describe("cancelling", () => {
+  it("goes straight back to the list when nothing changed", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.click(button("Cancel"));
+    expect(where()).toBe(LIST);
+  });
+
+  it("asks first when there are unsaved changes", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.type(field("Subject"), "!");
+    await user.click(button("Cancel"));
+    expect(screen.getByText("Discard your changes?")).toBeInTheDocument();
+    expect(where()).toBe(`${LIST}/3`);
+    await user.click(button("Discard"));
+    expect(where()).toBe(LIST);
+  });
+});

@@ -95,6 +95,13 @@ export function sentOnLabel(sentOn: string | null): string {
   return monthName ? `${Number(day)} ${monthName} ${year}, ${hour}:${minute}` : sentOn;
 }
 
+// The day of a People App time, as People Ops read it: "20 Dec 2026".
+export function dayLabel(time: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(time);
+  const monthName = match ? MONTHS[Number(match[2]) - 1] : undefined;
+  return match && monthName ? `${Number(match[3])} ${monthName} ${match[1]}` : time;
+}
+
 // Addresses typed into the cc box, one or several at a time.
 export function splitAddresses(text: string): string[] {
   return text.split(/[\s,;]+/).filter((address) => address !== "");

@@ -95,3 +95,6 @@ export function fromEditable(html: string): string {
 export function isEmailAddress(text: string): boolean {
   return /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(text);
 }
+
+/** The cc addresses that aren't email addresses. */
+export const invalidAddresses = (cc: string[]) => cc.filter((address) => !isEmailAddress(address));

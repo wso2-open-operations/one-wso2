@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { emailChanged, fileSize, sentOnLabel, serializeDocument, splitAddresses } from "./onboardingEmail";
+import { dayLabel, emailChanged, fileSize, sentOnLabel, serializeDocument, splitAddresses } from "./onboardingEmail";
 
 describe("fileSize", () => {
   it("shows small files in bytes", () => {
@@ -106,5 +106,16 @@ describe("splitAddresses", () => {
       "d@example.com",
     ]);
     expect(splitAddresses("  ")).toEqual([]);
+  });
+});
+
+describe("dayLabel", () => {
+  it("shows the day of a People App time", () => {
+    expect(dayLabel("2026-12-20 09:05:00")).toBe("20 Dec 2026");
+    expect(dayLabel("2026-01-03 23:59:59")).toBe("3 Jan 2026");
+  });
+
+  it("shows what it can't read as it came", () => {
+    expect(dayLabel("soon")).toBe("soon");
   });
 });
