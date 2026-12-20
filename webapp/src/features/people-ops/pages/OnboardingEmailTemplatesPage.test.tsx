@@ -17,7 +17,7 @@
 // Master Data → Onboarding Emails: the list of templates and the pairs new
 // joiners are waiting on. Only the network is faked.
 
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,10 +34,17 @@ vi.mock("../api/useEmployeeReport", () => ({ isPeopleBackendConfigured: () => tr
 const data = vi.hoisted(() => ({
   templates: [] as OnboardingEmailTemplateListItem[],
   choices: undefined as unknown as OnboardingEmailTemplateChoices,
+  state: "ready" as "ready" | "loading" | "error",
 }));
 const query = <T,>(value: T) => ({ data: value, isPending: false, isSuccess: true, isError: false, refetch: vi.fn() });
+const templatesQuery = () =>
+  data.state === "loading"
+    ? { data: undefined, isPending: true, isSuccess: false, isError: false, refetch: vi.fn() }
+    : data.state === "error"
+      ? { data: undefined, error: new Error("boom"), isPending: false, isSuccess: false, isError: true, refetch: vi.fn() }
+      : query(data.templates);
 vi.mock("../api/useOnboardingEmailTemplates", () => ({
-  useOnboardingEmailTemplates: () => query(data.templates),
+  useOnboardingEmailTemplates: templatesQuery,
   useOnboardingEmailTemplateChoices: () => query(data.choices),
 }));
 
@@ -82,6 +89,7 @@ const show = () =>
 
 beforeEach(() => {
   data.templates = [];
+  data.state = "ready";
   data.choices = choices();
 });
 
@@ -108,6 +116,29 @@ describe("OnboardingEmailTemplatesPage", () => {
     expect(within(rows[2]).getByText("—")).toBeTruthy();
     expect(within(rows[1]).getByText(/2026-12-01/)).toBeTruthy();
     expect(within(rows[1]).getByText(/jane@example.com/)).toBeTruthy();
+  });
+
+  it("shows neither rows nor the empty text while loading", () => {
+    data.state = "loading";
+    data.templates = [template({ id: 3 })];
+    show();
+    expect(screen.queryByText("No onboarding email templates yet.")).toBeNull();
+    expect(screen.queryByText("Welcome aboard")).toBeNull();
+  });
+
+  it("shows the error, not the empty text, when the list fails", () => {
+    data.state = "error";
+    show();
+    expect(screen.getByText(/Couldn't load the onboarding emails/)).toBeTruthy();
+    expect(screen.queryByText("No onboarding email templates yet.")).toBeNull();
+  });
+
+  it("makes the subject a real link to the editor", () => {
+    data.templates = [template({ id: 3 })];
+    show();
+    expect(screen.getByRole("link", { name: "Welcome aboard" }).getAttribute("href")).toBe(
+      "/people-ops/master-data/onboarding-emails/3",
+    );
   });
 
   it("opens a template's editor when its row is clicked", async () => {
@@ -164,6 +195,18 @@ describe("New template dialog", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("combobox", { name: "Country" }).textContent).toBe("BR");
     expect(within(dialog).getByRole("combobox", { name: "Employment type" }).textContent).toBe("Internship");
+  });
+
+  it("starts empty when reopened from New template", async () => {
+    data.choices = missingBr();
+    show();
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(screen.getByRole("button", { name: "New template" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("combobox", { name: "Country" }).textContent?.replace(/\u200B/g, "")).toBe("");
+    expect(within(dialog).getByRole("combobox", { name: "Employment type" }).textContent?.replace(/\u200B/g, "")).toBe("");
   });
 
   it("refuses a pair that already has a template, and links to it", async () => {

@@ -19,11 +19,12 @@
 // have none yet. Admin only.
 
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import { Link as RouterLink, useNavigate } from "react-router";
 import {
   Box,
   Button,
   Card,
+  Link,
   Skeleton,
   Table,
   TableBody,
@@ -141,7 +142,7 @@ function OnboardingEmailTemplates() {
                     <Skeleton />
                   </TableCell>
                 </TableRow>
-              ) : rows.length === 0 ? (
+              ) : templates.isError ? null : rows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={6} align="center" sx={{ color: "text.secondary", py: 4 }}>
                     No onboarding email templates yet.
@@ -157,7 +158,18 @@ function OnboardingEmailTemplates() {
                   >
                     <TableCell>{t.countryCode}</TableCell>
                     <TableCell>{t.employmentType}</TableCell>
-                    <TableCell>{t.subject}</TableCell>
+                    <TableCell>
+                      {/* A real link, so the row opens by keyboard and in a new tab too. */}
+                      <Link
+                        component={RouterLink}
+                        to={`${ONBOARDING_EMAILS_PATH}/${t.id}`}
+                        underline="hover"
+                        color="inherit"
+                        onClick={(e: React.MouseEvent) => e.stopPropagation()}
+                      >
+                        {t.subject}
+                      </Link>
+                    </TableCell>
                     <TableCell>{t.recruiter || "—"}</TableCell>
                     <TableCell align="right">{t.fileCount}</TableCell>
                     <TableCell>
