@@ -96,6 +96,20 @@ export const peopleServiceUrls = {
   // POST: send it, once, from what the People App has saved.
   newJoinerOnboardingEmailSend: (candidateVacancyId: number) =>
     `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/onboarding-email/send`,
+  // GET (admin): every onboarding email template. POST (admin): create one.
+  onboardingEmailTemplates: `${peopleBackendUrl}/onboarding-email-templates`,
+  // GET (admin): the country codes and employment types a template can use, and
+  // the pairs new joiners are waiting on with no template.
+  onboardingEmailTemplateChoices: `${peopleBackendUrl}/onboarding-email-templates/choices`,
+  // POST (admin): the subject and body with sample data filled in.
+  onboardingEmailTemplatePreview: `${peopleBackendUrl}/onboarding-email-templates/preview`,
+  // GET one, PATCH {version, ...content}, DELETE ?version=<version> (admin).
+  onboardingEmailTemplate: (id: number) => `${peopleBackendUrl}/onboarding-email-templates/${id}`,
+  // PUT {name, content} (base64), `?replace=true` to overwrite (admin).
+  onboardingEmailTemplateFiles: (id: number) => `${peopleBackendUrl}/onboarding-email-templates/${id}/files`,
+  // DELETE (admin): one file, by name.
+  onboardingEmailTemplateFile: (id: number, name: string) =>
+    `${peopleBackendUrl}/onboarding-email-templates/${id}/files/${encodeURIComponent(name)}`,
   // GET: one new joiner's onboarding documents — personal details, uploaded
   // files, and who verified them. status is NOT_OPEN until the step opens.
   newJoinerDocuments: (candidateVacancyId: number) =>

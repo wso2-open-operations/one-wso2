@@ -524,3 +524,86 @@ export interface OnboardingEmailDraft {
   body: string;
   cc: string[];
 }
+
+// ---- Onboarding email templates (Master Data) ------------------------------
+
+// What HR writes in a template. Plain-text subject; HTML body with
+// `<!-- [FIRST_NAME] -->`-style placeholders.
+export interface OnboardingEmailTemplateContent {
+  subject: string;
+  body: string;
+  cc: string[];
+  // The recruiter's address, or null for none.
+  recruiter: string | null;
+}
+
+export interface NewOnboardingEmailTemplate extends OnboardingEmailTemplateContent {
+  countryCode: string;
+  employmentType: string;
+}
+
+// `version` is the one the template was read at; the People App refuses the
+// change when someone else changed it since. Opaque: send it back unchanged.
+export interface OnboardingEmailTemplateChange extends OnboardingEmailTemplateContent {
+  version: string;
+}
+
+export interface TemplatePreviewRequest {
+  subject: string;
+  body: string;
+}
+
+export interface TemplatePreview {
+  subject: string;
+  body: string;
+}
+
+export interface TemplateFile {
+  name: string;
+  // Bytes.
+  size: number;
+  uploadedOn: string;
+}
+
+export interface OnboardingEmailTemplateListItem {
+  id: number;
+  countryCode: string;
+  employmentType: string;
+  subject: string;
+  cc: string[];
+  recruiter: string | null;
+  fileCount: number;
+  updatedBy: string;
+  updatedOn: string;
+}
+
+export interface OnboardingEmailTemplateView {
+  id: number;
+  countryCode: string;
+  employmentType: string;
+  subject: string;
+  body: string;
+  cc: string[];
+  recruiter: string | null;
+  files: TemplateFile[];
+  updatedBy: string;
+  updatedOn: string;
+  version: string;
+}
+
+// A country and employment type new joiners are waiting on with no template.
+export interface MissingTemplate {
+  countryCode: string;
+  employmentType: string;
+  waiting: number;
+  // False when the country isn't a hiring location in the People App yet.
+  hasLocation: boolean;
+}
+
+export interface OnboardingEmailTemplateChoices {
+  countryCodes: string[];
+  employmentTypes: string[];
+  missing: MissingTemplate[];
+  // New joiners whose country or employment type is unknown.
+  unplaced: number;
+}
