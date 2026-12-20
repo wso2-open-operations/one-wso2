@@ -158,7 +158,6 @@ uses it that way for interviews.
      Birth & nationality   Date of birth*  Gender*  Nationality*
      Contact               Personal phone  Resident number
      Address               Line 1  Line 2  City  State/province  Postal code  Country
-     Emergency contacts    up to 4: Name*  Relationship*  Mobile*  Telephone
                                                                         [Save]
    Documents
      Upload the documents your onboarding email lists.
@@ -189,12 +188,12 @@ made only for accepted offers. The answer drives both the stepper and the sectio
   Ops email them.
 - **The old `/applications/:id/documents` address** forwards to `/applications/:id#documents`.
 
-**The fields** are exactly the Personal step of One WSO2's Single onboarding wizard
-(`PersonalInfoStep.tsx`), with the same required fields and option lists:
+**The fields** are the Personal step of One WSO2's Single onboarding wizard
+(`PersonalInfoStep.tsx`) without its emergency contacts, with the same required fields and option lists:
 
 - titles: Mr, Mrs, Miss, Ms, Dr, Prof
 - genders: Male, Female, Not Specified
-- 0 to 4 emergency contacts. Each contact needs a name, relationship and mobile.
+- No emergency contacts. People Ops add them when they create the employee, or the employee adds them in One WSO2 after joining.
 
 The validation rules follow `personalProblems` in One WSO2's `onboarding.ts`. On first open, the form
 starts with the first and last name from the ATS. Personal email isn't asked; the ATS has it. The
