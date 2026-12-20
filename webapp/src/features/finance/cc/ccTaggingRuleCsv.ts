@@ -21,9 +21,8 @@ import { localIsoDate } from "@utils/localDate";
 import {
   type CcRuleForm,
   emptyRuleForm,
-  isActiveOnly,
   ruleFormErrors,
-  rulePatch,
+  ruleSave,
   ruleToForm,
   toRuleInput,
   withoutHiddenFields,
@@ -90,11 +89,9 @@ export type CcRuleImportStep =
 /** A rules file's steps in row order, or every error found in it. */
 export type CcRuleImportPlan = { ok: true; steps: CcRuleImportStep[] } | { ok: false; errors: CsvError[] };
 
-/** A row read into a form, with what was found wrong with it and the rule it matches. */
+/** A row's step, with what was found wrong with the row. */
 interface CheckedRow {
-  rowNumber: number;
-  form: CcRuleForm;
-  match: CcTaggingRule | undefined;
+  step: CcRuleImportStep;
   errors: string[];
 }
 
@@ -105,7 +102,9 @@ interface CheckedRow {
  * category hides. A row matching a rule leaves it as it is when nothing
  * differs, and changes only Active when only Active differs. Otherwise it
  * changes the fields that differ, other than the card, supplier, account and
- * amounts, and clears the fields the category hides.
+ * amounts, and clears the fields the category hides. A row's other values are
+ * checked only when it writes them, so a stored value the form wouldn't accept
+ * doesn't stop a row that leaves its rule as it is or changes only Active.
  * The file fails with every row's errors when any row has one.
  *
  * @param rows - The file's rows, read with `RULE_CSV_COLUMNS`.
@@ -130,22 +129,24 @@ export function planRuleImport(
     const cardError = cardNumberError(form.ccNumber, ownCards);
     const key = cardError || amountsInvalid(form) ? null : matchKey(form);
     const match = key === null ? undefined : rulesByKey.get(key);
+    const valueErrors = fieldErrors(withoutHiddenFields(form), match?.source === "auto");
+    const { step, valuesChecked } = toStep(row.rowNumber, form, match, valueErrors.length > 0);
     const errors = [
       ...(activeError ? [activeError] : []),
       ...(cardError ? [cardError] : []),
-      ...fieldErrors(withoutHiddenFields(form), match?.source === "auto"),
+      ...(valuesChecked ? valueErrors : []),
     ];
     if (key !== null) {
       const earlier = firstRowByKey.get(key);
       if (earlier === undefined) firstRowByKey.set(key, row.rowNumber);
       else errors.push(`Same card, supplier, account and amounts as row ${earlier}.`);
     }
-    return { rowNumber: row.rowNumber, form, match, errors };
+    return { step, errors };
   });
 
-  const errors = checked.flatMap((r) => r.errors.map((message) => ({ rowNumber: r.rowNumber, message })));
+  const errors = checked.flatMap((r) => r.errors.map((message) => ({ rowNumber: r.step.rowNumber, message })));
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, steps: checked.map(toStep) };
+  return { ok: true, steps: checked.map((r) => r.step) };
 }
 
 /** One rule an import will add or update, as the preview lists it. */
@@ -245,21 +246,26 @@ function fieldErrors(form: CcRuleForm, isAuto: boolean): string[] {
   });
 }
 
-/** The step for a checked row with no errors. */
-function toStep({ rowNumber, form, match }: CheckedRow): CcRuleImportStep {
-  if (!match) return { rowNumber, kind: "create", input: toRuleInput(withoutHiddenFields(form)) };
-
+/**
+ * A row's step, decided as the rule dialog decides a save, and whether the row's value errors count: they do
+ * for a new rule, and for a change beyond Active. The step of a row with errors that count is never sent.
+ *
+ * @param hasValueErrors - Whether the row's values, other than the card and Active, have errors.
+ */
+function toStep(
+  rowNumber: number,
+  form: CcRuleForm,
+  match: CcTaggingRule | undefined,
+  hasValueErrors: boolean,
+): { step: CcRuleImportStep; valuesChecked: boolean } {
+  if (!match) {
+    return { step: { rowNumber, kind: "create", input: toRuleInput(withoutHiddenFields(form)) }, valuesChecked: true };
+  }
   const { ccNumber, supplier, account, amountMin, amountMax } = ruleToForm(match);
-  const merged = { ...form, ccNumber, supplier, account, amountMin, amountMax };
+  const save = ruleSave(match, { ...form, ccNumber, supplier, account, amountMin, amountMax }, hasValueErrors);
   const skip: CcRuleImportStep = { rowNumber, kind: "skip", id: match.id };
-  const fullPatch = rulePatch(match, merged);
-  if (isEmpty(fullPatch)) return skip;
-  // An Active-only change is sent alone, as the rule dialog does: the backend
-  // applies it without checking the rule's other values, and keeps hidden ones.
-  if (isActiveOnly(fullPatch)) return { rowNumber, kind: "update", id: match.id, patch: fullPatch };
-  const patch = rulePatch(match, withoutHiddenFields(merged));
-  return isEmpty(patch) ? skip : { rowNumber, kind: "update", id: match.id, patch };
+  if (save.kind === "blocked") return { step: skip, valuesChecked: true };
+  // Clearing the fields a category hides can leave nothing to change.
+  if (save.kind !== "update" || Object.keys(save.patch).length === 0) return { step: skip, valuesChecked: false };
+  return { step: { rowNumber, kind: "update", id: match.id, patch: save.patch }, valuesChecked: false };
 }
-
-/** Whether a patch changes nothing. */
-const isEmpty = (patch: CcTaggingRulePatch) => Object.keys(patch).length === 0;

@@ -243,6 +243,35 @@ describe("planRuleImport", () => {
     ]);
   });
 
+  // The backend accepts a longer comment than the form, so a stored rule can hold one.
+  it("a stored value the form wouldn't accept doesn't stop an unchanged or Active-only row", () => {
+    const long = rule({ id: 15, comment: "x".repeat(31) });
+    const other = rule({ id: 16, supplier: "Grab", comment: "y".repeat(31) });
+    expect(stepsOf(plan([rowFor(long), rowFor(other, { Active: "No" })], [long, other]))).toEqual([
+      { rowNumber: 2, kind: "skip", id: 15 },
+      { rowNumber: 3, kind: "update", id: 16, patch: { active: false } },
+    ]);
+  });
+
+  it("an over-long stored supplier and account don't stop an unchanged row", () => {
+    const long = rule({ id: 17, supplier: "s".repeat(300), account: "a".repeat(300) });
+    expect(stepsOf(plan([rowFor(long)], [long]))).toEqual([{ rowNumber: 2, kind: "skip", id: 17 }]);
+  });
+
+  it("an unchanged row repeated in the file is still reported", () => {
+    const long = rule({ id: 15, comment: "x".repeat(31) });
+    expect(errorsOf(plan([rowFor(long), rowFor(long, { Active: "No" })], [long]))).toEqual([
+      "3: Same card, supplier, account and amounts as row 2.",
+    ]);
+  });
+
+  it("a stored value the form wouldn't accept still stops a row that changes another value", () => {
+    const long = rule({ id: 15, comment: "x".repeat(31) });
+    expect(errorsOf(plan([rowFor(long, { "Sub Region": "APAC" })], [long]))).toEqual([
+      "2: Comment: Use at most 30 characters.",
+    ]);
+  });
+
   it("another change to a Travel rule also clears the units it hides", () => {
     const r = rule({ id: 14, expenseCategoryLabel: "Travel", expenseTypeLabel: "Airfare" });
     expect(stepsOf(plan([rowFor(r, { Comment: "Conference" })], [r]))).toEqual([
