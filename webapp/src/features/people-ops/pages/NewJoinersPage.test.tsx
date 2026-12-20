@@ -164,6 +164,35 @@ describe("NewJoinersPage", () => {
     expect(within(screen.getByRole("row", { name: /John Doe/ })).getByText("AR")).toBeInTheDocument();
   });
 
+  it("opens the onboarding email and documents from eye buttons, named for the joiner and with a tooltip", async () => {
+    state.data = [joiner({ onboardingEmailStatus: "SENT", documentsStatus: "NOT_STARTED" })];
+    render(<NewJoinersPage />);
+    const row = screen.getByRole("row", { name: /Jane Doe/ });
+    const preview = within(row).getByRole("button", { name: "Preview onboarding email for Jane Doe" });
+    const documents = within(row).getByRole("button", { name: "Open documents for Jane Doe" });
+    // Icons only: no "Preview" or "Documents" text in the row.
+    expect(preview).toHaveTextContent(/^$/);
+    expect(documents).toHaveTextContent(/^$/);
+    expect(within(row).queryByText("Preview")).not.toBeInTheDocument();
+    expect(within(row).queryByText("Documents")).not.toBeInTheDocument();
+    await userEvent.hover(preview);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Preview onboarding email");
+    await userEvent.unhover(preview);
+    await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
+    await userEvent.hover(documents);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("View documents");
+  });
+
+  it("puts each status chip before its eye button", () => {
+    state.data = [joiner({ onboardingEmailStatus: "SENT", documentsStatus: "READY" })];
+    render(<NewJoinersPage />);
+    const row = screen.getByRole("row", { name: /Jane Doe/ });
+    const before = (first: HTMLElement, second: HTMLElement) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(within(row).getByText("Sent"), within(row).getByRole("button", { name: /^Preview onboarding email/ }))).toBe(true);
+    expect(before(within(row).getByText("Ready to verify"), within(row).getByRole("button", { name: /^Open documents/ }))).toBe(true);
+  });
+
   it("opens a joiner's onboarding email from their row, and closes it", async () => {
     state.data = [
       joiner({ offerId: 1, candidateVacancyId: 11, firstName: "Jane" }),
@@ -177,7 +206,7 @@ describe("NewJoinersPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("marks a sent onboarding email Sent and a saved draft Draft, beside Preview", () => {
+  it("marks a sent onboarding email Sent and a saved draft Draft, beside the preview button", () => {
     state.data = [
       joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Jane", onboardingEmailStatus: "SENT" }),
       joiner({ offerId: 2, candidateVacancyId: 2, firstName: "John", onboardingEmailStatus: "DRAFT" }),
@@ -185,10 +214,13 @@ describe("NewJoinersPage", () => {
     ];
     render(<NewJoinersPage />);
     const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-2)!;
-    expect(cell("Jane Doe")).toHaveTextContent(/^PreviewSent$/);
-    expect(cell("John Doe")).toHaveTextContent(/^PreviewDraft$/);
+    expect(cell("Jane Doe")).toHaveTextContent(/^Sent$/);
+    expect(cell("John Doe")).toHaveTextContent(/^Draft$/);
     // Nothing saved yet: no chip, as some new joiners have no template at all.
-    expect(cell("Jim Doe")).toHaveTextContent(/^Preview$/);
+    expect(cell("Jim Doe")).toHaveTextContent(/^$/);
+    for (const name of ["Jane Doe", "John Doe", "Jim Doe"]) {
+      expect(within(cell(name)).getByRole("button", { name: `Preview onboarding email for ${name}` })).toBeInTheDocument();
+    }
   });
 
   it("leaves the Documents cell empty until the documents step opens", () => {
@@ -198,7 +230,7 @@ describe("NewJoinersPage", () => {
     expect(cell).toBeEmptyDOMElement();
   });
 
-  it("shows where each joiner's documents stand, beside a Documents button", () => {
+  it("shows where each joiner's documents stand, beside the documents button", () => {
     state.data = [
       joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Ann", documentsStatus: "NOT_STARTED" }),
       joiner({ offerId: 2, candidateVacancyId: 2, firstName: "Bob", documentsStatus: "IN_PROGRESS" }),
@@ -207,10 +239,13 @@ describe("NewJoinersPage", () => {
     ];
     render(<NewJoinersPage />);
     const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-1)!;
-    expect(cell("Ann Doe")).toHaveTextContent(/^DocumentsNot started$/);
-    expect(cell("Bob Doe")).toHaveTextContent(/^DocumentsIn progress$/);
-    expect(cell("Cat Doe")).toHaveTextContent(/^DocumentsReady to verify$/);
-    expect(cell("Dan Doe")).toHaveTextContent(/^DocumentsVerified$/);
+    expect(cell("Ann Doe")).toHaveTextContent(/^Not started$/);
+    expect(cell("Bob Doe")).toHaveTextContent(/^In progress$/);
+    expect(cell("Cat Doe")).toHaveTextContent(/^Ready to verify$/);
+    expect(cell("Dan Doe")).toHaveTextContent(/^Verified$/);
+    for (const name of ["Ann Doe", "Bob Doe", "Cat Doe", "Dan Doe"]) {
+      expect(within(cell(name)).getByRole("button", { name: `Open documents for ${name}` })).toBeInTheDocument();
+    }
     expect(within(cell("Cat Doe")).getByText("Ready to verify")).toHaveClass("MuiChip-label");
     expect(within(cell("Cat Doe")).getByText("Ready to verify").closest(".MuiChip-root")).toHaveClass("MuiChip-colorWarning");
     expect(within(cell("Dan Doe")).getByText("Verified").closest(".MuiChip-root")).toHaveClass("MuiChip-colorSuccess");

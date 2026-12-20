@@ -80,8 +80,8 @@ Jane Doe    jane@example.com   Software Engineer   Permanent        General   LK
 | Location | `hris_offer.offer_location`: free text from the offer |
 | Start date | `hris_offer.offer_start_date` |
 | Accepted on | the date of `hris_offer.offer_updated_on` |
-| Onboarding email | A **Preview** button (named "Preview onboarding email for Jane Doe") that opens the joiner's onboarding email; see below. Beside it, a **Sent** chip (green) once the email was sent, or a **Draft** chip once HR has saved a draft. With nothing saved there is no chip: a "Template" chip would be wrong for joiners whose country and type have no template. From the People App's `recruit` table, not the ATS. |
-| Documents | Empty until the onboarding email is sent (`documentsStatus` is `null`). Then a **Documents** button (named "Open documents for Jane Doe") that opens the Documents dialog, and a chip: **Not started**, **In progress**, **Ready to verify** (warning) or **Verified** (success). From the People App's `recruit` table. See [new-joiners-documents.md](new-joiners-documents.md). |
+| Onboarding email | An eye icon button (named "Preview onboarding email for Jane Doe", tooltip "Preview onboarding email") that opens the joiner's onboarding email; see below. Before it, a **Sent** chip (green) once the email was sent, or a **Draft** chip once HR has saved a draft: the status first, then the button. With nothing saved there is no chip: a "Template" chip would be wrong for joiners whose country and type have no template. From the People App's `recruit` table, not the ATS. |
+| Documents | Empty until the onboarding email is sent (`documentsStatus` is `null`). Then an eye icon button (named "Open documents for Jane Doe", tooltip "View documents") that opens the Documents dialog, after a chip: **Not started**, **In progress**, **Ready to verify** (warning) or **Verified** (success). From the People App's `recruit` table. See [new-joiners-documents.md](new-joiners-documents.md). |
 
 An empty value shows as "—".
 
@@ -127,7 +127,7 @@ on the rows loaded.
   `masterdata/OrgEntityTab.tsx` does. Changing the dates or the search goes back to the first
   page. If the list shrinks under the current page, show the last page that has rows
   (`lastRealPage`).
-- Rows are not clickable in this version. The Preview and Documents buttons are the only ways in.
+- Rows are not clickable in this version. The two eye buttons, for the onboarding email and the documents, are the only ways in. They are icons rather than labelled buttons to keep the table narrow; the column headers say which is which.
 
 ### States
 
@@ -157,7 +157,7 @@ on the rows loaded.
 
 ### Onboarding email
 
-**Preview** opens a dialog, "Onboarding email" with the joiner's name under it and a chip for where
+The preview button opens a dialog, "Onboarding email" with the joiner's name under it and a chip for where
 the email stands: **Template**, **Draft** or **Sent**, plus **Unsaved changes** while HR has
 changed something since it was loaded or saved. It is loaded fresh each time it opens, as the
 template and its files can change.
@@ -503,7 +503,7 @@ catalog has no per-page entries. The rail test is the only other place to update
 - The email body is edited in place, not in a rich-text editor: Quill would flatten the template's
   tables, images and inline styles. Picked by the user on 2026-12-19.
 - Send saves unsaved changes first instead of refusing until they are saved.
-- The Documents button appears for any joiner whose `documentsStatus` isn't `null`, and the chip
+- The documents button appears for any joiner whose `documentsStatus` isn't `null`, and the chip
   names the status; there is no chip for `null`, as with the onboarding email.
 - Undo verification asks first; Mark as verified doesn't.
 - Resetting unsaved changes to the template doesn't call the People App; there is nothing saved to

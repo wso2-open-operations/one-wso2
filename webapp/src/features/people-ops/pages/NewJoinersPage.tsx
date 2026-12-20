@@ -35,9 +35,10 @@ import {
   TablePagination,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from "@wso2/oxygen-ui";
-import { FileTextIcon, InboxIcon, MailIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
+import { EyeIcon, InboxIcon, SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import PeopleOpsShell from "../components/PeopleOpsShell";
@@ -265,43 +266,43 @@ function NewJoinersList() {
                       </TableCell>
                       <TableCell>
                         <Stack direction="row" spacing={1} alignItems="center">
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            startIcon={<MailIcon size={14} />}
-                            onClick={() => setEmailFor(joiner)}
-                            aria-label={`Preview onboarding email for ${newJoinerName(joiner) || "this new joiner"}`}
-                            sx={{ whiteSpace: "nowrap" }}
-                          >
-                            Preview
-                          </Button>
                           {joiner.onboardingEmailStatus === "SENT" && (
                             <Chip label="Sent" size="small" color="success" variant="outlined" />
                           )}
                           {joiner.onboardingEmailStatus === "DRAFT" && (
                             <Chip label="Draft" size="small" variant="outlined" />
                           )}
+                          <Tooltip title="Preview onboarding email">
+                            <IconButton
+                              size="small"
+                              color="primary"
+                              onClick={() => setEmailFor(joiner)}
+                              aria-label={`Preview onboarding email for ${newJoinerName(joiner) || "this new joiner"}`}
+                            >
+                              <EyeIcon size={18} />
+                            </IconButton>
+                          </Tooltip>
                         </Stack>
                       </TableCell>
                       <TableCell>
                         {joiner.documentsStatus !== null && (
                           <Stack direction="row" spacing={1} alignItems="center">
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              startIcon={<FileTextIcon size={14} />}
-                              onClick={() => setDocumentsFor(joiner)}
-                              aria-label={`Open documents for ${newJoinerName(joiner) || "this new joiner"}`}
-                              sx={{ whiteSpace: "nowrap" }}
-                            >
-                              Documents
-                            </Button>
                             <Chip
                               label={DOCUMENTS_STATUS_CHIP[joiner.documentsStatus].label}
                               size="small"
                               color={DOCUMENTS_STATUS_CHIP[joiner.documentsStatus].color}
                               variant="outlined"
                             />
+                            <Tooltip title="View documents">
+                              <IconButton
+                                size="small"
+                                color="primary"
+                                onClick={() => setDocumentsFor(joiner)}
+                                aria-label={`Open documents for ${newJoinerName(joiner) || "this new joiner"}`}
+                              >
+                                <EyeIcon size={18} />
+                              </IconButton>
+                            </Tooltip>
                           </Stack>
                         )}
                       </TableCell>

@@ -342,7 +342,7 @@ Single, Bulk and everything else stay admin-only.
 - **Who sees the page.** New Joiners is shown to `admin` or `recruitment`: the rail item and
   `PeopleOpsShell` both change. Single and Bulk stay admin-only.
 - **The list:**
-  - a **Documents** column with the status chip, plus a **Documents** button once the email is sent
+  - a **Documents** column with the status chip, plus an eye button ("Open documents for …") once the email is sent
   - for admins, a **Mine only** switch, off by default
   - recruiters always see only their own new joiners, with no switch
 - **The Documents dialog:**
