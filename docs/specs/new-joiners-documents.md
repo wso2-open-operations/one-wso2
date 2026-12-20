@@ -229,7 +229,8 @@ Anything else a location needs goes in that location's spreadsheet, attached to 
 - **Checks first, then forwards.** Each one first checks, as today, that the application belongs to
   the signed-in email and its offer was accepted (`vacancy:isOfferAccepted`). Then it forwards the
   request to the People App with the signed-in email. It also rejects oversized uploads early
-  (`exceeds`), but the People App's checks are the ones that count.
+  (`exceeds`), but the People App's checks are the ones that count. An upload's JSON body goes on
+  as it is: the Careers backend doesn't decode the base64.
 - **Its People App client** uses client credentials: a token URL, client ID and secret, with a cached
   token. It works like the ATS client in `vacancy/client.bal`.
 - **Removed:**
@@ -268,7 +269,7 @@ doesn't match, it returns `404`, so it gives nothing away.
 |:--|:--|
 | `GET careers/new-joiners/{cvId}/documents` | `{status, personalDetails, files: [{name, size, uploadedOn}]}`. For `NOT_OPEN`, only the status. |
 | `PUT careers/new-joiners/{cvId}/documents/personal-details` | Saves the form; required fields may be empty until complete. |
-| `POST careers/new-joiners/{cvId}/documents/files` | One file, multipart. If the name exists, `409` unless `?replace=true`. |
+| `POST careers/new-joiners/{cvId}/documents/files` | One file, as JSON `{name, content}` with the content in base64. If the name exists, `409` unless `?replace=true`. |
 | `DELETE careers/new-joiners/{cvId}/documents/files/{name}` | Deletes one file. |
 | `POST careers/new-joiners/{cvId}/documents/complete` | Marks it complete, or explains what's missing. |
 
@@ -279,13 +280,19 @@ otherwise), and follows the status table.
 
 - Allowed types are PDF, JPEG, PNG, DOCX and XLSX, recognised by the file's first bytes. DOCX and XLSX
   are ZIP files, so they also need the matching extension.
-- Up to 10 MB a file and 30 files a new joiner.
+- Up to 10 MB a file and 30 files a new joiner. The request limit is the base64 of 10 MB plus
+  64 KB for the name and the JSON (14,046,552 bytes).
 - File names are checked: no folders, no control characters, and a length limit. So a name can't
   reach outside the candidate's folder.
 
-**Before building, confirm the gateway allows it.** Choreo's request size limit must let a 10 MB
-file through both gateways (Careers, then the People App). If it doesn't, the per-file limit drops
-to what fits.
+**An upload is base64 text in JSON, not a multipart file.** Cloudflare in front of `apis.wso2.com`
+challenges a request body carrying raw binary (a `403` bot challenge that neither a browser nor a
+backend can pass), as the Leave App found with its sick notes. Base64 text in JSON passes. The
+per-file limit stays 10 MB, and the request is a third bigger than the file.
+
+**Before building, confirm the gateway allows it.** Choreo's request size limit must let the
+request for a 10 MB file (about 14 MB of base64) through both gateways (Careers, then the People
+App). If it doesn't, the per-file limit drops to what fits.
 
 ### The employee endpoints
 
