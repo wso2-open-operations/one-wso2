@@ -344,7 +344,7 @@ function Editor({
 
   const pair = stored ?? (mode.kind === "new" ? mode : null);
   return (
-    <Stack spacing={2.5} sx={{ maxWidth: 1100 }}>
+    <Stack spacing={2.5}>
       <Box>
         <Typography variant="h6" component="h2">
           {pair && `${countryLabel(pair.countryCode, countries)} · ${pair.employmentType}`}

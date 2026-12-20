@@ -254,6 +254,12 @@ describe("the title", () => {
     expect(screen.getByRole("heading", { name: "Brazil (BR) · Internship" })).toBeInTheDocument();
   });
 
+  it("spans the page's full width, like the list", () => {
+    show(`${LIST}/3`);
+    const page = screen.getByRole("heading", { name: "Sri Lanka (LK) · Permanent" }).closest(".MuiStack-root") as HTMLElement;
+    expect(["", "none"]).toContain(getComputedStyle(page).maxWidth);
+  });
+
   it("shows the country code until the countries load", () => {
     data.choices = undefined;
     show(`${LIST}/3`);
