@@ -75,6 +75,8 @@ vi.mock("../useCc", () => ({
       state.refetches += 1;
     },
   }),
+  // CcAdminTabs counts these for the Supplier Names badge. None, so no badge.
+  useCcSupplierMappings: () => ({ data: [], isLoading: false }),
 }));
 
 vi.mock("../ccTypes", async () => {

@@ -19,6 +19,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CC_SNACK,
+  CC_SUPPLIER_BADGE,
   CC_SUPPLIER_SNACK,
   CC_SUPPLIER_WARNING,
   describeReminderConfirmation,
@@ -59,6 +60,12 @@ describe("card-expense success messages keep their wording", () => {
 });
 
 describe("supplier name messages keep their wording", () => {
+  it("badges unconfigured mappings", () => {
+    expect(CC_SUPPLIER_BADGE.rail).toEqual({ label: "New", reason: "Some supplier mappings need a supplier name" });
+    expect(CC_SUPPLIER_BADGE.tab(1)).toEqual({ label: "1", reason: "1 supplier mapping needs a supplier name" });
+    expect(CC_SUPPLIER_BADGE.tab(3)).toEqual({ label: "3", reason: "3 supplier mappings need a supplier name" });
+  });
+
   it("says what a supplier change did", () => {
     expect(CC_SUPPLIER_SNACK.saved).toBe("Supplier names saved");
     expect(CC_SUPPLIER_SNACK.partlySaved(2, 1)).toBe("2 saved, 1 failed");

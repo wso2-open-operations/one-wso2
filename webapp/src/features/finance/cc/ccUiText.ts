@@ -61,6 +61,16 @@ export const CC_SUPPLIER_WARNING = {
   enable: "Enabling renames the supplier on new transactions that match. This cannot be undone.",
 } as const;
 
+/** The unconfigured supplier mappings badge: a word on the Admin rail row, the count on the Supplier Names tab. */
+export const CC_SUPPLIER_BADGE = {
+  rail: { label: "New", reason: "Some supplier mappings need a supplier name" },
+  tab: (count: number) => ({
+    label: String(count),
+    reason:
+      count === 1 ? "1 supplier mapping needs a supplier name" : `${count} supplier mappings need a supplier name`,
+  }),
+} as const;
+
 /** Label and reason for the Autofill Rules rail badge, for outdated and for unconfigured rules. */
 export const CC_RULE_BADGE = {
   fix: { label: "Fix", reason: "Some autofill rules have outdated values" },

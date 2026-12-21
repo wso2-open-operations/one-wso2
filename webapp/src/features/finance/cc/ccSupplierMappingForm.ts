@@ -27,6 +27,11 @@ export function tidySupplierText(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
+/** Whether a mapping is unconfigured: it has no supplier name yet. */
+export function isMappingUnconfigured(mapping: CcSupplierMapping): boolean {
+  return mapping.supplierName === null;
+}
+
 /** A match value as compared for duplicates: tidied, ignoring case. */
 const comparableMatchValue = (text: string) => tidySupplierText(text).toLowerCase();
 
@@ -97,7 +102,7 @@ export function planSupplierSave(rows: CcSupplierMapping[], drafts: CcSupplierDr
     }
     const row = rows.find((r) => r.id === draft.id);
     const matchChanged = matchValue !== row?.matchValue;
-    if (row?.supplierName === null && !matchChanged && supplierName === "") continue;
+    if (row !== undefined && isMappingUnconfigured(row) && !matchChanged && supplierName === "") continue;
     configures.push({
       kind: "configure",
       key: draft.key,
@@ -155,7 +160,7 @@ export function groupSupplierMappings(
     )
     .sort((a, b) => a.matchValue.localeCompare(b.matchValue, undefined, { sensitivity: "base" }));
   return {
-    unconfigured: matches.filter((r) => r.supplierName === null),
-    configured: matches.filter((r) => r.supplierName !== null && (showInactive || r.active)),
+    unconfigured: matches.filter(isMappingUnconfigured),
+    configured: matches.filter((r) => !isMappingUnconfigured(r) && (showInactive || r.active)),
   };
 }

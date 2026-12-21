@@ -50,6 +50,7 @@ import { CcSupplierMappingDeleteDialog } from "./CcSupplierMappingDeleteDialog";
 import {
   type CcSupplierDraft,
   groupSupplierMappings,
+  isMappingUnconfigured,
   planSupplierSave,
   runSupplierSave,
   supplierDraftErrors,
@@ -135,7 +136,7 @@ export function CcSupplierMappings() {
   const newDrafts = drafts.filter((d) => d.id === undefined);
   // Drafts of rows that have left the group, deleted or configured elsewhere: kept on screen so a failed save
   // shows why, and so they can be removed.
-  const unconfiguredIds = new Set(rows.filter((r) => r.supplierName === null).map((r) => r.id));
+  const unconfiguredIds = new Set(rows.filter(isMappingUnconfigured).map((r) => r.id));
   const orphanDrafts = drafts.filter((d) => d.id !== undefined && !unconfiguredIds.has(d.id));
   const errorsOf = (draft: CcSupplierDraft) => supplierDraftErrors(draft, rows, drafts);
   const hasErrors = drafts.some((d) => {

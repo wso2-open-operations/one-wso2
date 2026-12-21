@@ -18,12 +18,33 @@
 
 import { activeItemId } from "@components/side-rail/railActive";
 import { findPerspectiveByKey } from "@constants/perspectives";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
-import { describe, expect, it } from "vitest";
-import CcAdminTabs from "./CcAdminTabs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ccPaths } from "./ccPaths";
+import type { CcSupplierMapping } from "./ccTypes";
+
+const mappings = {
+  data: undefined as CcSupplierMapping[] | undefined,
+  isLoading: false,
+};
+
+vi.mock("./useCc", () => ({ useCcSupplierMappings: () => mappings }));
+
+const { default: CcAdminTabs } = await import("./CcAdminTabs");
+
+const mapping = (id: number, supplierName: string | null): CcSupplierMapping => ({
+  id,
+  matchValue: `MATCH ${id}`,
+  supplierName,
+  active: supplierName !== null,
+});
+
+beforeEach(() => {
+  mappings.data = [];
+  mappings.isLoading = false;
+});
 
 function UrlProbe() {
   return <div data-testid="url">{useLocation().pathname}</div>;
@@ -50,6 +71,37 @@ describe("the CC Admin tab bar", () => {
     await userEvent.setup().click(screen.getByRole("tab", { name: "Supplier Names" }));
     expect(screen.getByTestId("url")).toHaveTextContent(ccPaths.adminSupplierNames);
     expect(screen.getByRole("tab", { name: "Supplier Names" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("the Supplier Names tab's badge", () => {
+  const tab = () => screen.getByRole("tab", { name: /Supplier Names/ });
+
+  it("counts the mappings that need a supplier name", () => {
+    mappings.data = [mapping(1, "Contoso"), mapping(2, null), mapping(3, null), mapping(4, null)];
+    show(ccPaths.adminStatementUpload);
+    expect(tab()).toHaveTextContent("Supplier Names3");
+    expect(screen.getByRole("tab", { name: "Statement Upload" })).toHaveTextContent(/^Statement Upload$/);
+  });
+
+  it("holds its place while the mappings load", () => {
+    mappings.data = undefined;
+    mappings.isLoading = true;
+    show(ccPaths.adminStatementUpload);
+    expect(within(tab()).getByTestId("tab-badge-loading")).toBeInTheDocument();
+  });
+
+  it("shows nothing when no mapping needs a supplier name", () => {
+    mappings.data = [mapping(1, "Contoso")];
+    show(ccPaths.adminStatementUpload);
+    expect(tab()).toHaveTextContent(/^Supplier Names$/);
+    expect(within(tab()).queryByTestId("tab-badge-loading")).not.toBeInTheDocument();
+  });
+
+  it("shows nothing when the mappings fail to load", () => {
+    mappings.data = undefined;
+    show(ccPaths.adminStatementUpload);
+    expect(tab()).toHaveTextContent(/^Supplier Names$/);
   });
 });
 
