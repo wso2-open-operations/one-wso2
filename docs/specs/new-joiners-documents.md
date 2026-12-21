@@ -151,7 +151,7 @@ uses it that way for interviews.
 
 ```
  ① Applied ─ ② Screening ─ ③ Interview ─ ④ Selected ─ ⑤ Offer ─ ⑥ Documents
- ┌ Congratulations! You've accepted our offer…              [Offer letter] ┐
+ ┌ Congratulations! You've accepted our offer…  [Offer letter] [Onboarding email] ┐
 
  Onboarding documents                                          [In progress]
    Personal details
@@ -178,6 +178,15 @@ uses it that way for interviews.
 
 **The section** sits in the screen's `#documents` anchor, below the Congratulations panel. It shows
 only on an accepted offer.
+
+**The onboarding email** can be read again in the Congratulations panel. "View onboarding email" sits
+after "View offer letter" in the same row, once the email is sent, and works the same way: a dialog
+titled "Your onboarding email" with the subject, then the email in the same locked-down frame. Under it,
+one line names the files attached ("Attached to the email: …"), with no downloads. There's no PDF
+button. To and cc are left out, since cc names People Ops staff. It's the email as it was sent, as the
+People App stored it when sending, so a later change to the template doesn't show here. This is where
+the candidate finds the list of what to upload if the email is lost, or went out without its Documents
+button.
 
 **On load,** the screen asks the Careers backend for the documents status. That's one extra call,
 made only for accepted offers. The answer drives both the stepper and the section.
@@ -237,6 +246,7 @@ Anything else a location needs goes in that location's spreadsheet, attached to 
   - `POST …/files`
   - `DELETE …/files/{name}`
   - `POST …/complete`
+  - `GET applications/{id}/onboarding-email`, the email as sent, for "View onboarding email"
 - **Checks first, then forwards.** Each one first checks, as today, that the application belongs to
   the signed-in email and its offer was accepted (`vacancy:isOfferAccepted`). Then it forwards the
   request to the People App with the signed-in email. It also rejects oversized uploads early
@@ -283,6 +293,7 @@ doesn't match, it returns `404`, so it gives nothing away.
 | `POST careers/new-joiners/{cvId}/documents/files` | One file, as JSON `{name, content}` with the content in base64. If the name exists, `409` unless `?replace=true`. |
 | `DELETE careers/new-joiners/{cvId}/documents/files/{name}` | Deletes one file. |
 | `POST careers/new-joiners/{cvId}/documents/complete` | Marks it complete, or explains what's missing. |
+| `GET careers/new-joiners/{cvId}/onboarding-email` | The email as sent: `{subject, body, attachments: [name]}`, without to or cc. `404` until it is `SENT`. |
 
 **Writes need the email sent.** Every write needs the onboarding email to be `SENT` (`404` "not open"
 otherwise), and follows the status table.
