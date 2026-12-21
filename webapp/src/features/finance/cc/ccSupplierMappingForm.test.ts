@@ -1,0 +1,196 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+import { describe, expect, it } from "vitest";
+import {
+  type CcSupplierDraft,
+  type CcSupplierSaveOp,
+  groupSupplierMappings,
+  planSupplierSave,
+  runSupplierSave,
+  SUPPLIER_TEXT_MAX,
+  supplierDraftErrors,
+  tidySupplierText,
+} from "./ccSupplierMappingForm";
+import type { CcSupplierMapping } from "./ccTypes";
+
+const unconfigured = (id: number, matchValue: string): CcSupplierMapping => ({
+  id,
+  matchValue,
+  supplierName: null,
+  active: false,
+});
+const configured = (id: number, matchValue: string, supplierName: string, active = true): CcSupplierMapping => ({
+  id,
+  matchValue,
+  supplierName,
+  active,
+});
+const draft = (key: string, matchValue: string, supplierName: string, id?: number): CcSupplierDraft => ({
+  id,
+  key,
+  matchValue,
+  supplierName,
+});
+
+describe("tidySupplierText", () => {
+  it("trims the text and collapses each run of whitespace into one space", () => {
+    expect(tidySupplierText("  UBER   *TRIP \t")).toBe("UBER *TRIP");
+  });
+});
+
+describe("supplierDraftErrors", () => {
+  const ok = { matchValue: null, supplierName: null };
+
+  it("passes a filled-in draft", () => {
+    expect(supplierDraftErrors(draft("n1", "UBER", "Uber"), [], [])).toEqual(ok);
+  });
+
+  it("asks for a match value and a supplier name", () => {
+    expect(supplierDraftErrors(draft("n1", "  ", ""), [], [])).toEqual({
+      matchValue: "Match value is required",
+      supplierName: "Supplier name is required",
+    });
+  });
+
+  it("allows 100 characters and refuses 101, counted after tidying", () => {
+    const max = "A".repeat(SUPPLIER_TEXT_MAX);
+    expect(supplierDraftErrors(draft("n1", ` ${max} `, max), [], [])).toEqual(ok);
+    expect(supplierDraftErrors(draft("n1", `${max}B`, `${max}B`), [], [])).toEqual({
+      matchValue: "Use at most 100 characters",
+      supplierName: "Use at most 100 characters",
+    });
+  });
+
+  it("refuses another row's match value, ignoring case and extra spaces", () => {
+    const rows = [configured(1, "Apple.com", "Apple")];
+    expect(supplierDraftErrors(draft("n1", " APPLE.COM ", "Apple"), rows, []).matchValue).toBe(
+      "Another row has this match value",
+    );
+  });
+
+  it("refuses another draft's match value", () => {
+    const other = draft("n2", "zilliz,  inc.", "Zilliz");
+    expect(supplierDraftErrors(draft("n1", "ZILLIZ, INC.", "Zilliz"), [], [other]).matchValue).toBe(
+      "Another row has this match value",
+    );
+  });
+
+  it("does not count the row a draft edits, or the draft itself", () => {
+    const rows = [unconfigured(4, "AMZN MKTP")];
+    const own = draft("4", "amzn mktp", "Amazon", 4);
+    expect(supplierDraftErrors(own, rows, [own])).toEqual(ok);
+  });
+
+  it("compares with an edited row's new match value, not its stored one", () => {
+    const rows = [unconfigured(4, "AMZN")];
+    const edit = draft("4", "AMZN MKTP", "Amazon", 4);
+    expect(supplierDraftErrors(draft("n1", "AMZN", "Amazon"), rows, [edit])).toEqual(ok);
+    expect(supplierDraftErrors(draft("n1", "amzn mktp", "Amazon"), rows, [edit]).matchValue).toBe(
+      "Another row has this match value",
+    );
+  });
+});
+
+describe("planSupplierSave", () => {
+  const rows = [unconfigured(4, "AMZN MKTP"), unconfigured(5, "ZILLIZ, INC.")];
+
+  it("puts configurations before adds", () => {
+    const drafts = [draft("n1", "UBER", "Uber"), draft("4", "AMZN MKTP", "Amazon", 4)];
+    expect(planSupplierSave(rows, drafts).map((op) => op.kind)).toEqual(["configure", "add"]);
+  });
+
+  it("leaves out an untouched draft", () => {
+    expect(planSupplierSave(rows, [draft("5", "ZILLIZ, INC.", "", 5)])).toEqual([]);
+  });
+
+  it("sends the match value only when it changed", () => {
+    const ops = planSupplierSave(rows, [draft("4", "AMZN MKTP", "Amazon", 4), draft("5", "ZILLIZ", "Zilliz", 5)]);
+    expect(ops).toEqual([
+      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon" } },
+      { kind: "configure", key: "5", id: 5, patch: { matchValue: "ZILLIZ", supplierName: "Zilliz" } },
+    ]);
+  });
+
+  // The backend's not-found message then shows under the row, as for any failed row.
+  it("still sends a draft whose row has gone, with both fields", () => {
+    expect(planSupplierSave(rows, [draft("9", "LYFT", "Lyft", 9)])).toEqual([
+      { kind: "configure", key: "9", id: 9, patch: { matchValue: "LYFT", supplierName: "Lyft" } },
+    ]);
+  });
+
+  it("tidies the texts it sends", () => {
+    const ops = planSupplierSave(rows, [
+      draft("4", " AMZN   MKTP ", "  Amazon  Marketplace ", 4),
+      draft("n1", "  UBER  *TRIP ", " Uber "),
+    ]);
+    expect(ops).toEqual([
+      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon Marketplace" } },
+      { kind: "add", key: "n1", body: { matchValue: "UBER *TRIP", supplierName: "Uber" } },
+    ]);
+  });
+});
+
+describe("runSupplierSave", () => {
+  const ops: CcSupplierSaveOp[] = [
+    { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon" } },
+    { kind: "add", key: "n1", body: { matchValue: "UBER", supplierName: "Uber" } },
+    { kind: "add", key: "n2", body: { matchValue: "LYFT", supplierName: "Lyft" } },
+  ];
+
+  it("runs every op one at a time, past a failure, and reports each outcome", async () => {
+    const ran: string[] = [];
+    let running = 0;
+    const result = await runSupplierSave(ops, async (op) => {
+      running += 1;
+      expect(running).toBe(1);
+      ran.push(op.key);
+      await Promise.resolve();
+      running -= 1;
+      if (op.key === "n1") throw new Error("A mapping with this match value already exists.");
+    });
+    expect(ran).toEqual(["4", "n1", "n2"]);
+    expect(result).toEqual({
+      saved: ["4", "n2"],
+      failed: { n1: "A mapping with this match value already exists." },
+    });
+  });
+});
+
+describe("groupSupplierMappings", () => {
+  const rows = [
+    configured(1, "UBER", "Uber"),
+    unconfigured(2, "zilliz, inc."),
+    configured(3, "apple.com", "Apple", false),
+    unconfigured(4, "AMZN MKTP"),
+  ];
+  const ids = (list: CcSupplierMapping[]) => list.map((r) => r.id);
+
+  it("splits the rows by whether they have a name, each sorted by match value", () => {
+    const groups = groupSupplierMappings(rows, "");
+    expect(ids(groups.unconfigured)).toEqual([4, 2]);
+    expect(ids(groups.configured)).toEqual([3, 1]);
+  });
+
+  it("keeps the rows whose match value or supplier name holds the search, ignoring case", () => {
+    expect(ids(groupSupplierMappings(rows, " Zilliz ").unconfigured)).toEqual([2]);
+    const byName = groupSupplierMappings(rows, "apple");
+    expect(ids(byName.configured)).toEqual([3]);
+    expect(byName.unconfigured).toEqual([]);
+  });
+});

@@ -1,0 +1,147 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+import { describeError } from "../util/financeError";
+import type { CcSupplierMapping, CcSupplierMappingInput } from "./ccTypes";
+
+/** The most characters a match value or a supplier name can have, as the backend allows. */
+export const SUPPLIER_TEXT_MAX = 100;
+
+/** The text with its ends trimmed and each run of whitespace collapsed into one space, as the backend stores it. */
+export function tidySupplierText(text: string): string {
+  return text.trim().replace(/\s+/g, " ");
+}
+
+/** A match value as compared for duplicates: tidied, ignoring case. */
+const comparableMatchValue = (text: string) => tidySupplierText(text).toLowerCase();
+
+/** A row being edited: an unconfigured mapping (id) or a new one (key). */
+export interface CcSupplierDraft {
+  /** The ID of the unconfigured mapping being configured. Unset for a new mapping. */
+  id?: number;
+  /** Identifies the draft among the others. */
+  key: string;
+  /** The match value as typed. */
+  matchValue: string;
+  /** The supplier name as typed. */
+  supplierName: string;
+}
+
+/** A required text's problem, or null. */
+function textError(text: string, label: string): string | null {
+  const tidied = tidySupplierText(text);
+  if (!tidied) return `${label} is required`;
+  if (tidied.length > SUPPLIER_TEXT_MAX) return `Use at most ${SUPPLIER_TEXT_MAX} characters`;
+  return null;
+}
+
+/**
+ * Each of the draft's fields' problem, or null: "Match value is required", "Supplier name is required",
+ * "Use at most 100 characters", "Another row has this match value".
+ *
+ * The match value is compared with every other row and draft, ignoring case and extra spaces. A row being edited
+ * counts with its draft's match value, not its stored one.
+ */
+export function supplierDraftErrors(
+  draft: CcSupplierDraft,
+  rows: CcSupplierMapping[],
+  drafts: CcSupplierDraft[],
+): { matchValue: string | null; supplierName: string | null } {
+  const editedIds = new Set(drafts.flatMap((d) => (d.id === undefined ? [] : [d.id])));
+  const others = [
+    ...rows.filter((r) => r.id !== draft.id && !editedIds.has(r.id)).map((r) => r.matchValue),
+    ...drafts.filter((d) => d.key !== draft.key).map((d) => d.matchValue),
+  ];
+  const draftMatchValue = comparableMatchValue(draft.matchValue);
+  const duplicate = others.some((value) => comparableMatchValue(value) === draftMatchValue);
+  return {
+    matchValue: textError(draft.matchValue, "Match value") ?? (duplicate ? "Another row has this match value" : null),
+    supplierName: textError(draft.supplierName, "Supplier name"),
+  };
+}
+
+/** One request of a save: configure an unconfigured mapping, or add a new one. */
+export type CcSupplierSaveOp =
+  | { kind: "configure"; key: string; id: number; patch: { matchValue?: string; supplierName: string } }
+  | { kind: "add"; key: string; body: CcSupplierMappingInput };
+
+/**
+ * The requests that save the drafts, configurations first, then adds. A draft of an unconfigured row with both
+ * fields unchanged is left out. `matchValue` is in the patch only when it changed. A draft whose row has gone sends
+ * both fields, so the backend's answer shows under it.
+ */
+export function planSupplierSave(rows: CcSupplierMapping[], drafts: CcSupplierDraft[]): CcSupplierSaveOp[] {
+  const configures: CcSupplierSaveOp[] = [];
+  const adds: CcSupplierSaveOp[] = [];
+  for (const draft of drafts) {
+    const matchValue = tidySupplierText(draft.matchValue);
+    const supplierName = tidySupplierText(draft.supplierName);
+    if (draft.id === undefined) {
+      adds.push({ kind: "add", key: draft.key, body: { matchValue, supplierName } });
+      continue;
+    }
+    const row = rows.find((r) => r.id === draft.id);
+    const matchChanged = matchValue !== row?.matchValue;
+    if (row && !matchChanged && supplierName === (row.supplierName ?? "")) continue;
+    configures.push({
+      kind: "configure",
+      key: draft.key,
+      id: draft.id,
+      patch: matchChanged ? { matchValue, supplierName } : { supplierName },
+    });
+  }
+  return [...configures, ...adds];
+}
+
+/**
+ * Runs the ops one at a time and never stops on a failure. Returns the keys of the drafts that saved, and each
+ * failed draft's key with the reason from `describeError`.
+ */
+export async function runSupplierSave(
+  ops: CcSupplierSaveOp[],
+  exec: (op: CcSupplierSaveOp) => Promise<unknown>,
+): Promise<{ saved: string[]; failed: Record<string, string> }> {
+  const saved: string[] = [];
+  const failed: Record<string, string> = {};
+  for (const op of ops) {
+    try {
+      await exec(op);
+      saved.push(op.key);
+    } catch (error) {
+      failed[op.key] = describeError(error);
+    }
+  }
+  return { saved, failed };
+}
+
+/** Rows matching the search in either field, split by whether they have a name, each sorted by match value. */
+export function groupSupplierMappings(
+  rows: CcSupplierMapping[],
+  search: string,
+): { unconfigured: CcSupplierMapping[]; configured: CcSupplierMapping[] } {
+  const term = tidySupplierText(search).toLowerCase();
+  const matches = rows
+    .filter(
+      (r) => !term || r.matchValue.toLowerCase().includes(term) || (r.supplierName ?? "").toLowerCase().includes(term),
+    )
+    .sort((a, b) => a.matchValue.localeCompare(b.matchValue, undefined, { sensitivity: "base" }));
+  return {
+    unconfigured: matches.filter((r) => r.supplierName === null),
+    configured: matches.filter((r) => r.supplierName !== null),
+  };
+}

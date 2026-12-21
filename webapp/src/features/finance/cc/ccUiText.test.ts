@@ -19,6 +19,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CC_SNACK,
+  CC_SUPPLIER_SNACK,
+  CC_SUPPLIER_WARNING,
   describeReminderConfirmation,
   describeRuleImportPlan,
   describeRuleImportProblem,
@@ -53,6 +55,25 @@ describe("card-expense success messages keep their wording", () => {
       "uploadAttachment",
       "uploadNewTransactions",
     ]);
+  });
+});
+
+describe("supplier name messages keep their wording", () => {
+  it("says what a supplier change did", () => {
+    expect(CC_SUPPLIER_SNACK.saved).toBe("Supplier names saved");
+    expect(CC_SUPPLIER_SNACK.partlySaved(2, 1)).toBe("2 saved, 1 failed");
+    expect(CC_SUPPLIER_SNACK.enabled).toBe("Mapping enabled");
+    expect(CC_SUPPLIER_SNACK.disabled).toBe("Mapping disabled");
+    expect(CC_SUPPLIER_SNACK.deleted).toBe("Mapping deleted");
+  });
+
+  it("warns that a save or an enable renames suppliers for good", () => {
+    expect(CC_SUPPLIER_WARNING.save).toBe(
+      "Saving renames the supplier on new transactions that match. This cannot be undone.",
+    );
+    expect(CC_SUPPLIER_WARNING.enable).toBe(
+      "Enabling renames the supplier on new transactions that match. This cannot be undone.",
+    );
   });
 });
 

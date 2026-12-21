@@ -46,6 +46,21 @@ export const CC_RULE_SNACK = {
   deleted: "Rule deleted",
 } as const;
 
+/** What the Supplier Names tab says when a mapping change succeeds, or when only part of a save does. */
+export const CC_SUPPLIER_SNACK = {
+  saved: "Supplier names saved",
+  partlySaved: (saved: number, failed: number) => `${saved} saved, ${failed} failed`,
+  enabled: "Mapping enabled",
+  disabled: "Mapping disabled",
+  deleted: "Mapping deleted",
+} as const;
+
+/** The warnings shown before a change that renames the supplier on new transactions. */
+export const CC_SUPPLIER_WARNING = {
+  save: "Saving renames the supplier on new transactions that match. This cannot be undone.",
+  enable: "Enabling renames the supplier on new transactions that match. This cannot be undone.",
+} as const;
+
 /** Label and reason for the Autofill Rules rail badge, for outdated and for unconfigured rules. */
 export const CC_RULE_BADGE = {
   fix: { label: "Fix", reason: "Some autofill rules have outdated values" },
