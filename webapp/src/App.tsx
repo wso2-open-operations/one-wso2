@@ -261,14 +261,7 @@ import ExpenseDashboardScreen from "@features/finance/expense/dashboard/ExpenseD
 import OpdClaimsTab from "@features/finance/opd/pages/OpdHistoryPage";
 import FinanceOverviewPage from "@features/finance/overview/FinanceOverviewPage";
 import { FINANCE_OVERVIEW_ROUTE } from "@features/finance/overview/financeOverviewPaths";
-import CcDashboardPage from "@features/finance/cc/pages/CcDashboardPage";
-import CcNewTransactionsPage from "@features/finance/cc/pages/CcNewTransactionsPage";
-import CcPendingPage from "@features/finance/cc/pages/CcPendingPage";
-import CcApprovePage from "@features/finance/cc/pages/CcApprovePage";
-import CcHistoryPage from "@features/finance/cc/pages/CcHistoryPage";
-import CcAdminPage from "@features/finance/cc/pages/CcAdminPage";
-import CcAutofillRulesPage from "@features/finance/cc/pages/CcAutofillRulesPage";
-import { ccPaths } from "@features/finance/cc/ccPaths";
+import { ccRoutes } from "@features/finance/cc/routes";
 import SubsidiariesPage from "@features/finance/masterdata/pages/SubsidiariesPage";
 import DepartmentsPage from "@features/finance/masterdata/pages/DepartmentsPage";
 import ExpenseTypesPage from "@features/finance/masterdata/pages/ExpenseTypesPage";
@@ -565,18 +558,7 @@ export default function App() {
               linked straight to one of them (a bookmark, `cc-dashboard`'s old
               rail favourite) should go dead. */}
           <Route path={FINANCE_OVERVIEW_ROUTE} element={<FinanceOverviewPage />} />
-          {/* Moved here out of the plain cc routes below: this is the same
-              screen the "Dashboard" item used to point at when it lived
-              inside Credit Card Expenses. */}
-          <Route path="finance/cc/dashboard" element={<CcDashboardPage />} />
-          <Route path="finance/cc/new" element={<CcNewTransactionsPage />} />
-          <Route path="finance/cc/pending" element={<CcPendingPage />} />
-          <Route path="finance/cc/approve" element={<CcApprovePage />} />
-          <Route path="finance/cc/history" element={<CcHistoryPage />} />
-          <Route path="finance/cc/admin" element={<CcAdminPage />} />
-          <Route path="finance/cc/autofill-rules" element={<CcAutofillRulesPage />} />
-          {/* Old Settings bookmarks */}
-          <Route path="finance/cc/settings" element={<Navigate to={ccPaths.admin} replace />} />
+          {ccRoutes}
           <Route path="finance/opd/dashboard" element={<OpdDashboardScreen />} />
           <Route path="finance/expense/dashboard" element={<ExpenseDashboardScreen />} />
           {/* Finance → Master Data: the reference tables the other finance

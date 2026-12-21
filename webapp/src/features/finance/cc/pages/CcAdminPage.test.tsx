@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
@@ -146,11 +147,13 @@ beforeEach(() => {
 
 function show() {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <NotificationsProvider>
-        <CcAdminPage />
-      </NotificationsProvider>
-    </QueryClientProvider>,
+    <MemoryRouter initialEntries={["/finance/cc/admin/statement-upload"]}>
+      <QueryClientProvider client={new QueryClient()}>
+        <NotificationsProvider>
+          <CcAdminPage />
+        </NotificationsProvider>
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -195,6 +198,19 @@ describe("access", () => {
     state.access = ["cc_owner"];
     show();
     expect(await screen.findByText(/limited to finance approvers/)).toBeInTheDocument();
+  });
+
+  it("shows the Admin tabs to a finance user, with Statement Upload selected", async () => {
+    show();
+    expect(await screen.findByRole("tab", { name: "Statement Upload" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Supplier Names" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("shows no Admin tabs without the finance role", async () => {
+    state.access = ["cc_owner"];
+    show();
+    await screen.findByText(/limited to finance approvers/);
+    expect(screen.queryByRole("tab", { name: "Supplier Names" })).not.toBeInTheDocument();
   });
 });
 

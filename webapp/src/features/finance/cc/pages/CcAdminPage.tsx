@@ -40,6 +40,7 @@ import { isCcBackendConfigured } from "@config/apiConfig";
 import FinanceShell from "../../components/FinanceShell";
 import { describeError } from "../../util/financeError";
 import { CC_SNACK } from "../ccUiText";
+import CcAdminTabs from "../CcAdminTabs";
 import { CcStatementUploadDialog } from "../CcStatementUploadDialog";
 import { CcStatementGrid } from "../CcStatementGrid";
 import { CcNoStatementArt } from "../components/CcNoStatementArt";
@@ -208,7 +209,10 @@ export default function CcAdminPage() {
       subtitle="Upload a bank statement CSV and save its new transactions as pending submissions."
       configured={isCcBackendConfigured()}
       configKey="ONE_WSO2_CC_EXPENSES_BACKEND_URL"
+      fill
     >
+      {isFinance && <CcAdminTabs />}
+
       {actions && (
         <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mb: 2 }}>
           {actions}
@@ -268,17 +272,8 @@ function NoStatementYet() {
   return (
     <Box
       sx={{
-        // As tall as the room actually left below the title, rather than a
-        // fixed height: a fixed one either leaves a short panel floating in a
-        // tall window, or overshoots a short window and puts a scrollbar on a
-        // screen that has nothing to scroll to. The subtraction covers the app
-        // bar, the footer, the scroller's own padding, the title block and the
-        // actions row; the floor keeps it sane if the window is tiny.
-        //
-        // `calc` rather than flex because FinanceShell does not make this a
-        // flex column — that is its `fill` prop, which this screen deliberately
-        // does not use so it stays independent of the other finance apps.
-        minHeight: "max(380px, calc(100vh - 340px))",
+        flex: 1,
+        minHeight: 380,
         border: 1,
         borderColor: "divider",
         borderRadius: 2,
