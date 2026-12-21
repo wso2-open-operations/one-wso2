@@ -87,9 +87,11 @@ export default function CatalogHistoryPage(): JSX.Element {
   // A seeded item has no change until it is first edited, so its name comes from the tree, which is cached when the
   // manager came from it, and is read from the item's id when they came by a link. A deleted one is not in it. The
   // tree is asked for only while an item is named and no change names it, and only for a manager: the backend refuses
-  // it to anyone else, so People Ops read such an item by its id.
+  // it to anyone else, so People Ops read such an item by its id. A query that is off still returns a cached tree (from
+  // when the same person managed the catalog), so it is read only for a manager.
   const managesCatalog = rewardsAdminAllows("CATALOG_MANAGER", access);
-  const tree = useAdminCatalog({ enabled: managesCatalog && Boolean(filter.entityId) && !newest }).data;
+  const cachedTree = useAdminCatalog({ enabled: managesCatalog && Boolean(filter.entityId) && !newest }).data;
+  const tree = managesCatalog ? cachedTree : undefined;
   // What the heading calls the item: the newest change's name (its latest), else the tree's, else its id.
   const itemName =
     filter.entityId &&

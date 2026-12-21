@@ -571,6 +571,14 @@ describe("the Catalog History page", () => {
       expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to fire-marshal");
     });
 
+    it("names it by its id even with a tree cached from when they managed the catalog", () => {
+      // A query that is turned off still returns what is cached for the same person.
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      history([]);
+      renderPage(ITEM);
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to fire-marshal");
+    });
+
     it("offers nothing to edit: no item menus, no add buttons, no button but Load more", () => {
       history([edited, created, retired], { hasNextPage: true });
       renderPage();
