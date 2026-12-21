@@ -208,6 +208,16 @@ Anything else a location needs goes in that location's spreadsheet, attached to 
 - A name that already exists asks "Replace <name>?" first, then replaces the file.
 - Picking several files uploads them one at a time. Each upload locks the new joiner's row, so
   parallel uploads would refuse each other.
+- **While files upload,** each picked file shows as a line in the list:
+  - The file being sent has a progress bar and its percentage. Once all of it is sent, it says
+    "Saving…" until the backend has stored it.
+  - The files queued after it say "Waiting".
+  - A replacement shows its progress on the line of the file it replaces.
+  - Upload files reads "Uploading…", and closing or reloading the page asks first.
+- **When an upload fails,** the uploads stop there. That file's line says "Not uploaded" and why,
+  and the files queued after it say "Not uploaded". Each of these lines has a button to clear it,
+  and picking files again clears them all. A file refused before it's sent (type, size or count) is
+  only named in the error message.
 - **Mark as complete** stays off until the rules above are met.
 
 **What the section shows:**
