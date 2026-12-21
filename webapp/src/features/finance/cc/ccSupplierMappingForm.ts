@@ -55,29 +55,43 @@ function textError(text: string, label: string): string | null {
   return null;
 }
 
+/** Each of a draft's fields' problem, or null. */
+export interface CcSupplierDraftErrors {
+  /** The match value's problem, or null. */
+  matchValue: string | null;
+  /** The supplier name's problem, or null. */
+  supplierName: string | null;
+}
+
 /**
- * Each of the draft's fields' problem, or null: "Match value is required", "Supplier name is required",
+ * Each draft's field problems, by draft key: "Match value is required", "Supplier name is required",
  * "Use at most 100 characters", "Another row has this match value".
  *
- * The match value is compared with every other row and draft, ignoring case and extra spaces. A row being edited
- * counts with its draft's match value, not its stored one.
+ * A match value is compared with every other row and draft, ignoring case and extra spaces. A row being edited
+ * counts with its draft's match value, not its stored one. One pass over the rows and drafts, however many drafts.
  */
-export function supplierDraftErrors(
-  draft: CcSupplierDraft,
+export function supplierDraftErrorsByKey(
   rows: CcSupplierMapping[],
   drafts: CcSupplierDraft[],
-): { matchValue: string | null; supplierName: string | null } {
+): Map<string, CcSupplierDraftErrors> {
   const editedIds = new Set(drafts.flatMap((d) => (d.id === undefined ? [] : [d.id])));
-  const others = [
-    ...rows.filter((r) => r.id !== draft.id && !editedIds.has(r.id)).map((r) => r.matchValue),
-    ...drafts.filter((d) => d.key !== draft.key).map((d) => d.matchValue),
-  ];
-  const draftMatchValue = comparableMatchValue(draft.matchValue);
-  const duplicate = others.some((value) => comparableMatchValue(value) === draftMatchValue);
-  return {
-    matchValue: textError(draft.matchValue, "Match value") ?? (duplicate ? "Another row has this match value" : null),
-    supplierName: textError(draft.supplierName, "Supplier name"),
-  };
+  const matchValueCounts = new Map<string, number>();
+  const count = (value: string) => matchValueCounts.set(value, (matchValueCounts.get(value) ?? 0) + 1);
+  for (const row of rows) if (!editedIds.has(row.id)) count(comparableMatchValue(row.matchValue));
+  const draftMatchValues = drafts.map((d) => comparableMatchValue(d.matchValue));
+  for (const value of draftMatchValues) count(value);
+
+  return new Map(
+    drafts.map((draft, i) => {
+      const duplicate = (matchValueCounts.get(draftMatchValues[i]) ?? 0) > 1;
+      const errors = {
+        matchValue:
+          textError(draft.matchValue, "Match value") ?? (duplicate ? "Another row has this match value" : null),
+        supplierName: textError(draft.supplierName, "Supplier name"),
+      };
+      return [draft.key, errors];
+    }),
+  );
 }
 
 /** One request of a save: configure an unconfigured mapping, or add a new one. */
@@ -87,8 +101,8 @@ export type CcSupplierSaveOp =
 
 /**
  * The requests that save the drafts, configurations first, then adds. A draft of an unconfigured row with both
- * fields unchanged is left out. `matchValue` is in the patch only when it changed. A draft whose row has gone sends
- * both fields, so the backend's answer shows under it.
+ * fields unchanged is left out. `matchValue` is in the patch only when it changed. A draft whose row is missing from
+ * `rows` sends both fields, and one whose row already has a name is always sent.
  */
 export function planSupplierSave(rows: CcSupplierMapping[], drafts: CcSupplierDraft[]): CcSupplierSaveOp[] {
   const configures: CcSupplierSaveOp[] = [];
@@ -140,25 +154,31 @@ export interface CcSupplierListView {
   search: string;
   /** Whether configured mappings that are turned off are listed. Unconfigured ones are always listed. */
   showInactive: boolean;
-  /** Rows listed whatever the search, such as those with a draft. */
+  /** IDs of rows listed whatever the search. */
   keep?: ReadonlySet<number>;
 }
 
-/** The rows the view lists, split by whether they have a name, each sorted by match value. */
+/** Compares two texts A to Z, ignoring case. One collator for every sort here. */
+const compareText = new Intl.Collator(undefined, { sensitivity: "base" }).compare;
+
+/** The mappings sorted A to Z by match value, ignoring case. */
+export function sortSupplierMappings(rows: CcSupplierMapping[]): CcSupplierMapping[] {
+  return [...rows].sort((a, b) => compareText(a.matchValue, b.matchValue));
+}
+
+/** The rows the view lists, in the order given, split by whether they have a name. */
 export function groupSupplierMappings(
   rows: CcSupplierMapping[],
   { search, showInactive, keep = new Set() }: CcSupplierListView,
 ): { unconfigured: CcSupplierMapping[]; configured: CcSupplierMapping[] } {
   const term = tidySupplierText(search).toLowerCase();
-  const matches = rows
-    .filter(
-      (r) =>
-        !term ||
-        keep.has(r.id) ||
-        r.matchValue.toLowerCase().includes(term) ||
-        (r.supplierName ?? "").toLowerCase().includes(term),
-    )
-    .sort((a, b) => a.matchValue.localeCompare(b.matchValue, undefined, { sensitivity: "base" }));
+  const matches = rows.filter(
+    (r) =>
+      !term ||
+      keep.has(r.id) ||
+      r.matchValue.toLowerCase().includes(term) ||
+      (r.supplierName ?? "").toLowerCase().includes(term),
+  );
   return {
     unconfigured: matches.filter(isMappingUnconfigured),
     configured: matches.filter((r) => !isMappingUnconfigured(r) && (showInactive || r.active)),
@@ -175,5 +195,5 @@ export function supplierNameOptions(rows: CcSupplierMapping[]): string[] {
     const name = row.supplierName;
     if (name !== null && !nameByLowerCase.has(name.toLowerCase())) nameByLowerCase.set(name.toLowerCase(), name);
   }
-  return [...nameByLowerCase.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+  return [...nameByLowerCase.values()].sort(compareText);
 }

@@ -17,7 +17,7 @@
  */
 
 import { HttpError } from "@api/http";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CcSupplierMapping } from "./ccTypes";
@@ -25,7 +25,7 @@ import type { CcSupplierMapping } from "./ccTypes";
 const mapping = { id: 4, matchValue: "TAILSPIN MKTP", supplierName: null, active: false } satisfies CcSupplierMapping;
 
 const deleted: number[] = [];
-const server = { fail: null as Error | null, pending: false };
+const server = { fail: null as Error | null, pending: false, hang: false };
 
 vi.mock("./useCcMutations", async () => {
   const { useState } = await vi.importActual<typeof import("react")>("react");
@@ -33,13 +33,12 @@ vi.mock("./useCcMutations", async () => {
     useCcDeleteSupplierMapping: () => {
       const [error, setError] = useState<Error | null>(null);
       return {
-        mutate: (id: number, opts?: { onSuccess?: () => void }) => {
+        mutate: (id: number, opts?: { onSuccess?: () => void; onSettled?: () => void }) => {
           deleted.push(id);
-          if (server.fail) {
-            setError(server.fail);
-            return;
-          }
-          opts?.onSuccess?.();
+          if (server.hang) return;
+          if (server.fail) setError(server.fail);
+          else opts?.onSuccess?.();
+          opts?.onSettled?.();
         },
         isPending: server.pending,
         isError: Boolean(error),
@@ -65,10 +64,28 @@ beforeEach(() => {
   deleted.length = 0;
   server.fail = null;
   server.pending = false;
+  server.hang = false;
   vi.clearAllMocks();
 });
 
 describe("CcSupplierMappingDeleteDialog", () => {
+  it("sends one request for a second click before the first settles", () => {
+    server.hang = true;
+    open();
+    const remove = screen.getByRole("button", { name: "Delete" });
+    fireEvent.click(remove);
+    fireEvent.click(remove);
+    expect(deleted).toEqual([4]);
+  });
+
+  it("can try again once a failed delete settles", async () => {
+    server.fail = new Error("Gateway timeout");
+    open();
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(deleted).toEqual([4, 4]);
+  });
+
   it("names the mapping it deletes, and says transactions keep their names", () => {
     open();
     expect(screen.getByRole("dialog", { name: "Delete mapping?" })).toHaveTextContent(

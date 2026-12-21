@@ -27,7 +27,7 @@ import {
   DialogContentText,
   DialogTitle,
 } from "@wso2/oxygen-ui";
-import { useId } from "react";
+import { useId, useRef } from "react";
 import { describeError } from "../util/financeError";
 import type { CcSupplierMapping } from "./ccTypes";
 import { CC_SUPPLIER_SNACK } from "./ccUiText";
@@ -52,15 +52,23 @@ export function CcSupplierMappingDeleteDialog({
   const remove = useCcDeleteSupplierMapping();
   const { showSuccess } = useNotifications();
   const titleId = useId();
+  // Read before each request, so a second click in the same tick finds the first one running.
+  const deletingRef = useRef(false);
 
-  const handleDelete = () =>
+  const handleDelete = () => {
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     remove.mutate(mapping.id, {
       onSuccess: () => {
         showSuccess(CC_SUPPLIER_SNACK.deleted);
         onDeleted();
         onClose();
       },
+      onSettled: () => {
+        deletingRef.current = false;
+      },
     });
+  };
 
   return (
     <Dialog open onClose={remove.isPending ? undefined : onClose} aria-labelledby={titleId}>

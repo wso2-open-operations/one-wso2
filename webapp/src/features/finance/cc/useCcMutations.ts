@@ -395,11 +395,12 @@ function invalidateMappingsAndTransactions(qc: ReturnType<typeof useQueryClient>
 /** Shared by every supplier mapping write, so a screen can tell when any of them is running. */
 export const CC_SUPPLIER_MAPPING_MUTATION_KEY = ["cc-supplier-mapping-write"] as const;
 
-/**
- * Whether a supplier mapping write refreshes the lists itself. A bulk save turns it off, sends its writes one at a
- * time, and then refreshes once with {@link useCcRefreshSupplierMappings}.
- */
+/** Options for a supplier mapping write. */
 interface SupplierMappingWriteOptions {
+  /**
+   * Whether the write refreshes the mapping and transaction lists itself once it succeeds. Defaults to true. When off,
+   * the caller refreshes with {@link useCcRefreshSupplierMappings}.
+   */
   refresh?: boolean;
 }
 

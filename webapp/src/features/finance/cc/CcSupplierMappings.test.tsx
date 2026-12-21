@@ -70,6 +70,36 @@ const answer = (fails: boolean) =>
       ? Promise.reject(conflict("A mapping with this match value already exists."))
       : Promise.resolve(null);
 
+/** How often the rows' supplier name fields and Active switches render, and the list is sorted. */
+const renders = { supplierName: 0, activeSwitch: 0, sorts: 0 };
+
+vi.mock("./ccSupplierMappingForm", async () => {
+  const actual = await vi.importActual<typeof import("./ccSupplierMappingForm")>("./ccSupplierMappingForm");
+  return {
+    ...actual,
+    sortSupplierMappings: (rows: CcSupplierMapping[]) => {
+      renders.sorts += 1;
+      return actual.sortSupplierMappings(rows);
+    },
+  };
+});
+
+vi.mock("@wso2/oxygen-ui", async () => {
+  const actual = await vi.importActual<typeof import("@wso2/oxygen-ui")>("@wso2/oxygen-ui");
+  const { createElement } = await vi.importActual<typeof import("react")>("react");
+  const counted =
+    <P extends object>(Component: React.ComponentType<P>, key: keyof typeof renders) =>
+    (props: P) => {
+      renders[key] += 1;
+      return createElement(Component, props);
+    };
+  return {
+    ...actual,
+    Autocomplete: counted(actual.Autocomplete as React.ComponentType<object>, "supplierName"),
+    Switch: counted(actual.Switch as React.ComponentType<object>, "activeSwitch"),
+  };
+});
+
 vi.mock("./useCc", () => ({
   useCcSupplierMappings: () => ({
     data: state.loading || state.fails ? undefined : state.rows,
@@ -198,6 +228,26 @@ describe("the mapping groups", () => {
     expect(screen.queryByLabelText("Match value for CONTOSO.COM")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete mapping for CONTOSO.COM" })).not.toBeInTheDocument();
     expect(button("Delete mapping for TAILSPIN MKTP")).toBeInTheDocument();
+  });
+});
+
+// Finance starts with hundreds of mappings, so typing in one row mustn't re-render the rest.
+describe("typing in a row", () => {
+  it("re-renders only that row's fields, and doesn't sort the list again", async () => {
+    state.rows = [
+      ...Array.from({ length: 30 }, (_, i) => unconfigured(100 + i, `UNNAMED ${i}`)),
+      ...Array.from({ length: 30 }, (_, i) => configured(200 + i, `NAMED ${i}`, `Supplier ${i}`)),
+    ];
+    show();
+    await userEvent.type(nameField("UNNAMED 7"), "a");
+    renders.supplierName = 0;
+    renders.activeSwitch = 0;
+    renders.sorts = 0;
+
+    await userEvent.type(nameField("UNNAMED 7"), "bcd");
+    expect(renders.supplierName).toBeLessThanOrEqual(3);
+    expect(renders.activeSwitch).toBe(0);
+    expect(renders.sorts).toBe(0);
   });
 });
 

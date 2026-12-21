@@ -42,7 +42,7 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { PlusIcon, SearchIcon, TrashIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
 import { ClaimGroupHeading, useCollapsedGroups } from "../approvals/ClaimGroupHeading";
 import { StatusChip } from "../components/FinanceChips";
 import { describeError } from "../util/financeError";
@@ -54,7 +54,8 @@ import {
   isMappingUnconfigured,
   planSupplierSave,
   runSupplierSave,
-  supplierDraftErrors,
+  sortSupplierMappings,
+  supplierDraftErrorsByKey,
   supplierNameOptions,
 } from "./ccSupplierMappingForm";
 import type { CcSupplierMapping } from "./ccTypes";
@@ -101,6 +102,9 @@ const WARNING_ACCENT = {
 /** A draft's editable field. */
 type SupplierField = "matchValue" | "supplierName";
 
+/** The list before the mappings load. Shared, so the rows keep their identity between renders. */
+const NO_MAPPINGS: CcSupplierMapping[] = [];
+
 /** The draft key of an unconfigured mapping's row. */
 const rowKey = (id: number) => `row-${id}`;
 
@@ -114,7 +118,8 @@ export function CcSupplierMappings() {
   const create = useCcCreateSupplierMapping({ refresh: false });
   const configure = useCcUpdateSupplierMapping({ refresh: false });
   const refreshMappings = useCcRefreshSupplierMappings();
-  const toggle = useCcUpdateSupplierMapping();
+  // The stable function, not the result object, which is new each render.
+  const { mutateAsync: toggleActive } = useCcUpdateSupplierMapping();
   const writing = useIsMutating({ mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY }) > 0;
   const { showSuccess, showError, showWarning } = useNotifications();
   const { isCollapsed, toggleGroup } = useCollapsedGroups<Group>();
@@ -134,17 +139,33 @@ export function CcSupplierMappings() {
   const newDraftCounter = useRef(0);
   const searchRef = useRef<HTMLInputElement>(null);
 
-  const rows = mappings.data ?? [];
+  const rows = mappings.data ?? NO_MAPPINGS;
   // A row with a draft shows whatever the search, so everything Save or Discard would touch stays in sight.
   const draftedIds = new Set(drafts.flatMap((d) => (d.id === undefined ? [] : [d.id])));
-  const groups = groupSupplierMappings(rows, { search, showInactive, keep: draftedIds });
+  // Sorted once per list, so a keystroke only filters.
+  const sortedRows = useMemo(() => sortSupplierMappings(rows), [rows]);
+  const groups = groupSupplierMappings(sortedRows, { search, showInactive, keep: draftedIds });
   const newDrafts = drafts.filter((d) => d.id === undefined);
   // Drafts of rows that have left the group, deleted or configured elsewhere: kept on screen so a failed save
   // shows why, and so they can be removed.
   const unconfiguredIds = new Set(rows.filter(isMappingUnconfigured).map((r) => r.id));
   const orphanDrafts = drafts.filter((d) => d.id !== undefined && !unconfiguredIds.has(d.id));
   const savedSupplierNames = supplierNameOptions(rows);
-  const errorsOf = (draft: CcSupplierDraft) => supplierDraftErrors(draft, rows, drafts);
+  const draftsByKey = new Map(drafts.map((d) => [d.key, d]));
+  /** An unconfigured row's draft, or its stored values while it has none. */
+  const draftOfRow = (row: CcSupplierMapping): CcSupplierDraft =>
+    draftsByKey.get(rowKey(row.id)) ?? {
+      id: row.id,
+      key: rowKey(row.id),
+      matchValue: row.matchValue,
+      supplierName: "",
+    };
+  // Listed rows without a draft are checked too, so a blank name shows its error once the field is left.
+  const errorsByKey = supplierDraftErrorsByKey(rows, [
+    ...drafts,
+    ...groups.unconfigured.filter((r) => !draftsByKey.has(rowKey(r.id))).map(draftOfRow),
+  ]);
+  const errorsOf = (draft: CcSupplierDraft) => errorsByKey.get(draft.key) ?? { matchValue: null, supplierName: null };
   const hasErrors = drafts.some((d) => {
     const errors = errorsOf(d);
     return errors.matchValue !== null || errors.supplierName !== null;
@@ -155,7 +176,7 @@ export function CcSupplierMappings() {
   const onlyInactiveMatch =
     nothingListed &&
     !showInactive &&
-    groupSupplierMappings(rows, { search, showInactive: true }).configured.length > 0;
+    groupSupplierMappings(sortedRows, { search, showInactive: true }).configured.length > 0;
   const isPending = (id: number) => saving || pendingIds.has(id);
 
   const forgetFailure = (key: string) =>
@@ -217,17 +238,16 @@ export function CcSupplierMappings() {
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    let result: Awaited<ReturnType<typeof runSupplierSave>>;
-    try {
-      result = await runSupplierSave(planSupplierSave(rows, drafts), (op) =>
-        op.kind === "add" ? create.mutateAsync(op.body) : configure.mutateAsync({ id: op.id, patch: op.patch }),
-      );
-    } finally {
-      await refreshMappings();
-      savingRef.current = false;
-      setSaving(false);
-      setConfirmingSave(false);
-    }
+    // Promise chains, not try/finally: React Compiler skips a component with try/finally.
+    const result = await runSupplierSave(planSupplierSave(rows, drafts), (op) =>
+      op.kind === "add" ? create.mutateAsync(op.body) : configure.mutateAsync({ id: op.id, patch: op.patch }),
+    )
+      .finally(refreshMappings)
+      .finally(() => {
+        savingRef.current = false;
+        setSaving(false);
+        setConfirmingSave(false);
+      });
     setDrafts((ds) => ds.filter((d) => !result.saved.includes(d.key)));
     setFailed(result.failed);
     const failedCount = Object.keys(result.failed).length;
@@ -240,25 +260,26 @@ export function CcSupplierMappings() {
     if (pendingRef.current.has(id)) return;
     pendingRef.current.add(id);
     setPendingIds(new Set(pendingRef.current));
-    try {
-      await work();
-    } finally {
+    await work().finally(() => {
       pendingRef.current.delete(id);
       setPendingIds(new Set(pendingRef.current));
-    }
+    });
   };
 
+  /** Turns a mapping off at once, or asks before turning it on. */
+  const changeActive = (row: CcSupplierMapping) => (row.active ? void setActive(row, false) : setEnabling(row));
+
   const setActive = (row: CcSupplierMapping, active: boolean) =>
-    runFor(row.id, async () => {
-      try {
-        await toggle.mutateAsync({ id: row.id, patch: { active } });
-        showSuccess(active ? CC_SUPPLIER_SNACK.enabled : CC_SUPPLIER_SNACK.disabled);
-      } catch (error) {
-        showError(describeError(error));
-      } finally {
-        if (active) setEnabling(null);
-      }
-    });
+    runFor(row.id, () =>
+      toggleActive({ id: row.id, patch: { active } })
+        .then(
+          () => showSuccess(active ? CC_SUPPLIER_SNACK.enabled : CC_SUPPLIER_SNACK.disabled),
+          (error) => showError(describeError(error)),
+        )
+        .finally(() => {
+          if (active) setEnabling(null);
+        }),
+    );
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
@@ -469,55 +490,23 @@ export function CcSupplierMappings() {
                         </Fragment>
                       ))}
                       {groups.unconfigured.map((row) => {
-                        const key = rowKey(row.id);
-                        const draft = drafts.find((d) => d.key === key) ?? {
-                          id: row.id,
-                          key,
-                          matchValue: row.matchValue,
-                          supplierName: "",
-                        };
+                        const draft = draftOfRow(row);
                         return (
-                          <Fragment key={key}>
-                            <TableRow sx={WARNING_ACCENT}>
-                              <TableCell sx={DRAFT_CELL}>
-                                <DraftField
-                                  label={`Match value for ${row.matchValue}`}
-                                  value={draft.matchValue}
-                                  error={shownError(draft, "matchValue")}
-                                  disabled={saving}
-                                  onChange={(v) => editRow(row, "matchValue", v)}
-                                  onBlur={() => touch(key, "matchValue")}
-                                />
-                              </TableCell>
-                              <TableCell sx={DRAFT_CELL}>
-                                <SupplierNameField
-                                  options={savedSupplierNames}
-                                  label={`Supplier name for ${row.matchValue}`}
-                                  value={draft.supplierName}
-                                  error={shownError(draft, "supplierName")}
-                                  disabled={saving}
-                                  onChange={(v) => editRow(row, "supplierName", v)}
-                                  onBlur={() => touch(key, "supplierName")}
-                                />
-                              </TableCell>
-                              <TableCell sx={DRAFT_CELL}>
-                                <BesideField>
-                                  <StatusChip label="No name" color="warning" />
-                                </BesideField>
-                              </TableCell>
-                              <TableCell sx={DRAFT_CELL} align="right">
-                                <RowAction
-                                  title="Delete"
-                                  label={`Delete mapping for ${row.matchValue}`}
-                                  color="error"
-                                  disabled={isPending(row.id)}
-                                  onClick={() => setDeleting(row)}
-                                  icon={<TrashIcon size={16} />}
-                                />
-                              </TableCell>
-                            </TableRow>
-                            <FailureRow message={failed[key]} />
-                          </Fragment>
+                          <UnconfiguredRow
+                            key={row.id}
+                            row={row}
+                            matchValue={draft.matchValue}
+                            supplierName={draft.supplierName}
+                            matchValueError={shownError(draft, "matchValue")}
+                            supplierNameError={shownError(draft, "supplierName")}
+                            failure={failed[draft.key]}
+                            fieldsDisabled={saving}
+                            deleteDisabled={isPending(row.id)}
+                            savedSupplierNames={savedSupplierNames}
+                            onEdit={editRow}
+                            onLeave={touch}
+                            onDelete={setDeleting}
+                          />
                         );
                       })}
                     </>
@@ -535,26 +524,12 @@ export function CcSupplierMappings() {
                   />
                   {!isCollapsed("configured") &&
                     groups.configured.map((row) => (
-                      <TableRow key={row.id} hover>
-                        <TableCell sx={{ ...CELL, fontWeight: 600 }}>{row.matchValue}</TableCell>
-                        <TableCell sx={CELL}>{row.supplierName}</TableCell>
-                        <TableCell sx={CELL}>
-                          <FormControlLabel
-                            control={
-                              <Switch
-                                size="small"
-                                checked={row.active}
-                                disabled={isPending(row.id)}
-                                onChange={() => (row.active ? void setActive(row, false) : setEnabling(row))}
-                                slotProps={{ input: { "aria-label": `Active: ${row.matchValue}` } }}
-                              />
-                            }
-                            label={row.active ? "Active" : "Inactive"}
-                            slotProps={{ typography: { sx: { fontSize: 12.5 } } }}
-                          />
-                        </TableCell>
-                        <TableCell sx={CELL} />
-                      </TableRow>
+                      <ConfiguredRow
+                        key={row.id}
+                        row={row}
+                        pending={isPending(row.id)}
+                        onActiveChange={changeActive}
+                      />
                     ))}
                 </>
               )}
@@ -591,6 +566,123 @@ export function CcSupplierMappings() {
         />
       )}
     </Box>
+  );
+}
+
+/**
+ * An unconfigured mapping's editable row, with its failure under it. Its props are values and stable callbacks, so
+ * typing in one row doesn't re-render the others.
+ */
+function UnconfiguredRow({
+  row,
+  matchValue,
+  supplierName,
+  matchValueError,
+  supplierNameError,
+  failure,
+  fieldsDisabled,
+  deleteDisabled,
+  savedSupplierNames,
+  onEdit,
+  onLeave,
+  onDelete,
+}: {
+  row: CcSupplierMapping;
+  /** The draft's match value, or the stored one while there's no draft. */
+  matchValue: string;
+  /** The draft's supplier name, or blank while there's no draft. */
+  supplierName: string;
+  /** The match value's problem, once it's worth showing. */
+  matchValueError: string | null;
+  /** The supplier name's problem, once it's worth showing. */
+  supplierNameError: string | null;
+  /** Why the row's last save failed. */
+  failure: string | undefined;
+  fieldsDisabled: boolean;
+  deleteDisabled: boolean;
+  savedSupplierNames: string[];
+  onEdit: (row: CcSupplierMapping, field: SupplierField, value: string) => void;
+  onLeave: (key: string, field: SupplierField) => void;
+  onDelete: (row: CcSupplierMapping) => void;
+}) {
+  const key = rowKey(row.id);
+  return (
+    <>
+      <TableRow sx={WARNING_ACCENT}>
+        <TableCell sx={DRAFT_CELL}>
+          <DraftField
+            label={`Match value for ${row.matchValue}`}
+            value={matchValue}
+            error={matchValueError}
+            disabled={fieldsDisabled}
+            onChange={(v) => onEdit(row, "matchValue", v)}
+            onBlur={() => onLeave(key, "matchValue")}
+          />
+        </TableCell>
+        <TableCell sx={DRAFT_CELL}>
+          <SupplierNameField
+            options={savedSupplierNames}
+            label={`Supplier name for ${row.matchValue}`}
+            value={supplierName}
+            error={supplierNameError}
+            disabled={fieldsDisabled}
+            onChange={(v) => onEdit(row, "supplierName", v)}
+            onBlur={() => onLeave(key, "supplierName")}
+          />
+        </TableCell>
+        <TableCell sx={DRAFT_CELL}>
+          <BesideField>
+            <StatusChip label="No name" color="warning" />
+          </BesideField>
+        </TableCell>
+        <TableCell sx={DRAFT_CELL} align="right">
+          <RowAction
+            title="Delete"
+            label={`Delete mapping for ${row.matchValue}`}
+            color="error"
+            disabled={deleteDisabled}
+            onClick={() => onDelete(row)}
+            icon={<TrashIcon size={16} />}
+          />
+        </TableCell>
+      </TableRow>
+      <FailureRow message={failure} />
+    </>
+  );
+}
+
+/** A configured mapping's read-only row, with its Active switch. */
+function ConfiguredRow({
+  row,
+  pending,
+  onActiveChange,
+}: {
+  row: CcSupplierMapping;
+  /** Whether a request for this row is running. */
+  pending: boolean;
+  onActiveChange: (row: CcSupplierMapping) => void;
+}) {
+  return (
+    <TableRow hover>
+      <TableCell sx={{ ...CELL, fontWeight: 600 }}>{row.matchValue}</TableCell>
+      <TableCell sx={CELL}>{row.supplierName}</TableCell>
+      <TableCell sx={CELL}>
+        <FormControlLabel
+          control={
+            <Switch
+              size="small"
+              checked={row.active}
+              disabled={pending}
+              onChange={() => onActiveChange(row)}
+              slotProps={{ input: { "aria-label": `Active: ${row.matchValue}` } }}
+            />
+          }
+          label={row.active ? "Active" : "Inactive"}
+          slotProps={{ typography: { sx: { fontSize: 12.5 } } }}
+        />
+      </TableCell>
+      <TableCell sx={CELL} />
+    </TableRow>
   );
 }
 

@@ -24,7 +24,8 @@ import {
   planSupplierSave,
   runSupplierSave,
   SUPPLIER_TEXT_MAX,
-  supplierDraftErrors,
+  sortSupplierMappings,
+  supplierDraftErrorsByKey,
   supplierNameOptions,
   tidySupplierText,
 } from "./ccSupplierMappingForm";
@@ -55,15 +56,22 @@ describe("tidySupplierText", () => {
   });
 });
 
-describe("supplierDraftErrors", () => {
+/** One draft's problems, among the other drafts given. */
+function draftErrorsAmong(d: CcSupplierDraft, rows: CcSupplierMapping[], others: CcSupplierDraft[]) {
+  const errors = supplierDraftErrorsByKey(rows, [...others.filter((o) => o.key !== d.key), d]).get(d.key);
+  if (!errors) throw new Error(`No errors for draft ${d.key}`);
+  return errors;
+}
+
+describe("supplierDraftErrorsByKey", () => {
   const ok = { matchValue: null, supplierName: null };
 
   it("passes a filled-in draft", () => {
-    expect(supplierDraftErrors(draft("n1", "CONTOSO", "Contoso"), [], [])).toEqual(ok);
+    expect(draftErrorsAmong(draft("n1", "CONTOSO", "Contoso"), [], [])).toEqual(ok);
   });
 
   it("asks for a match value and a supplier name", () => {
-    expect(supplierDraftErrors(draft("n1", "  ", ""), [], [])).toEqual({
+    expect(draftErrorsAmong(draft("n1", "  ", ""), [], [])).toEqual({
       matchValue: "Match value is required",
       supplierName: "Supplier name is required",
     });
@@ -71,8 +79,8 @@ describe("supplierDraftErrors", () => {
 
   it("allows 100 characters and refuses 101, counted after tidying", () => {
     const max = "A".repeat(SUPPLIER_TEXT_MAX);
-    expect(supplierDraftErrors(draft("n1", ` ${max} `, max), [], [])).toEqual(ok);
-    expect(supplierDraftErrors(draft("n1", `${max}B`, `${max}B`), [], [])).toEqual({
+    expect(draftErrorsAmong(draft("n1", ` ${max} `, max), [], [])).toEqual(ok);
+    expect(draftErrorsAmong(draft("n1", `${max}B`, `${max}B`), [], [])).toEqual({
       matchValue: "Use at most 100 characters",
       supplierName: "Use at most 100 characters",
     });
@@ -80,14 +88,14 @@ describe("supplierDraftErrors", () => {
 
   it("refuses another row's match value, ignoring case and extra spaces", () => {
     const rows = [configured(1, "Fabrikam.com", "Fabrikam")];
-    expect(supplierDraftErrors(draft("n1", " FABRIKAM.COM ", "Fabrikam"), rows, []).matchValue).toBe(
+    expect(draftErrorsAmong(draft("n1", " FABRIKAM.COM ", "Fabrikam"), rows, []).matchValue).toBe(
       "Another row has this match value",
     );
   });
 
   it("refuses another draft's match value", () => {
     const other = draft("n2", "northwind,  inc.", "Northwind");
-    expect(supplierDraftErrors(draft("n1", "NORTHWIND, INC.", "Northwind"), [], [other]).matchValue).toBe(
+    expect(draftErrorsAmong(draft("n1", "NORTHWIND, INC.", "Northwind"), [], [other]).matchValue).toBe(
       "Another row has this match value",
     );
   });
@@ -95,16 +103,37 @@ describe("supplierDraftErrors", () => {
   it("does not count the row a draft edits, or the draft itself", () => {
     const rows = [unconfigured(4, "TAILSPIN MKTP")];
     const own = draft("4", "tailspin mktp", "Tailspin", 4);
-    expect(supplierDraftErrors(own, rows, [own])).toEqual(ok);
+    expect(draftErrorsAmong(own, rows, [own])).toEqual(ok);
   });
 
   it("compares with an edited row's new match value, not its stored one", () => {
     const rows = [unconfigured(4, "TAILSPIN")];
     const edit = draft("4", "TAILSPIN MKTP", "Tailspin", 4);
-    expect(supplierDraftErrors(draft("n1", "TAILSPIN", "Tailspin"), rows, [edit])).toEqual(ok);
-    expect(supplierDraftErrors(draft("n1", "tailspin mktp", "Tailspin"), rows, [edit]).matchValue).toBe(
+    expect(draftErrorsAmong(draft("n1", "TAILSPIN", "Tailspin"), rows, [edit])).toEqual(ok);
+    expect(draftErrorsAmong(draft("n1", "tailspin mktp", "Tailspin"), rows, [edit]).matchValue).toBe(
       "Another row has this match value",
     );
+  });
+});
+
+describe("supplierDraftErrorsByKey, for many drafts at once", () => {
+  it("flags every draft that shares a match value, and leaves the others", () => {
+    const rows = [unconfigured(4, "TAILSPIN MKTP"), configured(1, "CONTOSO", "Contoso")];
+    const drafts = [
+      draft("4", "WINGTIP", "Wingtip", 4),
+      draft("n1", "wingtip ", "Wingtip"),
+      draft("n2", "TAILSPIN MKTP", "Tailspin"),
+      draft("n3", "", ""),
+    ];
+    const errors = supplierDraftErrorsByKey(rows, drafts);
+    expect(errors.get("4")?.matchValue).toBe("Another row has this match value");
+    expect(errors.get("n1")?.matchValue).toBe("Another row has this match value");
+    // Row 4's stored value doesn't count while its draft renames it.
+    expect(errors.get("n2")).toEqual({ matchValue: null, supplierName: null });
+    expect(errors.get("n3")).toEqual({
+      matchValue: "Match value is required",
+      supplierName: "Supplier name is required",
+    });
   });
 });
 
@@ -184,6 +213,19 @@ describe("runSupplierSave", () => {
   });
 });
 
+describe("sortSupplierMappings", () => {
+  it("sorts by match value A to Z, ignoring case, and leaves the list given as it was", () => {
+    const rows = [
+      configured(1, "WINGTIP", "Wingtip"),
+      unconfigured(2, "TAILSPIN MKTP"),
+      configured(3, "fabrikam.com", "Fabrikam"),
+      unconfigured(4, "northwind, inc."),
+    ];
+    expect(sortSupplierMappings(rows).map((r) => r.id)).toEqual([3, 4, 2, 1]);
+    expect(rows.map((r) => r.id)).toEqual([1, 2, 3, 4]);
+  });
+});
+
 describe("groupSupplierMappings", () => {
   const rows = [
     configured(1, "WINGTIP", "Wingtip"),
@@ -195,10 +237,10 @@ describe("groupSupplierMappings", () => {
 
   const all = { search: "", showInactive: true };
 
-  it("splits the rows by whether they have a name, each sorted by match value", () => {
+  it("splits the rows by whether they have a name, in the order given", () => {
     const groups = groupSupplierMappings(rows, all);
-    expect(ids(groups.unconfigured)).toEqual([4, 2]);
-    expect(ids(groups.configured)).toEqual([3, 1]);
+    expect(ids(groups.unconfigured)).toEqual([2, 4]);
+    expect(ids(groups.configured)).toEqual([1, 3]);
   });
 
   it("keeps the rows whose match value or supplier name holds the search, ignoring case", () => {
@@ -217,7 +259,7 @@ describe("groupSupplierMappings", () => {
   it("leaves out turned-off configured mappings unless asked, but never unconfigured ones", () => {
     const groups = groupSupplierMappings(rows, { ...all, showInactive: false });
     expect(ids(groups.configured)).toEqual([1]);
-    expect(ids(groups.unconfigured)).toEqual([4, 2]);
+    expect(ids(groups.unconfigured)).toEqual([2, 4]);
   });
 });
 
