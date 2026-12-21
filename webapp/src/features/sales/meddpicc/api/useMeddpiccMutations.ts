@@ -36,6 +36,7 @@ import type {
   RejectProposalRequest,
 } from "../types";
 import { useMeddpiccBasis } from "./useMeddpiccData";
+import { invalidateNextStepsBoards } from "../../nextSteps/api/useNextSteps";
 
 /** Put a fresh DealDetail in the deal page's cache, and mark every list stale. */
 async function afterDealChange(
@@ -121,7 +122,13 @@ export function useRefreshDeal(opportunityId: string) {
   const qc = useQueryClient();
   return useMutation<DealDetail, Error, void>({
     mutationFn: () => client.deal(opportunityId, { refresh: true }),
-    onSuccess: (detail) => afterDealChange(qc, ["meddpicc-deal", userSub, opportunityId], detail),
+    // The Next steps tab reads the same Salesforce record, so it is read again too.
+    onSuccess: async (detail) => {
+      await Promise.all([
+        afterDealChange(qc, ["meddpicc-deal", userSub, opportunityId], detail),
+        invalidateNextStepsBoards(qc),
+      ]);
+    },
   });
 }
 

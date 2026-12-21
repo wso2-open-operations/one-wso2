@@ -17,7 +17,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AmplifyGrant, TeamBoard } from "../api/amplifyTypes";
-import { ANY_TEAM_BOARD_GRANTS, teamOptionLabel } from "../util/teamBoard";
+import { ANY_TEAM_BOARD_GRANTS } from "../util/teamBoard";
 import CelebrateTeamBoard from "./CelebrateTeamBoard";
 
 const state = vi.hoisted(() => ({
@@ -31,7 +31,7 @@ const state = vi.hoisted(() => ({
 
 function boardFor(team?: string): TeamBoard {
   const key = team ?? "Water/Rivers/";
-  const name = key === "Land/Hills/" ? "Hills" : "Rivers";
+  const name = key === "hills" ? "Hills" : "Rivers";
   return {
     period: "2026-12",
     team: key,
@@ -67,19 +67,16 @@ vi.mock("../api/useAmplifyData", () => ({
     }
     return { data: boardFor(team), isPending: false, isError: false, isFetching: false, refetch: () => undefined };
   },
-}));
-vi.mock("../api/useAmplifyDashboards", () => ({
-  useGroupBoard: () => {
+  // GET /leaderboard/groups?by=TEAM: one row per department, the keys GET /leaderboard/team takes.
+  useAmplifyDepartments: () => {
     state.groupsAsked += 1;
     return {
       isPending: false,
       isError: false,
-      data: {
-        entries: [
-          { rank: 1, key: "Water/Rivers/", name: "Rivers", businessUnit: "Water", points: 10, participants: 1, headcount: 1, participationRate: 1 },
-          { rank: 2, key: "Land/Hills/", name: "Hills", businessUnit: "Land", points: 5, participants: 1, headcount: 1, participationRate: 1 },
-        ],
-      },
+      data: [
+        { key: "hills", name: "HILLS" },
+        { key: "rivers", name: "RIVERS" },
+      ],
     };
   },
 }));
@@ -109,25 +106,27 @@ describe("CelebrateTeamBoard", () => {
     const picker = screen.getByRole("combobox", { name: "Team" });
     expect(screen.getByRole("heading", { name: "Team leaderboard this month · Rivers" })).toBeTruthy();
     fireEvent.change(picker, { target: { value: "Hil" } });
-    fireEvent.click(await screen.findByRole("option", { name: "Hills (Land)" }));
+    fireEvent.click(await screen.findByRole("option", { name: "HILLS" }));
     expect(screen.getByRole("heading", { name: "Team leaderboard this month · Hills" })).toBeTruthy();
-    expect(state.teamsAsked.at(-1)).toBe("Land/Hills/");
+    expect(state.teamsAsked.at(-1)).toBe("hills");
     expect(screen.getByText("Hills lead")).toBeTruthy();
   });
 
   it("shows the picked team loading, not the previous team's status", async () => {
     state.hasAccess = true;
-    state.placeholderFor = "Land/Hills/";
+    state.placeholderFor = "hills";
     render(<CelebrateTeamBoard people={new Map()} />);
     fireEvent.change(screen.getByRole("combobox", { name: "Team" }), { target: { value: "Hil" } });
-    fireEvent.click(await screen.findByRole("option", { name: "Hills (Land)" }));
+    fireEvent.click(await screen.findByRole("option", { name: "HILLS" }));
     expect(screen.queryByText(/board isn't available/)).toBeNull();
     expect(screen.getByRole("combobox", { name: "Team" })).toBeTruthy();
   });
 
-  it("names a team with its business unit", () => {
-    expect(teamOptionLabel({ name: "Rivers", businessUnit: "Water" })).toBe("Rivers (Water)");
-    expect(teamOptionLabel({ name: "Rivers", businessUnit: null })).toBe("Rivers");
+  it("names a department without its business unit", async () => {
+    state.hasAccess = true;
+    render(<CelebrateTeamBoard people={new Map()} />);
+    fireEvent.change(screen.getByRole("combobox", { name: "Team" }), { target: { value: "R" } });
+    expect(await screen.findByRole("option", { name: "RIVERS" })).toBeTruthy();
     expect(ANY_TEAM_BOARD_GRANTS).toEqual(["CAN_ADJUST_POINTS", "CAN_ADMIN"]);
   });
 });

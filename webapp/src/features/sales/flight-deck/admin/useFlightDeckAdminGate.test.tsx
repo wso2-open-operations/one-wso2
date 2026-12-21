@@ -23,12 +23,14 @@ import { FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_EDITOR_ID, FLIGHT_DECK_INSIGHTS
 
 vi.setConfig({ testTimeout: 20_000 });
 
+const { RequestTimeoutError } = vi.hoisted(() => ({ RequestTimeoutError: class RequestTimeoutError extends Error {} }));
 const mocks = vi.hoisted(() => ({ get: vi.fn(), retryIdentity: vi.fn(), userSub: "u1" as string | undefined, subState: { status: "ready", sub: "u1" } as { status: string; sub?: string; message?: string } }));
 vi.mock("@api/http", () => ({
   authedGet: mocks.get,
   HttpError: class HttpError extends Error {
     status = 0;
   },
+  RequestTimeoutError,
 }));
 vi.mock("@config/apiConfig", () => ({ flightDeckServiceUrls: { privileges: () => "https://fd.test/employee-privileges" } }));
 vi.mock("../api/useFlightDeckHome", () => ({ useFlightDeckBasis: () => ({ getAccessToken: async () => "tok", userSub: mocks.userSub, configured: true, subState: mocks.subState, retryIdentity: mocks.retryIdentity }) }));
@@ -94,6 +96,14 @@ describe("who the gate says someone is", () => {
     const { result } = renderHook(() => useFlightDeckAdminGate(true), { wrapper });
     await waitFor(() => expect(result.current.isError).toBe(true), { timeout: 8000 });
     expect(result.current).toMatchObject({ isAdmin: false, canViewInsights: false });
+  });
+
+  it("reports a request that timed out as the same failure, at once", async () => {
+    mocks.get.mockRejectedValue(new RequestTimeoutError("no answer"));
+    const { result } = renderHook(() => useFlightDeckAdminGate(true), { wrapper });
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current).toMatchObject({ isAdmin: false, canViewInsights: false });
+    expect(mocks.get).toHaveBeenCalledTimes(1);
   });
 
   it("doesn't ask while it is told not to", () => {

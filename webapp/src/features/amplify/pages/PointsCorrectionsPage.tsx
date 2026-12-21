@@ -188,7 +188,14 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
 /** A row's Coins status as drawn: "Not yet converted", a "Converted" pill, or "Reversed". */
 function RowStatus({ entry }: { entry: LedgerEntry }) {
   if (isReversed(entry)) return <PlainStatus muted>Reversed</PlainStatus>;
-  if (entry.settlement === "PAID") return <SoftPill>Converted</SoftPill>;
+  if (entry.settlement === "PAID") return <SoftPill>{entry.earlierPoints ? "Converted: earlier points" : "Converted"}</SoftPill>;
+  if (entry.settlement === "EXPIRED") {
+    return (
+      <PlainStatus muted>
+        {entry.earlierPoints ? "Not converted: earlier points under the target" : "Month closed, not converted"}
+      </PlainStatus>
+    );
+  }
   if (entry.settlement === "ACTION_REQUIRED") return <SoftPill>Waiting for the PO team</SoftPill>;
   if (entry.settlement === "HELD") return <PlainStatus>Not yet converted</PlainStatus>;
   return null;

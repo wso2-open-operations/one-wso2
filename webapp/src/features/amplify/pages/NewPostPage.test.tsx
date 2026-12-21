@@ -34,7 +34,13 @@ vi.mock("../components/AmplifyShell", () => ({
   default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   AmplifyPanel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("../components/CategoryPicker", () => ({ default: () => <div /> }));
+vi.mock("../components/CategoryPicker", () => ({
+  default: ({ onChange }: { onChange: (code: string) => void }) => (
+    <button type="button" onClick={() => onChange("EVENT")}>
+      Pick Event
+    </button>
+  ),
+}));
 
 import NewPostPage from "./NewPostPage";
 
@@ -72,5 +78,31 @@ describe("NewPostPage post type and id", () => {
     fill("https://www.linkedin.com/feed/update/urn:li:activity:7123/");
     save();
     expect(mutate).not.toHaveBeenCalled();
+  });
+});
+
+describe("NewPostPage event end date", () => {
+  beforeEach(() => mutate.mockClear());
+
+  it("needs the day an event ends: no 30-day default, Save stays off until it is set", () => {
+    render(<NewPostPage />);
+    fireEvent.change(screen.getByLabelText(/Post ID/), { target: { value: "7123" } });
+    fireEvent.change(screen.getByLabelText(/Headline/), { target: { value: "Meet us at the summit" } });
+    const saveButton = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;
+    expect(saveButton().disabled).toBe(false);
+    expect(screen.getByText("Defaults to 30 days after the post date.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Pick Event" }));
+    expect(screen.getByText(/Required for an event/)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Save & share now/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByLabelText(/Track engagement until/) as HTMLInputElement).required).toBe(true);
+
+    fireEvent.change(screen.getByLabelText(/Track engagement until/), { target: { value: "2030-01-12" } });
+    expect(saveButton().disabled).toBe(false);
+    fireEvent.click(saveButton());
+    const draft = mutate.mock.calls[0][0].draft;
+    expect(draft.categoryCode).toBe("EVENT");
+    expect(draft.closesAt).toBe("2030-01-12T23:59:59Z");
   });
 });

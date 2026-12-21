@@ -17,9 +17,27 @@
 
 import { describe, expect, it } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
-import { FlightScene } from "./art";
+import { FlightScene, PICKABLE_SCENES, SCENES, SCENE_NAME, sceneFor } from "./art";
 
 const photoOf = (container: HTMLElement) => container.querySelector("img") as HTMLImageElement;
+
+describe("the Choreo Labs picture", () => {
+  it("is the logo and the product name on black, drawn rather than a photo", () => {
+    const { container } = render(<FlightScene scene="choreo" />);
+    const logo = photoOf(container);
+    expect(logo.getAttribute("src")).toContain("choreo-labs-logo.png");
+    expect(logo.getAttribute("alt")).toBe("");
+    expect(container.textContent).toBe("Flight Deck");
+    expect(getComputedStyle(container.firstElementChild as HTMLElement).backgroundColor).toBe("rgb(0, 0, 0)");
+  });
+
+  it("can be chosen, but is never one of the pictures given automatically", () => {
+    expect(PICKABLE_SCENES).toContain("choreo");
+    expect(SCENE_NAME.choreo).toBe("Choreo Labs");
+    expect(SCENES).not.toContain("choreo");
+    for (let i = 0; i < 500; i++) expect(sceneFor(String(i))).not.toBe("choreo");
+  });
+});
 
 describe("a scene's photo", () => {
   it("starts again from the blurred copy when the card is shown another scene", () => {

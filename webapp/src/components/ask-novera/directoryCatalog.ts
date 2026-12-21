@@ -75,11 +75,11 @@ import {
   otherAppUrls,
 } from "@config/apiConfig";
 import { OTHER_APP_CATEGORY, OTHER_APPS, VPN_ONLY_SUFFIX, otherAppItemId } from "@constants/otherApps";
-import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+import { smartSearchLibraryPath } from "@features/sales/smartSearch/smartSearchPaths";
 import { PROCUREMENT_PATH } from "@features/procurement/procurementPaths";
 
 /** What the Sales content hub is called in search: Flight Deck while its flag is on, Sales Pitstop otherwise. */
-const SALES_CONTENT_NAME = isPreviewEnabled("flightDeck") ? "Flight Deck" : "Sales Pitstop";
+const salesContentName = (): string => (isPreviewEnabled("flightDeck") ? "Flight Deck" : "Sales Pitstop");
 
 /**
  * Represents a searchable app or portal entry within One App.
@@ -769,23 +769,33 @@ export const DIRECTORY_CATALOG: readonly DirectoryEntry[] = [
     id: "sales-smart-search",
     title: "Ask Sales Library",
     label: "Open Ask Sales",
-    hint: `Search ${SALES_CONTENT_NAME} collateral, competitive battle cards, and decks`,
-    href: SMART_SEARCH_LIBRARY_PATH,
+    // Getters: the Flight Deck flag may be on only for the Sales preview group, which is known
+    // after sign-in, long after this list is built.
+    get hint() {
+      return `Search ${salesContentName()} collateral, competitive battle cards, and decks`;
+    },
+    get href() {
+      return smartSearchLibraryPath();
+    },
     icon: BookOpenIcon,
     category: "Sales",
-    tags: [SALES_CONTENT_NAME, "Ask Sales", "Battlecards", "Enablement", "Search"],
+    get tags() {
+      return [salesContentName(), "Ask Sales", "Battlecards", "Enablement", "Search"];
+    },
     hasWebApp: true,
-    keywords: [
-      "smart search",
-      "ask sales",
-      isPreviewEnabled("flightDeck") ? "flight-deck" : "pitstop",
-      "battlecards",
-      "sales library",
-      "enablement",
-      "competitors",
-      // App Marketplace name
-      "sales pitstop",
-    ],
+    get keywords() {
+      return [
+        "smart search",
+        "ask sales",
+        isPreviewEnabled("flightDeck") ? "flight-deck" : "pitstop",
+        "battlecards",
+        "sales library",
+        "enablement",
+        "competitors",
+        // App Marketplace name
+        "sales pitstop",
+      ];
+    },
   },
   {
     id: "sales-echo-meetings",

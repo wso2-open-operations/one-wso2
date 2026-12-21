@@ -27,7 +27,18 @@ vi.mock("../api/useAmplifyMutations", () => ({
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showError: vi.fn(), showSuccess: vi.fn() }),
 }));
-vi.mock("./CategoryPicker", () => ({ default: () => <div /> }));
+vi.mock("./CategoryPicker", () => ({
+  default: ({ onChange }: { onChange: (code: string) => void }) => (
+    <>
+      <button type="button" onClick={() => onChange("EVENT")}>
+        Pick Event
+      </button>
+      <button type="button" onClick={() => onChange("PRODUCT")}>
+        Pick Product
+      </button>
+    </>
+  ),
+}));
 
 import EditPostDialog from "./EditPostDialog";
 
@@ -102,5 +113,39 @@ describe("EditPostDialog delete", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go" }));
     expect(archive.mock.calls[0][0]).toEqual({ id: "c-1" });
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("EditPostDialog event end date", () => {
+  beforeEach(() => mutate.mockClear());
+
+  it("clears the old end when a post becomes an event, and saves only once the event's end is set", () => {
+    render(<EditPostDialog campaign={campaign} onClose={() => {}} />);
+    const end = () => screen.getByLabelText(/Track engagement until/) as HTMLInputElement;
+    const saveButton = () => screen.getByRole("button", { name: /^Save$/ }) as HTMLButtonElement;
+    expect(end().value).toBe("2026-12-01");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pick Event" }));
+    expect(end().value).toBe("");
+    expect(end().required).toBe(true);
+    expect(screen.getByText(/Required for an event/)).toBeTruthy();
+    expect(saveButton().disabled).toBe(true);
+
+    // Back to Product: the stored end returns.
+    fireEvent.click(screen.getByRole("button", { name: "Pick Product" }));
+    expect(end().value).toBe("2026-12-01");
+
+    fireEvent.click(screen.getByRole("button", { name: "Pick Event" }));
+    fireEvent.change(end(), { target: { value: "2030-01-12" } });
+    save();
+    expect(patchOf().categoryCode).toBe("EVENT");
+    expect(patchOf().closesAt).toBe("2030-01-12T23:59:59Z");
+  });
+
+  it("keeps an event's own end when other fields change", () => {
+    render(<EditPostDialog campaign={{ ...campaign, categoryCode: "EVENT" } as Campaign} onClose={() => {}} />);
+    expect((screen.getByLabelText(/Track engagement until/) as HTMLInputElement).value).toBe("2026-12-01");
+    save();
+    expect(patchOf().closesAt).toBe("2026-12-01T23:59:59Z");
   });
 });

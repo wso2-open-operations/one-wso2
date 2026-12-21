@@ -92,6 +92,7 @@ export default function ContentCard({
   const retired = item.isVisible === false;
   const title = item.description;
   const added = formatFlightDeckDate(item.createdOn);
+  const picture = pictureOf(item);
   const richNote = isBlankNote(item.customContentTheme?.note?.htmlContent) ? null : (item.customContentTheme?.note?.htmlContent ?? null);
   const noteWords = richNote ? noteHtmlToPlain(richNote) : (item.note?.trim() ?? "");
   const allTags = (item.tags ?? []).map((t) => t.trim()).filter(Boolean);
@@ -104,8 +105,9 @@ export default function ContentCard({
       <Box sx={{ position: "relative", height: deck ? 200 : 170 }}>
         <CardActionArea onClick={() => onOpen(item)} aria-label={`View ${title}`} sx={{ position: "absolute", inset: 0 }}>
           <Cover item={item} />
-          {isVideo(item) && pictureOf(item).kind !== "embed" && (
-            <Box sx={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%,-50%)", width: deck ? 56 : 54, height: deck ? 56 : 54, borderRadius: "50%", bgcolor: "rgba(255,255,255,.95)", color: deck ? "#0B1633" : "#0D1A33", display: "grid", placeItems: "center", boxShadow: deck ? "0 4px 16px rgba(11,22,51,0.25)" : 4 }}>
+          {/* The Choreo Labs picture has its logo in the middle, so the play button moves to the corner and leaves it showing. */}
+          {isVideo(item) && picture.kind !== "embed" && (
+            <Box sx={{ position: "absolute", ...(picture.kind === "scene" && picture.scene === "choreo" ? { left: 14, bottom: 14 } : { left: "50%", top: "50%", transform: "translate(-50%,-50%)" }), width: deck ? 56 : 54, height: deck ? 56 : 54, borderRadius: "50%", bgcolor: "rgba(255,255,255,.95)", color: deck ? "#0B1633" : "#0D1A33", display: "grid", placeItems: "center", boxShadow: deck ? "0 4px 16px rgba(11,22,51,0.25)" : 4 }}>
               <PlayIcon size={deck ? 22 : 20} fill="currentColor" />
             </Box>
           )}

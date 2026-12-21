@@ -17,23 +17,20 @@
 import { useMemo, useState } from "react";
 import { Autocomplete, Box, Skeleton, TextField } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { useGroupBoard } from "../api/useAmplifyDashboards";
-import { useAmplifyTeamBoard } from "../api/useAmplifyData";
+import { useAmplifyDepartments, useAmplifyTeamBoard } from "../api/useAmplifyData";
 import { useAmplifyAnyGrant } from "../api/useAmplifyEditorAccess";
 import type { PeopleByEmail } from "../api/useAmplifyPeople";
-import { ANY_TEAM_BOARD_GRANTS, teamOptionLabel } from "../util/teamBoard";
+import { ANY_TEAM_BOARD_GRANTS } from "../util/teamBoard";
 import { TeamLeaderboardPanel } from "./LeaderboardPanels";
 
 /**
- * The PO team's and admins' team picker: every team from GET /leaderboard/groups?by=TEAM, by name, searchable.
+ * The PO team's and admins' team picker: every department in the company (GET /leaderboard/groups?by=TEAM, one row
+ * per department across business units, the keys GET /leaderboard/team takes), by name, searchable.
  * Clearing it goes back to the viewer's own team.
  */
 function TeamPicker({ value, onChange }: { value?: string; onChange: (team?: string) => void }) {
-  const groups = useGroupBoard("TEAM", undefined, "name", "asc");
-  const options = useMemo(
-    () => [...(groups.data?.entries ?? [])].sort((a, b) => teamOptionLabel(a).localeCompare(teamOptionLabel(b))),
-    [groups.data],
-  );
+  const groups = useAmplifyDepartments();
+  const options = useMemo(() => groups.data ?? [], [groups.data]);
   const selected = options.find((t) => t.key === value) ?? null;
   return (
     <Box sx={{ mb: 2, maxWidth: 420 }}>
@@ -42,7 +39,7 @@ function TeamPicker({ value, onChange }: { value?: string; onChange: (team?: str
         options={options}
         value={selected}
         loading={groups.isPending}
-        getOptionLabel={teamOptionLabel}
+        getOptionLabel={(t) => t.name}
         isOptionEqualToValue={(a, b) => a.key === b.key}
         onChange={(_e, team) => onChange(team?.key)}
         noOptionsText={groups.isError ? "Couldn't load the teams" : "No teams"}

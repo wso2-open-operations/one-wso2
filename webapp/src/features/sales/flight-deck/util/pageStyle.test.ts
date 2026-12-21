@@ -87,3 +87,28 @@ describe("themeWithStyles", () => {
     expect(themeWithStyles({ title: { color: "#112233" } } as never, {}, {})).toEqual({});
   });
 });
+
+describe("themeWithStyles: rich text", () => {
+  const stored = { title: { fontSize: 30, richText: true, htmlContent: "<p><b>Old</b></p>" }, description: { richText: true, htmlContent: "<p>Words</p>" }, cropSizing: { width: 1, height: 1, x: 0, y: 0 } };
+
+  it("keeps what was stored when it is not asked about, as before", () => {
+    expect(themeWithStyles(stored, { fontSize: 30 }, {})).toEqual(stored);
+  });
+
+  it("replaces a style's rich text with the new one, keeping the rest", () => {
+    const theme = themeWithStyles(stored, { fontSize: 30 }, {}, { title: "<p><i>New</i></p>" });
+    expect(theme.title).toEqual({ fontSize: 30, richText: true, htmlContent: "<p><i>New</i></p>" });
+    expect(theme.description).toEqual({ richText: true, htmlContent: "<p>Words</p>" });
+    expect(theme.cropSizing).toEqual(stored.cropSizing);
+  });
+
+  it("takes the rich text away when it ends with none, and leaves no empty style behind", () => {
+    const theme = themeWithStyles(stored, { fontSize: 30 }, {}, { title: "", description: "" });
+    expect(theme.title).toEqual({ fontSize: 30 });
+    expect(theme.description).toBeUndefined();
+  });
+
+  it("adds rich text to a style that had none", () => {
+    expect(themeWithStyles({}, { color: "#112233" }, {}, { title: "<h1>Big</h1>" }).title).toEqual({ color: "#112233", richText: true, htmlContent: "<h1>Big</h1>" });
+  });
+});

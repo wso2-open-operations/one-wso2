@@ -20,8 +20,12 @@ import type { AmplifySetting, SettingChange } from "../api/amplifyTypes";
 export const COIN_BLOCK_POINTS = "coin.block_points";
 /** Coins one block becomes. */
 export const COIN_BLOCK_COINS = "coin.block_coins";
-/** How often points convert: MONTHLY, WEEKLY or DAILY. */
+/** How often points converted before the monthly rule: MONTHLY, WEEKLY or DAILY (an older Backend lists it). */
 export const COIN_SCHEDULE = "coin.schedule";
+/** Points a month must reach for its points to become Coins (`/admin/settings` only, the monthly rule). */
+export const COIN_MONTH_THRESHOLD = "coin.month_threshold_points";
+/** Day of the next month (1-28) a month's points convert (`/admin/settings` only). */
+export const COIN_CONVERSION_DAY = "coin.conversion_day";
 /** Whether Coins are sent to wallets (`/admin/settings` only). */
 export const COIN_WALLETS_ENABLED = "coin.wallets_enabled";
 /** "Amplify posting": off stops every "Post it for me" share at once (`/admin/settings` only). */
@@ -137,6 +141,8 @@ export const SETTING_RANGES = {
   [COIN_BLOCK_COINS]: { min: 0.01, max: 1000 },
   [COIN_MAX_PER_PERSON]: { min: 1, max: 1_000_000 },
   [COIN_MAX_PER_RUN]: { min: 1, max: 100_000_000 },
+  [COIN_MONTH_THRESHOLD]: { min: 1, max: 100_000 },
+  [COIN_CONVERSION_DAY]: { min: 1, max: 28 },
   [OWN_POST_DAILY_LIMIT]: { min: 0, max: 50 },
   [MENTION_MAX_PER_POST]: { min: 1, max: 20 },
   [RECHECK_INTERVAL]: { min: 1, max: 10_080 },

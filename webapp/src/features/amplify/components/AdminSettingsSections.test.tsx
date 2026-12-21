@@ -75,7 +75,9 @@ vi.mock("./LinkedInPageConnection", () => ({ default: () => <div>page connection
 
 import { COINS_NOT_CONNECTED } from "../util/coins";
 import AdminSettingsForm, {
+  CONVERSION_DAY_LABEL,
   MANAGED_BY_ADMINS,
+  MONTH_TARGET_LABEL,
   MIXED_SAVED_MESSAGE,
   NEW_ACTIVITY_ONLY_NOTE,
   POINT_VALUES_SAVED_MESSAGE,
@@ -325,6 +327,68 @@ describe("Coins limits", () => {
     fireEvent.change(field(PER_PERSON_CAP_LABEL), { target: { value: "0" } });
     expect(saveButton().disabled).toBe(true);
     expect(screen.getByText("Use a whole number of at least 1.")).toBeTruthy();
+  });
+});
+
+describe("the monthly Coins rule", () => {
+  // amplify-api V043: the target and the day replace how often points convert (coin.schedule is no longer listed).
+  const monthly = (): AmplifySetting[] => [
+    setting("coin.block_points", 100, 3),
+    setting("coin.block_coins", 10, 2),
+    setting("coin.wallets_enabled", false, 4),
+    setting("coin.month_threshold_points", 100, 8),
+    setting("coin.conversion_day", 5, 9),
+  ];
+
+  it("shows an admin the target, the day and an example, and no schedule", () => {
+    h.grants = ["CAN_ADMIN"];
+    load(monthly());
+    render(<AdminSettingsForm />);
+    expect(field(MONTH_TARGET_LABEL).value).toBe("100");
+    expect(field(CONVERSION_DAY_LABEL).value).toBe("5");
+    expect(screen.getByText("the 5th of the next month")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Convert automatically" })).toBeNull();
+    expect(example().textContent).toBe(
+      "Example: 150 points in a month → 15 Coins; 60 points → no Coins. Nothing carries over to the next month.",
+    );
+    expect(screen.queryByText(/carry over to the next run/)).toBeNull();
+  });
+
+  it("saves a changed target and day to /admin/settings with their versions", async () => {
+    h.grants = ["CAN_ADMIN"];
+    load(monthly());
+    render(<AdminSettingsForm />);
+    fireEvent.change(field(MONTH_TARGET_LABEL), { target: { value: "200" } });
+    fireEvent.change(field(CONVERSION_DAY_LABEL), { target: { value: "10" } });
+    expect(example().textContent).toContain("300 points in a month → 30 Coins; 120 points → no Coins");
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.saveSettings).toHaveBeenCalled());
+    expect(h.saveSettings.mock.calls[0][0]).toEqual({
+      scope: "admin",
+      changes: [
+        { key: "coin.month_threshold_points", value: 200, version: 8 },
+        { key: "coin.conversion_day", value: 10, version: 9 },
+      ],
+    });
+  });
+
+  it("saves a rate change without a schedule the server no longer lists", async () => {
+    h.grants = ["CAN_ADMIN"];
+    load(monthly());
+    render(<AdminSettingsForm />);
+    fireEvent.change(field("Points"), { target: { value: "50" } });
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(h.saveSettings).toHaveBeenCalled());
+    expect(h.saveSettings.mock.calls[0][0].changes).toEqual([{ key: "coin.block_points", value: 50, version: 3 }]);
+  });
+
+  it("won't save a day past the 28th", () => {
+    h.grants = ["CAN_ADMIN"];
+    load(monthly());
+    render(<AdminSettingsForm />);
+    fireEvent.change(field(CONVERSION_DAY_LABEL), { target: { value: "29" } });
+    expect(saveButton().disabled).toBe(true);
+    expect(screen.getByText("Target: a whole number from 1 to 100,000. Day: 1 to 28.")).toBeTruthy();
   });
 });
 

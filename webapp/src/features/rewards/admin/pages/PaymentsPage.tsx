@@ -33,6 +33,7 @@ import { shortAddress } from "@features/rewards/util/wallets";
 import { usePayments, useRetryPayment } from "../api/usePayments";
 import EmployeeName from "../components/EmployeeName";
 import PaymentStatusChip from "../components/PaymentStatusChip";
+import RetryDialog from "../components/RetryDialog";
 import TreasuryCard from "../components/TreasuryCard";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
 import {
@@ -270,7 +271,7 @@ function PaymentRow({
         <PaymentDetails payment={payment} />
       </TableCell>
       <TableCell align="right">
-        {payment.status === "FAILED" ? <RetryButton claimNo={payment.claimNo} onOutcome={onOutcome} /> : null}
+        {payment.status === "FAILED" ? <RetryButton payment={payment} onOutcome={onOutcome} /> : null}
       </TableCell>
     </TableRow>
   );
@@ -312,19 +313,22 @@ function PaymentDetails({ payment }: { readonly payment: RewardsAdminPayment }):
 }
 
 interface RetryButtonProps {
-  readonly claimNo: string;
+  readonly payment: RewardsAdminPayment;
   readonly onOutcome: (outcome: RetryOutcome) => void;
 }
 
 /**
- * Retry for one failed payment: one click, no confirm step, since it only queues the payment for the retry job,
- * which looks the claim's transfer up first and so never moves coins twice. It has its own mutation, so each row
- * waits on its own Retry: disabled, "Retrying…", until the Retry has settled, which includes the payments being read
- * again. The outcome is handed to the page by the promise, not by a callback of the mutation: the row may be gone
- * from the list by then, and a callback of a mutation whose component has unmounted would never run.
+ * Retry for one failed payment. It asks first ({@link RetryDialog}), since a Retry moves coins: the payment goes back
+ * to the retry job, which looks the claim's transfer up first and so never moves coins twice, but a payment that
+ * should have stayed stopped would still be paid. It has its own mutation, so each row waits on its own Retry:
+ * disabled, "Retrying…", until the Retry has settled, which includes the payments being read again. The outcome is
+ * handed to the page by the promise, not by a callback of the mutation: the row may be gone from the list by then,
+ * and a callback of a mutation whose component has unmounted would never run.
  */
-function RetryButton({ claimNo, onOutcome }: RetryButtonProps): JSX.Element {
+function RetryButton({ payment, onOutcome }: RetryButtonProps): JSX.Element {
+  const { claimNo } = payment;
   const retry = useRetryPayment();
+  const [asking, setAsking] = useState(false);
   const run = async () => {
     let outcome: RetryOutcome;
     try {
@@ -335,14 +339,19 @@ function RetryButton({ claimNo, onOutcome }: RetryButtonProps): JSX.Element {
     onOutcome(outcome);
   };
   return (
-    <Button
-      variant="outlined"
-      size="small"
-      aria-label={`${retry.isPending ? "Retrying" : "Retry"} ${claimNo}`}
-      disabled={retry.isPending}
-      onClick={() => void run()}
-    >
-      {retry.isPending ? "Retrying…" : "Retry"}
-    </Button>
+    <>
+      <Button
+        variant="outlined"
+        size="small"
+        aria-label={`${retry.isPending ? "Retrying" : "Retry"} ${claimNo}`}
+        disabled={retry.isPending}
+        onClick={() => setAsking(true)}
+      >
+        {retry.isPending ? "Retrying…" : "Retry"}
+      </Button>
+      {asking ? (
+        <RetryDialog payment={payment} onConfirm={() => void run()} onClose={() => setAsking(false)} />
+      ) : null}
+    </>
   );
 }

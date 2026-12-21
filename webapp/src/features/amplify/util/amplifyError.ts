@@ -48,6 +48,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_POST_URN: "That doesn't look like a LinkedIn post link.",
   INVALID_CAMPAIGN: "Check the post details and try again.",
   INVALID_WINDOW: "The tracking end date has to be after the post date.",
+  CLOSES_AT_REQUIRED: "An event post needs an end date. Set \"Track engagement until\" to the day the event ends.",
   VALIDATION_FAILED: "Check the post details and try again.",
   VERSION_CONFLICT: "Someone else changed this post. Reload and try again.",
   CAMPAIGN_ARCHIVED: "This post was archived.",

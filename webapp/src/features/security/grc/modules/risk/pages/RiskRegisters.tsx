@@ -1087,7 +1087,16 @@ export default function RiskRegisters(): JSX.Element {
 
   const handleTabChange = (_: React.SyntheticEvent, val: TabKey) => {
     setActiveTab(val);
-    setFilters(EMPTY_FILTERS);
+    // Filters carry across tabs. Only the tab-scoped ones are reset: Status
+    // options differ per tab, and Risk Type has no column (so no way to see or
+    // clear it) on tabs that hide it — leaving either set would silently blank
+    // or narrow the new tab.
+    const nextTabShowsRiskType = TABS.find((t) => t.key === val)?.showRiskType ?? false;
+    setFilters((prev) => ({
+      ...prev,
+      status: [],
+      riskType: nextTabShowsRiskType ? prev.riskType : [],
+    }));
     setApprovedFilter("");
     setAllStagesView(false);
   };

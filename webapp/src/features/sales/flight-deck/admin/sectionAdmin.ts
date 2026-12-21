@@ -16,6 +16,7 @@
 
 import type { CropSizing, CustomStylingInfo, CustomTheme, FlightDeckSection } from "../api/flightDeckTypes";
 import { pickStyle, sameStyle, themeWithStyles } from "../util/pageStyle";
+import { canonicalRich, richHtmlOf } from "../util/richText";
 
 export const SECTION_TITLE_MIN = 4;
 export const SECTION_TITLE_MAX = 300;
@@ -38,15 +39,18 @@ export interface SectionForm {
   tags: string;
   titleStyle: CustomStylingInfo;
   descriptionStyle: CustomStylingInfo;
+  /** The title and description as rich text (HTML), or "" when they are plain words. `title` and `description` always hold the plain words. */
+  titleHtml: string;
+  descriptionHtml: string;
   crop: CropSizing | null;
   /** Everything stored with the section's styling, so a change keeps what the form doesn't edit. */
   theme: CustomTheme;
 }
 
-export const BLANK_SECTION_FORM: SectionForm = { sectionType: "section", title: "", description: "", imageUrl: "", redirectUrl: "", tags: "", titleStyle: {}, descriptionStyle: {}, crop: null, theme: {} };
+export const BLANK_SECTION_FORM: SectionForm = { sectionType: "section", title: "", description: "", imageUrl: "", redirectUrl: "", tags: "", titleStyle: {}, descriptionStyle: {}, titleHtml: "", descriptionHtml: "", crop: null, theme: {} };
 
 export function formFromSection(s: FlightDeckSection): SectionForm {
-  return { sectionType: s.sectionType, title: s.title ?? "", description: s.description ?? "", imageUrl: s.imageUrl ?? "", redirectUrl: s.redirectUrl ?? "", tags: s.tags ?? "", titleStyle: pickStyle(s.customSectionTheme?.title), descriptionStyle: pickStyle(s.customSectionTheme?.description), crop: s.customSectionTheme?.cropSizing ?? null, theme: s.customSectionTheme ?? {} };
+  return { sectionType: s.sectionType, title: s.title ?? "", description: s.description ?? "", imageUrl: s.imageUrl ?? "", redirectUrl: s.redirectUrl ?? "", tags: s.tags ?? "", titleStyle: pickStyle(s.customSectionTheme?.title), descriptionStyle: pickStyle(s.customSectionTheme?.description), titleHtml: richHtmlOf(s.customSectionTheme?.title) ?? "", descriptionHtml: richHtmlOf(s.customSectionTheme?.description) ?? "", crop: s.customSectionTheme?.cropSizing ?? null, theme: s.customSectionTheme ?? {} };
 }
 
 const isHttps = (value: string) => /^https:\/\/\S+$/i.test(value.trim());
@@ -71,7 +75,7 @@ export function validateSectionForm(form: SectionForm): SectionFormErrors {
 }
 
 function themeOf(base: CustomTheme, form: SectionForm): CustomTheme {
-  const { cropSizing: _c, ...rest } = themeWithStyles(base, form.titleStyle, form.descriptionStyle);
+  const { cropSizing: _c, ...rest } = themeWithStyles(base, form.titleStyle, form.descriptionStyle, { title: canonicalRich(form.titleHtml), description: canonicalRich(form.descriptionHtml) });
   void _c;
   return { ...rest, ...(form.sectionType === "image" && form.crop ? { cropSizing: form.crop } : {}) };
 }
@@ -100,7 +104,8 @@ export function updateSectionPayload(original: SectionForm, form: SectionForm): 
   if (form.redirectUrl.trim() !== original.redirectUrl.trim()) payload.redirectUrl = form.redirectUrl.trim();
   if (form.sectionType === "vertical" && form.tags.trim() !== original.tags.trim()) payload.tags = form.tags.trim();
   const cropChanged = form.sectionType === "image" && !sameCrop(form.crop, original.crop);
-  if (!sameStyle(form.titleStyle, original.titleStyle) || !sameStyle(form.descriptionStyle, original.descriptionStyle) || cropChanged) payload.customSectionTheme = themeOf(original.theme, form);
+  const richChanged = canonicalRich(form.titleHtml) !== canonicalRich(original.titleHtml) || canonicalRich(form.descriptionHtml) !== canonicalRich(original.descriptionHtml);
+  if (!sameStyle(form.titleStyle, original.titleStyle) || !sameStyle(form.descriptionStyle, original.descriptionStyle) || richChanged || cropChanged) payload.customSectionTheme = themeOf(original.theme, form);
   return Object.keys(payload).length > 0 ? payload : null;
 }
 

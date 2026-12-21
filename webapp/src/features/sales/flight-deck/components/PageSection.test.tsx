@@ -135,3 +135,63 @@ describe("a banner whose picture is cropped", () => {
   });
 });
 
+
+describe("a section with a rich title and description", () => {
+  const rich = (over: Record<string, unknown> = {}): FlightDeckSection => ({
+    sectionId: 7,
+    title: "Big news",
+    description: "Read all about it",
+    sectionType: "section",
+    sectionOrder: 1,
+    customSectionTheme: { title: { richText: true, htmlContent: '<p><strong>Big</strong> <em class="ql-font-serif">news</em></p>' }, description: { richText: true, htmlContent: '<h3>Read</h3><p class="ql-align-center">all about it</p>' } },
+    ...over,
+  });
+  const show = (section: FlightDeckSection) => render(<PageSection section={section} onOpen={vi.fn()} onProblem={vi.fn()} />);
+
+  it("shows the formatting the admin gave the words", () => {
+    show(rich());
+    const heading = screen.getByRole("heading", { level: 2 });
+    expect(heading.querySelector("strong")?.textContent).toBe("Big");
+    expect(heading.querySelector("em")?.className).toBe("ql-font-serif");
+    expect(heading).toHaveTextContent("Big news");
+    expect(document.querySelector("h3")?.textContent).toBe("Read");
+    expect(document.querySelector(".ql-align-center")?.textContent).toBe("all about it");
+  });
+
+  it("shows the plain words when the section has no rich text, as before", () => {
+    show(rich({ customSectionTheme: { title: { fontSize: 30 } } }));
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Big news");
+    expect(screen.queryByTestId("rich-html")).not.toBeInTheDocument();
+    expect(screen.getByText("Read all about it")).toBeInTheDocument();
+  });
+
+  it("never shows anything unsafe that was stored with it", () => {
+    show(rich({ customSectionTheme: { title: { richText: true, htmlContent: '<p>Safe</p><img src=x onerror="alert(1)"><script>alert(1)</script>' } } }));
+    expect(screen.getByRole("heading", { level: 2 }).innerHTML).not.toMatch(/script|onerror|<img/i);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Safe");
+  });
+
+  it("keeps block text out of a real heading or paragraph, which is not valid, and still announces the title as a level 2 heading", () => {
+    show(rich());
+    expect(document.querySelector("h2")).toBeNull();
+    expect(document.querySelector("p p, p h3")).toBeNull();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveAttribute("aria-level", "2");
+  });
+
+  it("shows it on a banner too", () => {
+    show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg" }));
+    expect(screen.getByRole("heading", { level: 2 }).querySelector("strong")?.textContent).toBe("Big");
+  });
+
+  it("keeps a clickable banner's own link as its only link: links inside its title and description show as plain words", () => {
+    const links = { title: { richText: true, htmlContent: '<p>Go <a href="https://other.example.com/t">here</a></p>' }, description: { richText: true, htmlContent: '<p>See <a href="https://other.example.com/d">this</a></p>' } };
+    const { container, unmount } = show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg", redirectUrl: "https://example.com/go", customSectionTheme: links }));
+    const anchors = Array.from(container.querySelectorAll("a"));
+    expect(anchors.map((a) => a.getAttribute("href"))).toEqual(["https://example.com/go"]);
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Go here");
+    expect(container).toHaveTextContent("See this");
+    unmount();
+    const plain = show(rich({ sectionType: "image", imageUrl: "https://example.com/a.jpg", customSectionTheme: links }));
+    expect(plain.container.querySelectorAll("a")).toHaveLength(2);
+  });
+});

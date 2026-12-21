@@ -64,6 +64,8 @@ export interface IndexStatusQuery {
   status: string;
   /** "hidden" (switched off, or on a hidden page), "published" (neither), or empty for all. */
   visibility: string;
+  /** "newest" puts the latest content first; "oldest" is the order an index run works in, so what a run will index next. */
+  sort: string;
   page: number;
   count: number;
 }

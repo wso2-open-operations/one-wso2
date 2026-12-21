@@ -40,7 +40,7 @@ import IndexExistingTab from "./IndexExistingTab";
 const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", contentHidden: false, pageHidden: false, status: "not_started", failureReason: null, ...over });
 const page = (over: Partial<IndexStatusPage> = {}): IndexStatusPage => ({ items: [item(1), item(2, { status: "failed", failureReason: "Not shared" })], page: 1, totalPages: 3, totalCount: 45, countIsApproximate: false, running: false, ...over });
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, isFetching: false, isPlaceholderData: false, dataUpdatedAt: 1000, error: null, ...over });
-const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; page: number; count: number };
+const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; sort: string; page: number; count: number };
 // The marks shown in the row with this title.
 const marksOf = (title: string): string[] => {
   const row = within(screen.getByText(title).parentElement as HTMLElement);
@@ -113,9 +113,19 @@ describe("the status list", () => {
     expect(last()).toMatchObject({ visibility: "hidden", status: "not_started" });
   });
 
+  it("lists the latest content first, and the oldest first only while previewing what Index everything will index", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(last().sort).toBe("newest");
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(last()).toMatchObject({ sort: "oldest", status: "not_started" });
+    await user.clear(screen.getByLabelText("Max to index (optional)"));
+    expect(last().sort).toBe("newest");
+  });
+
   it("asks for the first page, twenty to a page, with no filters", () => {
     renderTab();
-    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", visibility: "", page: 1, count: 20 });
+    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", visibility: "", sort: "newest", page: 1, count: 20 });
   });
 
   it("marks a total that is only an upper bound with a plus", () => {
@@ -271,6 +281,47 @@ describe("Index everything", () => {
     await user.click(screen.getByRole("button", { name: "Index everything" }));
     expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ retryFailed: true }));
     expect(await screen.findByText(/retry every failed item/)).toBeInTheDocument();
+  });
+
+  it("shows loading, not the rows kept from the last request, and holds the button, until the preview's own rows arrive", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText("Content 1")).not.toBeInTheDocument();
+    expect(screen.queryByText(/in this batch/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+  });
+
+  it("does the same on the very first load, when there are no earlier rows at all", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    mocks.status = q({ isPending: true, isFetching: true });
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+  });
+
+  it("does the same when retrying failed items with a maximum", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Status", "Failed");
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    await user.type(screen.getByRole("spinbutton", { name: /max to index/i }), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the first 5 failed items/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Content 1")).not.toBeInTheDocument();
+  });
+
+  it("still shows the rows of the last request, dimmed, while an ordinary filter loads", async () => {
+    const user = userEvent.setup();
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    renderTab();
+    await choose(user, "Content type", "Salesforce");
+    expect(screen.getByText("Content 1")).toBeInTheDocument();
   });
 
   it("previews the failed ones, not the unstarted ones, when retrying with a maximum", async () => {

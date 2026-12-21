@@ -61,3 +61,75 @@ describe("the note editor", () => {
     expect(screen.getByText("Select words to format them.")).toBeInTheDocument();
   });
 });
+
+describe("the full editor of a section's title and description", () => {
+  it("offers every option, each with a name, and names the text box", async () => {
+    render(<RichNoteField variant="full" label="Title" value="" onChange={vi.fn()} />);
+    expect(screen.getByRole("textbox", { name: "Title" })).toBeInTheDocument();
+    for (const name of ["Bold", "Italic", "Underline", "Strikethrough", "Subscript", "Superscript", "Numbered list", "Bulleted list", "Decrease indent", "Increase indent", "Quote", "Link", "Clear formatting"]) {
+      await waitFor(() => expect(screen.getByRole("button", { name })).toBeInTheDocument());
+    }
+    // The pickers: a colour is chosen from a palette, the others from a list.
+    for (const name of ["Text colour", "Background colour"]) {
+      await waitFor(() => expect(document.querySelector(`.ql-picker[aria-label="${name}"]`)).not.toBeNull());
+    }
+    for (const name of ["Heading", "Font", "Text size", "Alignment"]) {
+      await waitFor(() => expect(document.querySelector(`.ql-picker-label[aria-label="${name}"]`)).not.toBeNull());
+    }
+  });
+
+  it("lists the fonts and sizes of the full editor", async () => {
+    render(<RichNoteField variant="full" label="Title" value="" onChange={vi.fn()} />);
+    await waitFor(() => expect(document.querySelector(".ql-picker.ql-font")).not.toBeNull());
+    const fonts = Array.from(document.querySelectorAll(".ql-picker.ql-font .ql-picker-item")).map((e) => e.getAttribute("data-value"));
+    expect(fonts).toEqual(expect.arrayContaining(["roboto", "open-sans", "lato", "serif", "monospace", "cursive"]));
+    const sizes = Array.from(document.querySelectorAll(".ql-picker.ql-size .ql-picker-item")).map((e) => e.getAttribute("data-value"));
+    expect(sizes).toEqual(expect.arrayContaining(["14px", "16px", "18px", "20px"]));
+  });
+
+  it("opens with formatting a note would lose, cleaned of anything unsafe", () => {
+    const { container } = render(<RichNoteField variant="full" label="Title" value={'<h2 class="ql-align-center">Heading</h2><p class="ql-font-serif"><s>old</s></p><script>alert(1)</script>'} onChange={vi.fn()} />);
+    const html = editor(container).innerHTML;
+    expect(html).toContain("<h2");
+    expect(html).toContain("ql-align-center");
+    expect(html).toContain("ql-font-serif");
+    expect(html).toMatch(/<s[ >][^]*old<\/s>/);
+    expect(html).not.toMatch(/script/i);
+  });
+
+  it("keeps the fonts and sizes of the full editor, which the editor does not know by itself", () => {
+    const { container } = render(<RichNoteField variant="full" label="Title" value={'<p><span class="ql-font-roboto">a</span> <span class="ql-font-cursive ql-size-18px">b</span></p>'} onChange={vi.fn()} />);
+    const html = editor(container).innerHTML;
+    expect(html).toContain("ql-font-roboto");
+    expect(html).toContain("ql-font-cursive");
+    expect(html).toContain("ql-size-18px");
+  });
+
+  it("adds to what other editors in the app allow, and takes nothing away", async () => {
+    const { Quill } = await import("react-quill-new");
+    const size = Quill.import("formats/size") as unknown as { whitelist: string[] | null };
+    const font = Quill.import("formats/font") as unknown as { whitelist: string[] | null };
+    expect(size.whitelist).toEqual(expect.arrayContaining(["small", "large", "huge", "14px", "20px"]));
+    expect(font.whitelist).toEqual(expect.arrayContaining(["serif", "monospace", "roboto", "cursive"]));
+  });
+
+  it("reports the formatting the admin writes, and an empty string when they clear it", async () => {
+    const onChange = vi.fn();
+    const { container } = render(<RichNoteField variant="full" label="Title" value="" onChange={onChange} />);
+    editor(container).innerHTML = '<h1>Big</h1><p class="ql-align-right">Right</p>';
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.stringContaining("ql-align-right")));
+    onChange.mockClear();
+    editor(container).innerHTML = "<p><br></p>";
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(""));
+  });
+
+  it("uses its own placeholder", () => {
+    const { container } = render(<RichNoteField variant="full" label="Title" value="" onChange={vi.fn()} placeholder="Section title" />);
+    expect(editor(container).getAttribute("data-placeholder")).toBe("Section title");
+  });
+
+  it("leaves the note editor as it was: no headings, fonts, sizes or alignment", () => {
+    render(<RichNoteField label="Note" value="" onChange={vi.fn()} />);
+    expect(document.querySelector(".ql-header, .ql-font, .ql-size, .ql-align, .ql-strike, .ql-indent")).toBeNull();
+  });
+});

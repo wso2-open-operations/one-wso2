@@ -44,7 +44,7 @@ export function useMeddpiccBasis() {
   const userSub = subState.status === "ready" ? subState.sub : undefined;
   const client: MeddpiccClient = useMemo(() => httpMeddpiccClient(getAccessToken), [getAccessToken]);
   const ready = isEchoBackendConfigured() && isSignedIn && Boolean(userSub);
-  return { client, userSub, ready, subState, retryIdentity };
+  return { client, userSub, ready, subState, retryIdentity, getAccessToken };
 }
 
 /** GET /gates — the stage order and the Letters, for the stage filter. */

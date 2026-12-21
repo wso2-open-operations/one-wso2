@@ -61,6 +61,8 @@ import {
   coinsReady,
   coinsText,
   convertedPoints,
+  monthlyCoins,
+  monthlyRuleSentence,
   nextConversion,
   progressFraction,
   rateSentence,
@@ -153,6 +155,8 @@ function CoinsBand({ walletCheck }: { walletCheck: WalletCheck }) {
   const { coins, standing } = all.data;
   const allTime = standing.points ?? 0;
   const wallet = walletLine(coins.wallet, walletCheck);
+  // The monthly rule (amplify-api V043); an older Backend answers the block rule.
+  const monthly = monthlyCoins(coins);
   return (
     <Box
       component="section"
@@ -185,35 +189,68 @@ function CoinsBand({ walletCheck }: { walletCheck: WalletCheck }) {
           )}
         </Box>
       </Box>
-      <Box>
-        {coinsReady(coins) > 0 && (
+      {monthly ? (
+        <Box>
           <Typography sx={{ fontWeight: 700, mb: 0.5 }}>
-            {coinsText(coinsReady(coins))} ready · {readyWhen(coins.walletsEnabled).toLowerCase()}
+            {monthly.reached
+              ? `${coinsText(monthly.coins)} so far this month`
+              : `${num(monthly.monthPoints)} of ${num(monthly.threshold)} points this month`}
           </Typography>
-        )}
-        <Typography sx={{ fontWeight: coinsReady(coins) > 0 ? 400 : 700, mb: 1 }}>
-          {num(coins.pointsTowardNext)} of {num(coins.blockPoints)} points toward{" "}
-          {coinsReady(coins) > 0 ? "more" : `your next ${coinsText(coins.blockCoins)}`}
-        </Typography>
-        <LinearProgress
-          variant="determinate"
-          color="warning"
-          value={Math.round(progressFraction(coins.pointsTowardNext, coins.blockPoints) * 100)}
-          aria-label="Progress to your next Coins"
-          sx={{ height: 10, borderRadius: 5 }}
-        />
-        <Typography variant="body2" sx={{ color: "warning.dark", mt: 1 }}>
-          {rateSentence(coins.blockPoints, coins.blockCoins)}
-        </Typography>
-      </Box>
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            {monthly.reached
+              ? "You've reached this month's target: all of this month's points become Coins."
+              : `${num(monthly.toGo)} more this month and all of this month's points become Coins.`}
+          </Typography>
+          <LinearProgress
+            variant="determinate"
+            color="warning"
+            value={Math.round(progressFraction(monthly.monthPoints, monthly.threshold) * 100)}
+            aria-label="Progress to this month's Coins"
+            sx={{ height: 10, borderRadius: 5 }}
+          />
+          <Typography variant="body2" sx={{ color: "warning.dark", mt: 1 }}>
+            {monthlyRuleSentence(monthly.threshold, coins.blockPoints, coins.blockCoins, monthly.conversionDay)}
+          </Typography>
+        </Box>
+      ) : (
+        <Box>
+          {coinsReady(coins) > 0 && (
+            <Typography sx={{ fontWeight: 700, mb: 0.5 }}>
+              {coinsText(coinsReady(coins))} ready · {readyWhen(coins.walletsEnabled).toLowerCase()}
+            </Typography>
+          )}
+          <Typography sx={{ fontWeight: coinsReady(coins) > 0 ? 400 : 700, mb: 1 }}>
+            {num(coins.pointsTowardNext)} of {num(coins.blockPoints)} points toward{" "}
+            {coinsReady(coins) > 0 ? "more" : `your next ${coinsText(coins.blockCoins)}`}
+          </Typography>
+          <LinearProgress
+            variant="determinate"
+            color="warning"
+            value={Math.round(progressFraction(coins.pointsTowardNext, coins.blockPoints) * 100)}
+            aria-label="Progress to your next Coins"
+            sx={{ height: 10, borderRadius: 5 }}
+          />
+          <Typography variant="body2" sx={{ color: "warning.dark", mt: 1 }}>
+            {rateSentence(coins.blockPoints, coins.blockCoins)}
+          </Typography>
+        </Box>
+      )}
       <Box component="dl" sx={{ m: 0, display: "flex", flexDirection: "column", gap: 0.75 }}>
         <Fact label="All-time points" value={num(allTime)} />
         {/* From the API; the subtraction counted points waiting for the PO team as converted. */}
         <Fact label="Converted to Coins" value={num(coins.convertedPoints ?? convertedPoints(allTime, coins.heldPoints, coins.carryPoints))} />
         {/* Only while wallets are on: until then no conversion runs, so a date would be a promise nothing keeps. */}
         {coins.walletsEnabled && (
-          <Fact label="Next conversion" value={shortDate(nextConversion(coins.schedule).toISOString())} />
+          <Fact
+            label="Next conversion"
+            value={
+              monthly?.convertsOn
+                ? utcDayShort(monthly.convertsOn)
+                : shortDate(nextConversion(coins.schedule).toISOString())
+            }
+          />
         )}
+        {monthly && monthly.expiredPoints > 0 && <Fact label="Not converted (closed months)" value={num(monthly.expiredPoints)} />}
       </Box>
     </Box>
   );
@@ -394,7 +431,9 @@ function StatusCell({ status }: { status: ActivityStatus | "PENDING_CLAIM" | "DE
   if (status === null) return null;
   if (status === "PENDING_CLAIM") return <SoftPill>{OWN_POST_STATUS_LABELS.PENDING}</SoftPill>;
   if (status === "DECLINED") return <PlainStatus muted>{OWN_POST_STATUS_LABELS.REJECTED}</PlainStatus>;
-  if (status === "PAID" || status === "ACTION_REQUIRED") return <SoftPill>{ACTIVITY_STATUS_LABELS[status]}</SoftPill>;
+  if (status === "PAID" || status === "EARLIER_PAID" || status === "ACTION_REQUIRED") {
+    return <SoftPill>{ACTIVITY_STATUS_LABELS[status]}</SoftPill>;
+  }
   return <PlainStatus muted={status !== "HELD"}>{ACTIVITY_STATUS_LABELS[status]}</PlainStatus>;
 }
 

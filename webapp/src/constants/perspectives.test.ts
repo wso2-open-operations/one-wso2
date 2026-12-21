@@ -24,10 +24,10 @@ type Perspectives = typeof import("./perspectives");
 
 async function load(
   preview: {
-    quickquote?: boolean;
+    quickquote?: boolean | "preview";
     nda?: boolean;
-    flightDeck?: boolean;
-    salesDashboard?: boolean;
+    flightDeck?: boolean | "preview";
+    salesDashboard?: boolean | "preview";
   } = {},
 ): Promise<Perspectives> {
   vi.resetModules();
@@ -387,6 +387,88 @@ describe("The Sales rail across the `flightDeck` and `salesDashboard` flags", ()
       "sales-pitstop",
       "sec-app-cado2",
     ]);
+  });
+});
+
+describe("The Sales rail with a flag set to \"preview\"", () => {
+  type Membership = "member" | "non-member" | "unresolved";
+
+  /** The registry, with the signed-in person's Sales preview membership recorded. */
+  async function loadAs(preview: Parameters<typeof load>[0], membership: Membership) {
+    const perspectives = await load(preview);
+    const store = await import("@config/salesPreview");
+    store.setSalesPreviewMembership(membership === "unresolved" ? null : { sub: "user-1", member: membership === "member" });
+    return { perspectives, store };
+  }
+  const allIdsOf = (perspectives: Perspectives) =>
+    (perspectives.findPerspectiveByKey("sales")?.sections ?? []).flatMap((s) => [s.id, ...(s.children ?? []).map((c) => c.id)]);
+
+  it("shows the Overview to a member of the preview group", async () => {
+    const { perspectives } = await loadAs({ salesDashboard: "preview" }, "member");
+    expect(allIdsOf(perspectives)[0]).toBe("sales-dashboard");
+  });
+
+  it.each<Membership>(["non-member", "unresolved"])("keeps the rail as it was for a %s", async (membership) => {
+    const { perspectives } = await loadAs({ salesDashboard: "preview", flightDeck: "preview" }, membership);
+    expect(perspectives.findPerspectiveByKey("sales")?.sections?.map((s) => s.id)).toEqual([
+      "sales-deals",
+      "sales-echo",
+      "sales-pitstop",
+    ]);
+  });
+
+  it("follows the membership once it is known, without reloading the registry", async () => {
+    const { perspectives, store } = await loadAs({ flightDeck: "preview" }, "unresolved");
+    expect(allIdsOf(perspectives)).not.toContain("sales-flight-deck");
+    store.setSalesPreviewMembership({ sub: "user-1", member: true });
+    expect(allIdsOf(perspectives)).toContain("sales-flight-deck");
+    expect(allIdsOf(perspectives)).not.toContain("sales-pitstop");
+  });
+
+  it("keeps one array per combination of flags, so the rail is not rebuilt on every render", async () => {
+    const { perspectives } = await loadAs({ flightDeck: "preview" }, "member");
+    const sales = perspectives.findPerspectiveByKey("sales");
+    expect(sales?.sections).toBe(sales?.sections);
+  });
+
+  // The badge map and the rail must agree, in both directions. For each feature: what its flag adds
+  // to the rail (the member's rail minus the non-member's), less the rows inside a group the table
+  // lists by its own id, is exactly its railIds. So a row that appears only with the flag on but is
+  // missing from the table fails, and so does a table entry the rail never shows.
+  it("has, for every Sales preview feature, exactly the rail ids its flag adds in SALES_PREVIEW_SURFACES", async () => {
+    const { SALES_PREVIEW_SURFACES } = await import("@components/preview-badge/salesPreviewSurfaces");
+    const features = Object.keys(SALES_PREVIEW_SURFACES) as (keyof typeof SALES_PREVIEW_SURFACES)[];
+    expect(features.length).toBeGreaterThan(0);
+    for (const feature of features) {
+      const member = await loadAs({ [feature]: "preview" }, "member");
+      const outsider = await loadAs({ [feature]: "preview" }, "non-member");
+      const railIds = SALES_PREVIEW_SURFACES[feature].railIds;
+
+      const outsiderIds = new Set(allIdsOf(outsider.perspectives));
+      const added = allIdsOf(member.perspectives).filter((id) => !outsiderIds.has(id));
+      const sections = member.perspectives.findPerspectiveByKey("sales")?.sections ?? [];
+      const insideListedGroups = new Set(
+        sections.filter((s) => railIds.includes(s.id)).flatMap((s) => (s.children ?? []).map((c) => c.id)),
+      );
+      const top = added.filter((id) => !insideListedGroups.has(id));
+      expect([...top].sort(), feature).toEqual([...railIds].sort());
+    }
+  });
+
+  it("builds a different Sales rail when any flag that has rail rows flips", async () => {
+    const { SALES_PREVIEW_SURFACES } = await import("@components/preview-badge/salesPreviewSurfaces");
+    const features = (Object.keys(SALES_PREVIEW_SURFACES) as (keyof typeof SALES_PREVIEW_SURFACES)[]).filter(
+      (feature) => SALES_PREVIEW_SURFACES[feature].railIds.length > 0,
+    );
+    expect(features.length).toBeGreaterThan(0);
+    for (const feature of features) {
+      const { perspectives, store } = await loadAs({ [feature]: "preview" }, "unresolved");
+      const closed = perspectives.findPerspectiveByKey("sales")?.sections;
+      store.setSalesPreviewMembership({ sub: "user-1", member: true });
+      const open = perspectives.findPerspectiveByKey("sales")?.sections;
+      expect(open, feature).not.toBe(closed);
+      expect(open?.map((s) => s.id), feature).not.toEqual(closed?.map((s) => s.id));
+    }
   });
 });
 

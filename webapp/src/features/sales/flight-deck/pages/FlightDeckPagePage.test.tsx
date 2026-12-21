@@ -244,7 +244,7 @@ describe("a Flight Deck page", () => {
   it("styles a section's title and description the way an admin chose", () => {
     mocks.sections = ready([section(1, { title: "Decks", description: "All the decks", customSectionTheme: { title: { color: "#ff0000", fontStyle: "italic" }, description: { color: "#00ff00", fontWeight: "bolder" } } })]);
     renderPage();
-    expect(screen.getByText("Decks", { selector: "h2" })).toHaveStyle({ color: "#ff0000", fontStyle: "italic" });
+    expect(screen.getByRole("heading", { level: 2, name: "Decks" })).toHaveStyle({ color: "#ff0000", fontStyle: "italic" });
     expect(screen.getByText("All the decks")).toHaveStyle({ color: "#00ff00", fontWeight: "bold" });
   });
 

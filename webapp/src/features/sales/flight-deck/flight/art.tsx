@@ -180,9 +180,12 @@ const flicker = keyframes`
   50%      { opacity: 1; }
 `;
 
-export type Scene = "sunset" | "formation" | "radar" | "deck" | "hud" | "climb" | "launch" | "break";
+export type Scene = "sunset" | "formation" | "radar" | "deck" | "hud" | "climb" | "launch" | "break" | "choreo";
+/** The flight pictures a card or page is given automatically. The Choreo Labs picture is never one of them; an admin chooses it. */
 export const SCENES: Scene[] = ["sunset", "formation", "radar", "deck", "hud", "climb", "launch", "break"];
-export const SCENE_NAME: Record<Scene, string> = { sunset: "Carrier at sunset", formation: "Formation", radar: "Radar", deck: "Flight deck", hud: "Heads-up display", climb: "Climb", launch: "Night launch", break: "Break turn" };
+/** Every picture an admin can choose from the image library. */
+export const PICKABLE_SCENES: Scene[] = [...SCENES, "choreo"];
+export const SCENE_NAME: Record<Scene, string> = { sunset: "Carrier at sunset", formation: "Formation", radar: "Radar", deck: "Flight deck", hud: "Heads-up display", climb: "Climb", launch: "Night launch", break: "Break turn", choreo: "Choreo Labs" };
 
 function hash(key: string) {
   let h = 0;
@@ -198,8 +201,20 @@ export function sceneFor(key: string): Scene {
  * A full-bleed scene. `motion` lets jets drift, clouds pass and the radar sweep (off with reduced motion);
  * `burnerHot` brightens the afterburner; `pick` chooses between a scene's photo variants.
  */
+/** The Choreo Labs logo and the Flight Deck label on a black background. Any size: it is drawn, not a photo. */
+function ChoreoScene({ height }: { height: number | string }) {
+  return (
+    <Box aria-hidden sx={{ position: "absolute", inset: 0, height, bgcolor: "#000", containerType: "size", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+      {/* The spacing is on the children: a container unit on the scene itself would be measured against its parent, not the scene. */}
+      <Box component="img" src={`${import.meta.env.BASE_URL}flight-deck/wingman/choreo-labs-logo.png`} alt="" sx={{ width: "52cqw", maxWidth: 260, height: "auto", display: "block", mb: "2cqh" }} />
+      <Box component="span" sx={{ color: "#fff", fontWeight: 600, fontSize: "clamp(7px, 7cqw, 20px)", lineHeight: 1, mt: "2cqh" }}>Flight Deck</Box>
+    </Box>
+  );
+}
+
 export function FlightScene({ scene, accent = "orange", motion = false, height = "100%", pick }: { scene: Scene; accent?: Accent; motion?: boolean; height?: number | string; pick?: string }) {
   const id = useId().replace(/:/g, "");
+  if (scene === "choreo") return <ChoreoScene height={height} />;
   const [a, b] = ACCENT[accent];
   const photos = SCENE_PHOTOS[scene];
   // Keyed by the photo, so a card shown another picture starts again from the blurred copy.

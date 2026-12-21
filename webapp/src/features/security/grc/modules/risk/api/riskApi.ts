@@ -445,6 +445,7 @@ export interface CreateAssessmentPayload {
   implementation_date?: string;
   assigner_id?: number;
   action_owner_id?: number;
+  treatment_strategy?: string;
   // Residual counterpart to buildCreateRiskPayload's ai_likelihood_suggestion
   // (Gross). The Reassess dialog's "Suggest Likelihood" button fills it, and it
   // is sent only while the risk's inputs still match what the suggestion was

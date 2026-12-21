@@ -37,7 +37,18 @@ export const VISUALLY_HIDDEN_SX = {
   whiteSpace: "nowrap",
 } as const;
 
-/** The size and shape of the Chip a badge is drawn in. A one-character badge is a circle. */
+/** An `info` badge: outlined and neutral, over the filled colour the Chip is given. */
+const INFO_TONE_SX = {
+  bgcolor: "transparent",
+  color: "text.secondary",
+  border: 1,
+  borderColor: "divider",
+} as const;
+
+/**
+ * The size, shape and tone of the Chip a badge is drawn in. A one-character badge is a circle; an
+ * `info` badge is outlined and neutral.
+ */
 export function screenBadgePillSx(badge: ScreenBadge) {
   return {
     flexShrink: 0,
@@ -45,6 +56,7 @@ export function screenBadgePillSx(badge: ScreenBadge) {
     fontSize: BADGE_FONT_SIZE,
     fontWeight: 600,
     ...(badge.label.length === 1 && { width: BADGE_HEIGHT, "& .MuiChip-label": { px: 0 } }),
+    ...(badge.tone === "info" && INFO_TONE_SX),
   };
 }
 

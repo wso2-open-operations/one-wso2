@@ -413,7 +413,7 @@ describe("writing a section with the AI", () => {
       expect(within(dialog).queryByRole("checkbox", { name: /Show the sources/ })).not.toBeInTheDocument();
       expect(within(dialog).getByRole("combobox", { name: "How should it be shown?" })).toHaveTextContent("Contents only (no AI)");
       await userEvent.click(within(dialog).getByRole("combobox", { name: "How should it be shown?" }));
-      expect(screen.queryByRole("option", { name: "Text" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("option", { name: "Written text" })).not.toBeInTheDocument();
     });
 
     it("keeps an AI section an AI section: its formats do not include contents only", async () => {
@@ -480,7 +480,7 @@ describe("writing a section with the AI", () => {
 describe("the format, the instruction and the sources", () => {
   it("says how the section is shown", () => {
     show(section({ format: "cards-flip" }));
-    expect(screen.getByText("Cards that flip")).toBeInTheDocument();
+    expect(screen.getByText("Flip cards")).toBeInTheDocument();
   });
 
   it("shows the instruction it was written with", () => {

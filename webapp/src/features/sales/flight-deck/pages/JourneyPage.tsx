@@ -33,6 +33,7 @@ import MaterialsDialog from "../journey/MaterialsDialog";
 import ProductContent from "../journey/ProductContent";
 import SectionDialog from "../journey/SectionDialog";
 import StageDialog from "../journey/StageDialog";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 const NODE = 30;
 
@@ -222,7 +223,7 @@ function JourneyPageBody() {
             <Box sx={{ display: "flex", alignItems: "baseline", gap: 2 }}>
               <Typography aria-hidden className="hud-num" sx={{ fontSize: { xs: 56, md: 96 }, lineHeight: 0.9, color: "transparent", WebkitTextStroke: `1.5px ${FLIGHT.burner}`, fontFamily: HUD_MONO }}>{current.number || index + 1}</Typography>
               <Box>
-                <Typography component="h1" sx={{ fontSize: { xs: 26, md: 40 }, lineHeight: 1.05 }}>{current.title}</Typography>
+                <Typography component="h1" sx={{ fontSize: { xs: 26, md: 40 }, lineHeight: 1.05 }}>{current.title}<PreviewBadge feature="salesJourney" /></Typography>
                 <DeckStripe />
               </Box>
             </Box>

@@ -20,6 +20,7 @@ import { BACKEND_BASE_URL } from "@features/security/grc/shim/apiConfig";
 import { trailQueryKey } from "@features/security/grc/modules/audit/api/useGetTrail";
 import { controlsQueryKey } from "@features/security/grc/modules/audit/api/useGetControls";
 import { populationQueryKey } from "@features/security/grc/modules/audit/api/useGetPopulation";
+import { commentsQueryKey } from "@features/security/grc/modules/audit/api/useComments";
 import { extractErrorMessage } from "@features/security/grc/modules/audit/api/apiError";
 
 interface DecisionPayload {
@@ -53,6 +54,8 @@ export function usePopulationReview() {
       void queryClient.invalidateQueries({ queryKey: controlsQueryKey(auditId) });
       void queryClient.invalidateQueries({ queryKey: trailQueryKey(auditId, controlId) });
       void queryClient.invalidateQueries({ queryKey: populationQueryKey(auditId, controlId) });
+      // A rejection also posts its reason into the comment thread.
+      void queryClient.invalidateQueries({ queryKey: commentsQueryKey(auditId, controlId) });
     },
   });
 }

@@ -65,11 +65,11 @@ describe("useIndexFailures", () => {
 describe("useIndexStatus", () => {
   it("asks with the filters and page, and reads the answer", async () => {
     http.get.mockResolvedValue({ items: [{ contentId: 5, description: "A", contentType: "lms", contentSubtype: null, contentLink: "https://example.com", routePath: "", contentHidden: false, pageHidden: true, status: "failed", failureReason: "Why" }, { contentId: 6, status: "odd" }], page: 2, totalPages: 4, totalCount: 70, countIsApproximate: true, running: true });
-    const { result } = renderHook(() => useIndexStatus({ contentType: "external", contentSubtype: "pdf", status: "failed", visibility: "hidden", page: 2, count: 20 }), { wrapper: wrapper() });
+    const { result } = renderHook(() => useIndexStatus({ contentType: "external", contentSubtype: "pdf", status: "failed", visibility: "hidden", sort: "newest", page: 2, count: 20 }), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.data).toBeDefined());
     const url = http.get.mock.calls[http.get.mock.calls.length - 1][0] as string;
     expect(url).toMatch(/\/smart-search\/backfill-status\?/);
-    for (const part of ["page=2", "count=20", "contentType=external", "contentSubtype=pdf", "status=failed", "visibility=hidden"]) expect(url).toContain(part);
+    for (const part of ["page=2", "count=20", "contentType=external", "contentSubtype=pdf", "status=failed", "visibility=hidden", "sort=newest"]) expect(url).toContain(part);
     expect(result.current.data).toMatchObject({ page: 2, totalPages: 4, totalCount: 70, countIsApproximate: true, running: true });
     expect(result.current.data?.items[0]).toMatchObject({ contentId: 5, status: "failed", failureReason: "Why", contentHidden: false, pageHidden: true });
     expect(result.current.data?.items[1]).toMatchObject({ contentId: 6, status: "not_started", contentSubtype: null, contentHidden: false, pageHidden: false });
@@ -77,13 +77,14 @@ describe("useIndexStatus", () => {
 
   it("leaves filters that are empty out of the address", async () => {
     http.get.mockResolvedValue({ items: [] });
-    const { result } = renderHook(() => useIndexStatus({ contentType: "", contentSubtype: "", status: "", visibility: "", page: 1, count: 20 }), { wrapper: wrapper() });
+    const { result } = renderHook(() => useIndexStatus({ contentType: "", contentSubtype: "", status: "", visibility: "", sort: "", page: 1, count: 20 }), { wrapper: wrapper() });
     await waitFor(() => expect(result.current.data).toBeDefined());
     const url = http.get.mock.calls[http.get.mock.calls.length - 1][0] as string;
     expect(url).not.toContain("contentType=");
     expect(url).not.toContain("contentSubtype=");
     expect(url).not.toContain("status=");
     expect(url).not.toContain("visibility=");
+    expect(url).not.toContain("sort=");
     expect(result.current.data).toMatchObject({ items: [], page: 1, totalPages: 1, totalCount: 0, countIsApproximate: false, running: false });
   });
 });

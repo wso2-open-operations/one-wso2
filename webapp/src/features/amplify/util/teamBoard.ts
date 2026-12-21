@@ -14,12 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { AmplifyGrant, GroupBoardEntry } from "../api/amplifyTypes";
+import type { AmplifyGrant } from "../api/amplifyTypes";
 
 /** Who may look at any team's board: the PO team and admins, the grants amplify-api checks on `?team=`. */
 export const ANY_TEAM_BOARD_GRANTS: readonly AmplifyGrant[] = ["CAN_ADJUST_POINTS", "CAN_ADMIN"];
-
-/** A team in the picker: its name, and its business unit when the directory has one. */
-export function teamOptionLabel(team: Pick<GroupBoardEntry, "name" | "businessUnit">): string {
-  return team.businessUnit ? `${team.name} (${team.businessUnit})` : team.name;
-}

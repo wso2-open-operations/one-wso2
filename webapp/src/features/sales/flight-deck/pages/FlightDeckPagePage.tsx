@@ -45,6 +45,7 @@ import { deepLinkFrom } from "../util/deepLink";
 import { cssOf, hasStyle } from "../util/pageStyle";
 import { findRoute, flattenRoutes, isProductPage, normalPath, visibleChildren } from "../util/routeTree";
 import { withFlightScope } from "../flight/FlightScope";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 function Unavailable({ text }: { text: string }) {
   return (
@@ -237,7 +238,7 @@ function PageScreen() {
             )
           }
         >
-          {isPreviewEnabled("aiSalesJourney") && route && isProductPage(routes.data, route.routeId) && <ProductViewToggle active="content" journeyTo={journeyPath(route.path)} contentTo={flightDeckPagePath(route.path)} />}
+          {isPreviewEnabled("aiSalesJourney") && route && isProductPage(routes.data, route.routeId) && <Box sx={{ display: "flex", alignItems: "center" }}><ProductViewToggle active="content" journeyTo={journeyPath(route.path)} contentTo={flightDeckPagePath(route.path)} /><PreviewBadge feature="aiSalesJourney" /></Box>}
           {details.data?.description?.trim() && <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)", overflowWrap: "anywhere" }} style={cssOf(details.data.customPageTheme?.description)}>{details.data.description.trim()}</Typography>}
         </HeroFrame>
       )}

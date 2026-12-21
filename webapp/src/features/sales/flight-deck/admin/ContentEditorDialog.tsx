@@ -35,7 +35,7 @@ import { usePageSections, useRoutes } from "../api/useFlightDeckPages";
 import { useTags } from "../api/useLibrary";
 import type { AdminContentRow } from "../api/flightDeckTypes";
 import { flattenRoutes } from "../util/routeTree";
-import { BLANK_FORM, CONTENT_TYPES, createPayload, formFromRow, LINK_KINDS, needsTranscript, TILE, TITLE_MAX_LENGTH, updatePayload, validateForm, type ContentForm } from "./contentForm";
+import { BLANK_FORM, CONTENT_TYPES, createPayload, formFromRow, allowsOptionalTranscript, hasTranscriptField, LINK_KINDS, needsTranscript, TILE, TITLE_MAX_LENGTH, updatePayload, validateForm, type ContentForm } from "./contentForm";
 import { matchLabels } from "./pageAdmin";
 import PicturePicker from "./PicturePicker";
 import RichNoteField from "./RichNoteField";
@@ -44,8 +44,13 @@ import TagsField from "./TagsField";
 import { serverReason } from "./serverReason";
 import { useCreateContent, useTranscriptLink, useUpdateContent } from "./useAdminContent";
 
-const transcriptHelp = (type: string) =>
-  type === "external" ? "A Google Doc with the video's transcript. Used only so Smart Search can find the video; never shown to anyone." : "A Google Doc describing this material. Used only so Smart Search can find it; never shown to anyone.";
+const transcriptLabel = (type: string, subtype: string) =>
+  allowsOptionalTranscript(type, subtype) ? "Transcript link (Google Doc, optional)" : type === "external" ? "Video transcript (Google Doc)" : "Material info link (Google Doc)";
+
+const transcriptHelp = (type: string, subtype: string) =>
+  allowsOptionalTranscript(type, subtype)
+    ? "Only if Smart Search can't read this web page, such as a private or internal site. A Google Doc with the page's text, used only for search and never shown to anyone."
+    : type === "external" ? "A Google Doc with the video's transcript. Used only so Smart Search can find the video; never shown to anyone." : "A Google Doc describing this material. Used only so Smart Search can find it; never shown to anyone.";
 
 type ContentEditorProps = { row: AdminContentRow | null; open: boolean; onClose: () => void; onDone: (message: string) => void; /** For a new content that goes to one fixed place (Essentials): no page or section is asked for. */ fixedSection?: { id: number; label: string }; /** For a new link tile on one fixed page: no page or section is asked for. */ fixedPage?: { path: string; label: string } };
 
@@ -80,21 +85,42 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
   const tags = useTags();
   const create = useCreateContent();
   const update = useUpdateContent();
-  const transcript = useTranscriptLink(row?.contentId ?? null, open && mode === "edit" && !isTile && needsTranscript(form.contentType, form.contentSubtype));
+  const transcript = useTranscriptLink(row?.contentId ?? null, open && mode === "edit" && !isTile && hasTranscriptField(form.contentType, form.contentSubtype));
 
-  const transcriptApplies = !isTile && needsTranscript(form.contentType, form.contentSubtype) && !(mode === "edit" && transcript.data === null);
-  const fetchedTranscript = transcript.data ?? "";
+  const transcriptApplies = !isTile && hasTranscriptField(form.contentType, form.contentSubtype) && !(mode === "edit" && transcript.data === null);
+  // A transcript that belonged to a video, course or record is not carried over to a web page: it described something else.
+  const savedKind = row ? formFromRow(row) : null;
+  const carriedOver = savedKind !== null && needsTranscript(savedKind.contentType, savedKind.contentSubtype) && !needsTranscript(form.contentType, form.contentSubtype);
+  // The other way round: a web page's stand-in document described that page, so a video, course or record starts with none and one is chosen for it.
+  const startsFresh = savedKind !== null && !needsTranscript(savedKind.contentType, savedKind.contentSubtype) && needsTranscript(form.contentType, form.contentSubtype);
+  const fetchedTranscript = carriedOver || startsFresh ? "" : (transcript.data ?? "");
   const effective: ContentForm = { ...form, transcriptLink: typedTranscript ?? fetchedTranscript };
   const unchanged = mode === "edit" && row ? { contentLink: row.contentLink ?? "", transcriptLink: fetchedTranscript, thumbnail: row.thumbnail ?? "" } : undefined;
   const errors = showErrors ? validateForm(effective, mode, isTile || effective.where === TILE, placed, unchanged) : {};
   const page = pages.find((p) => p.path === form.pagePath);
   const tile = mode === "add" && form.where === TILE;
-  const change = row ? updatePayload(row, fetchedTranscript, effective) : null;
-  const waiting = mode === "edit" && transcriptApplies && (transcript.isPending || transcript.isError);
+  const basicChange = row ? updatePayload(row, fetchedTranscript, effective) : null;
+  // A video's transcript is dropped on the way to a web page: said outright (or the one typed since), so it never depends on the backend noticing.
+  const change = basicChange && carriedOver && hasTranscriptField(form.contentType, form.contentSubtype) ? { ...basicChange, transcriptLink: effective.transcriptLink.trim() } : basicChange;
+  // Only the material that needs one waits for it: a web page can be saved without it, and then never sends it.
+  const waiting = mode === "edit" && transcriptApplies && needsTranscript(form.contentType, form.contentSubtype) && !startsFresh && (transcript.isPending || transcript.isError);
+  const linkChanged = form.contentLink.trim() !== (row?.contentLink ?? "").trim();
+  // While the saved transcript of a web page is still loading, its link isn't changed: it may have one. If the load failed, the save goes ahead
+  // and the server refuses a changed link when there is a transcript, in words the admin sees.
+  const transcriptLoading = mode === "edit" && !isTile && allowsOptionalTranscript(form.contentType, form.contentSubtype) && savedKind !== null && !needsTranscript(savedKind.contentType, savedKind.contentSubtype)
+    && transcript.isPending && effective.transcriptLink.trim() === "" && linkChanged;
+  // Nothing typed yet for the new kind: the server would keep the web page's old document, so the admin has to choose one here.
+  const needsPick = mode === "edit" && startsFresh && transcriptApplies && effective.transcriptLink.trim() === "";
   const busy = create.isPending || update.isPending || tagPending;
-  const canSave = !busy && !waiting && (mode === "add" || change !== null);
+  const canSave = !busy && !waiting && !transcriptLoading && !needsPick && (mode === "add" || change !== null);
 
   const set = (patch: Partial<ContentForm>) => setForm((f) => ({ ...f, ...patch }));
+  // Choosing another kind. What was typed for one side (needs a transcript, or doesn't) is dropped when the item moves to the other: it described something else.
+  const changeKind = (patch: Partial<ContentForm>) => {
+    const next = { ...form, ...patch };
+    if (needsTranscript(form.contentType, form.contentSubtype) !== needsTranscript(next.contentType, next.contentSubtype)) setTypedTranscript(null);
+    set(patch);
+  };
 
   const save = async () => {
     if (tagPending) return;
@@ -171,11 +197,11 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
           {!isTile && !tile && (
             <>
               <Stack direction="row" spacing={2}>
-                <TextField select size="small" label="Type" value={form.contentType} onChange={(e) => set({ contentType: e.target.value })} fullWidth>
+                <TextField select size="small" label="Type" value={form.contentType} onChange={(e) => changeKind({ contentType: e.target.value })} fullWidth>
                   {CONTENT_TYPES.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
                 </TextField>
                 {form.contentType === "external" && (
-                  <TextField select size="small" label="Kind of link" value={form.contentSubtype} onChange={(e) => set({ contentSubtype: e.target.value })} fullWidth>
+                  <TextField select size="small" label="Kind of link" value={form.contentSubtype} onChange={(e) => changeKind({ contentSubtype: e.target.value })} fullWidth>
                     {LINK_KINDS.map((k) => <MenuItem key={k.value} value={k.value}>{k.label}</MenuItem>)}
                   </TextField>
                 )}
@@ -183,13 +209,13 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
               {transcriptApplies && (
                 <TextField
                   size="small"
-                  label={form.contentType === "external" ? "Video transcript (Google Doc)" : "Material info link (Google Doc)"}
+                  label={transcriptLabel(form.contentType, form.contentSubtype)}
                   value={typedTranscript ?? fetchedTranscript}
                   onChange={(e) => setTypedTranscript(e.target.value)}
                   error={Boolean(errors.transcriptLink)}
-                  helperText={errors.transcriptLink ?? (transcript.isPending && mode === "edit" ? "Loading…" : transcript.isError ? "Couldn't load the current one." : transcriptHelp(form.contentType))}
+                  helperText={errors.transcriptLink ?? (needsPick ? "Add the Google Doc for this one. The web page's document isn't carried over." : transcript.isPending && mode === "edit" && !startsFresh ? "Loading…" : transcript.isError && !startsFresh ? "Couldn't load the current one." : transcriptHelp(form.contentType, form.contentSubtype))}
                   placeholder="https://docs.google.com/…"
-                  disabled={mode === "edit" && transcript.isPending}
+                  disabled={mode === "edit" && transcript.isPending && !startsFresh}
                 />
               )}
               <PicturePicker value={form.thumbnail} error={errors.thumbnail} onChange={(thumbnail) => set({ thumbnail })} />
@@ -205,8 +231,8 @@ function ContentEditorSession({ row, open, onClose, onDone, fixedSection, fixedP
           {mode === "edit" && (
             <FormControlLabel control={<Checkbox checked={form.verify} onChange={(e) => set({ verify: e.target.checked })} />} label="Mark as verified: I checked it is still right" />
           )}
-          {mode === "edit" && transcriptApplies && transcript.isError && (
-            <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void transcript.refetch()}>Retry</Button>}>Couldn&apos;t load the current stand-in document, so this can&apos;t be saved yet.</Alert>
+          {mode === "edit" && transcriptApplies && transcript.isError && !startsFresh && (
+            <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => void transcript.refetch()}>Retry</Button>}>{needsTranscript(form.contentType, form.contentSubtype) ? "Couldn't load the current stand-in document, so this can't be saved yet." : carriedOver ? "Couldn't load the current transcript. Saving will remove the video's transcript link, unless you type a new one." : linkChanged && typedTranscript === null ? "Couldn't load the current transcript link. If this page has one, saving a new link will ask you to update it too. Retry first if you're not sure." : "Couldn't load the current transcript link. Other changes can still be saved, and the link stays as it is unless you type a new one."}</Alert>
           )}
           {problem && <Alert severity="error">{problem}</Alert>}
           {mode === "edit" && change === null && !problem && <Box component="span" sx={{ typography: "caption", color: "text.secondary" }}>Nothing has changed yet.</Box>}

@@ -253,6 +253,66 @@ describe("Risk Registers — dashboard deep links", () => {
   });
 });
 
+describe("Risk Registers — tab filters", () => {
+  it("keeps the selected filters when switching tabs", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.type(screen.getByPlaceholderText(/search risk code/i), "ASG");
+    await waitFor(() => expect(lastList().get("search")).toBe("ASG"));
+
+    await user.click(screen.getByRole("tab", { name: "Pending Compliance Approval" }));
+
+    await waitFor(() => expect(lastList().get("search")).toBe("ASG"));
+    expect(screen.getByPlaceholderText(/search risk code/i)).toHaveValue("ASG");
+  });
+
+  it("keeps Risk Type between pending tabs and drops it where the filter is hidden", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.click(screen.getByRole("tab", { name: "Pending Risk Owner Approval" }));
+    // The Select's label isn't tied to it, so reach it through its form control.
+    const riskTypeControl = (await screen.findByText("Risk Type", { selector: "label" })).closest<HTMLElement>(
+      ".MuiFormControl-root",
+    )!;
+    await user.click(within(riskTypeControl).getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Updated Risk" }));
+    await waitFor(() => expect(lastList().get("risk_type")).toBe("UPDATED"));
+
+    // Counting requests keeps an assertion from passing on the one made before the click.
+    let before = listRequests().length;
+    await user.click(screen.getByRole("tab", { name: "Pending Compliance Approval" }));
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(before));
+    expect(lastList().get("risk_type")).toBe("UPDATED");
+
+    before = listRequests().length;
+    await user.click(screen.getByRole("tab", { name: "Approved Risks" }));
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(before));
+    expect(lastList().get("risk_type")).toBeNull();
+  });
+
+  it("clears the Status filter on every tab switch", async () => {
+    const user = userEvent.setup();
+    renderAt("");
+    await screen.findByText("2026-ASG-Q2-0001");
+
+    await user.click(screen.getByRole("button", { name: "Filter by Status" }));
+    await user.click(await screen.findByLabelText("Closed"));
+    await waitFor(() => expect(lastList().get("statuses")).toBe("CLOSED"));
+    await user.keyboard("{Escape}");
+
+    // An escalation-scoped tab sends the Status selection as-is, so a stale
+    // value would show up here as `statuses=CLOSED`.
+    const before = listRequests().length;
+    await user.click(screen.getByRole("tab", { name: "Overdue Risks" }));
+    await waitFor(() => expect(listRequests().length).toBeGreaterThan(before));
+    expect(lastList().get("statuses")).toBeNull();
+  });
+});
+
 describe("Risk Registers — Report Download", () => {
   const exportRequests = (): URLSearchParams[] =>
     authFetch.mock.calls

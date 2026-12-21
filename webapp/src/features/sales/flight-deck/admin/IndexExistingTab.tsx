@@ -51,8 +51,10 @@ export default function IndexExistingTab() {
   const retryingFailed = status === "failed";
   const previewing = limitText !== "";
   const pageSize = pageSizeText ? Number(pageSizeText) : STATUS_PAGE_SIZE;
-  const query = useIndexStatus({ contentType, contentSubtype, status: previewing && !retryingFailed ? "not_started" : status, visibility, page, count: pageSize });
-  const raw = query.data;
+  const query = useIndexStatus({ contentType, contentSubtype, status: previewing && !retryingFailed ? "not_started" : status, visibility, sort: previewing ? "oldest" : "newest", page, count: pageSize });
+  // The rows kept from the last request while a new one loads are in another order, so they are never shown as the batch.
+  const previewLoading = previewing && (query.isPlaceholderData || query.isPending);
+  const raw = previewLoading ? undefined : query.data;
   const data = raw ? (previewing ? previewWindow(raw, Number(limitText), pageSize) : raw) : undefined;
   const running = Boolean(data?.running) || (startedAfter !== null && query.dataUpdatedAt <= startedAfter);
   const off = isSmartSearchOff(query.error);
@@ -121,7 +123,7 @@ export default function IndexExistingTab() {
           <TextField size="small" type="number" label="Max to index (optional)" placeholder="All" value={limitText} onChange={(e) => filtered(() => setLimitText(positiveCount(e.target.value)))} sx={{ width: 190 }} slotProps={{ htmlInput: { min: 1 } }} />
           <Box sx={{ flex: 1 }} />
           <Button variant="outlined" startIcon={query.isFetching ? <CircularProgress size={16} color="inherit" /> : <RefreshCwIcon size={16} />} onClick={() => void query.refetch()} disabled={query.isFetching}>Refresh</Button>
-          <Button variant="contained" startIcon={start.isPending ? <CircularProgress size={16} color="inherit" /> : <UploadIcon size={16} />} onClick={() => void indexEverything()} disabled={start.isPending || running || off}>{running ? "Indexing..." : "Index everything"}</Button>
+          <Button variant="contained" startIcon={start.isPending ? <CircularProgress size={16} color="inherit" /> : <UploadIcon size={16} />} onClick={() => void indexEverything()} disabled={start.isPending || running || off || previewLoading}>{running ? "Indexing..." : "Index everything"}</Button>
         </Stack>
       </Card>
 
@@ -130,11 +132,11 @@ export default function IndexExistingTab() {
       {query.isError && !off && <Alert severity="error" sx={{ mb: 2 }}>Couldn&apos;t load the list right now. Please try again in a moment.</Alert>}
       {message && <Alert severity="info" sx={{ mb: 2 }} onClose={() => setMessage(null)}>{message}</Alert>}
       {running && <Alert severity="info" icon={<CircularProgress size={18} />} sx={{ mb: 2 }}>Still indexing - click Refresh to check progress.</Alert>}
-      {previewing && <Alert severity="info" sx={{ mb: 2 }}>{retryingFailed ? `Showing the first ${limitText} failed items - this is what "Index everything" will retry if you click it now.` : `Showing the next ${limitText} items that haven't been indexed yet - this is what "Index everything" will index if you click it now.`}</Alert>}
+      {previewing && !previewLoading && <Alert severity="info" sx={{ mb: 2 }}>{retryingFailed ? `Showing the first ${limitText} failed items - this is what "Index everything" will retry if you click it now.` : `Showing the next ${limitText} items that haven't been indexed yet - this is what "Index everything" will index if you click it now.`}</Alert>}
       {visibility !== "" && <Alert severity="info" sx={{ mb: 2 }}>Hidden means the content is switched off, or the page it is on (or a page above it) is hidden. Published means neither. &quot;Index everything&quot; only acts on items with this visibility.</Alert>}
       {retryingFailed && !previewing && <Alert severity="info" sx={{ mb: 2 }}>&quot;Index everything&quot; will retry every failed item matching the type, subtype and visibility filters. Anything that still can&apos;t be indexed fails again with its reason.</Alert>}
 
-      {query.isPending && !off ? (
+      {(query.isPending || previewLoading) && !off ? (
         <Box aria-busy="true" aria-label="Loading the list">{[0, 1, 2, 3].map((k) => <Skeleton key={k} variant="rectangular" height={64} sx={{ mb: 1, borderRadius: "14px" }} />)}</Box>
       ) : data && data.items.length === 0 && !query.isError && !off ? (
         <Stack sx={{ alignItems: "center", textAlign: "center", py: 6, gap: 1 }}>

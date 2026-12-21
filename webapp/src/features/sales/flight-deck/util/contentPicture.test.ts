@@ -20,6 +20,12 @@ import { embedUrlOf, isValidPictureValue, pictureOf, sceneOfValue, sceneValue } 
 const item = (over: Record<string, unknown>) => ({ contentType: "slides", contentSubtype: null, contentLink: "https://docs.google.com/presentation/d/abc123/edit", thumbnail: null, ...over }) as Parameters<typeof pictureOf>[0];
 
 describe("flight picture values", () => {
+  it("accepts the Choreo Labs picture as a chosen picture", () => {
+    expect(sceneOfValue(sceneValue("choreo"))).toBe("choreo");
+    expect(isValidPictureValue("scene:choreo")).toBe(true);
+    expect(pictureOf(item({ thumbnail: "scene:choreo" }))).toEqual({ kind: "scene", scene: "choreo" });
+  });
+
   it("round trips a scene, and rejects names that don't exist", () => {
     expect(sceneOfValue(sceneValue("radar"))).toBe("radar");
     expect(sceneOfValue("scene:nope")).toBeNull();

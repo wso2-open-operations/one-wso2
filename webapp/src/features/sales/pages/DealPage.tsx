@@ -25,6 +25,7 @@ import { isEchoBackendConfigured, useDeal } from "../meddpicc/api/useMeddpiccDat
 import type { LetterKey } from "../meddpicc/types";
 import { LETTER_KEYS } from "../meddpicc/util/meddpiccFormat";
 import { DEAL_TABS, type DealTab } from "../util/salesPaths";
+import { isNextStepsEnabled } from "../nextSteps/api/useNextSteps";
 
 /**
  * One deal: its MEDDPICC, the AI's proposals with their evidence, and the approval that
@@ -43,7 +44,9 @@ export default function DealPage() {
   const raw = params.get("letter");
   const letter = raw && (LETTER_KEYS as readonly string[]).includes(raw) ? (raw as LetterKey) : null;
   const rawTab = params.get("tab");
-  const tab: DealTab = (DEAL_TABS as readonly string[]).includes(rawTab ?? "") ? (rawTab as DealTab) : "meddpicc";
+  const known = (DEAL_TABS as readonly string[]).includes(rawTab ?? "");
+  // Next steps is gated at its address too: with the flag off, a pasted link opens MEDDPICC.
+  const tab: DealTab = known && (rawTab !== "next-steps" || isNextStepsEnabled()) ? (rawTab as DealTab) : "meddpicc";
   // Only the tab changes: the Letter stays, so the view (keyed by it) keeps its draft.
   const showTab = (next: DealTab) => {
     const nextParams = new URLSearchParams(params);
