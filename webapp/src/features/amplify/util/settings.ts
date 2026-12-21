@@ -20,8 +20,12 @@ import type { AmplifySetting, SettingChange } from "../api/amplifyTypes";
 export const COIN_BLOCK_POINTS = "coin.block_points";
 /** Coins one block becomes. */
 export const COIN_BLOCK_COINS = "coin.block_coins";
-/** How often points convert: MONTHLY, WEEKLY or DAILY. */
+/** How often points converted before the monthly rule: MONTHLY, WEEKLY or DAILY (an older Backend lists it). */
 export const COIN_SCHEDULE = "coin.schedule";
+/** Points a month must reach for its points to become Coins (`/admin/settings` only, the monthly rule). */
+export const COIN_MONTH_THRESHOLD = "coin.month_threshold_points";
+/** Day of the next month (1-28) a month's points convert (`/admin/settings` only). */
+export const COIN_CONVERSION_DAY = "coin.conversion_day";
 /** Whether Coins are sent to wallets (`/admin/settings` only). */
 export const COIN_WALLETS_ENABLED = "coin.wallets_enabled";
 /** "Amplify posting": off stops every "Post it for me" share at once (`/admin/settings` only). */
@@ -30,7 +34,7 @@ export const SHARING_ENABLED = "sharing.enabled";
 export const MAX_POSTS_PER_DAY = "sharing.max_posts_per_day";
 /** LinkedIn posts in any rolling hour, all employees; 0 = off. */
 export const MAX_POSTS_PER_HOUR = "sharing.max_posts_per_hour";
-/** Minutes after a post opens that its reposts are spread over; 0 = off. Amplify Admin shows it in hours. */
+/** Minutes after a post opens that its reposts are spread over; 0 = off. the Amplify settings shows it in hours. */
 export const SPREAD_MINUTES = "sharing.spread_minutes";
 /** Least minutes between two posts of one employee; 0 = off. */
 export const PUBLISH_GAP_MINUTES = "sharing.publish_gap_minutes";
@@ -50,13 +54,79 @@ export const RECHECK_WINDOW_DAYS = "engagement.recheck_window_days";
 export const RECHECK_MAX_PER_RUN = "engagement.recheck_max_per_run";
 /** LinkedIn calls the deletion check may use a UTC day (never above each API's own budget). */
 export const RECHECK_DAILY_BUDGET = "engagement.recheck_daily_call_budget";
-/** The deletion check's number settings, in the order Amplify Admin shows them. */
+/** The deletion check's number settings, in the order the Amplify settings shows them. */
 export const RECHECK_NUMBERS = [RECHECK_INTERVAL, RECHECK_WINDOW_DAYS, RECHECK_MAX_PER_RUN, RECHECK_DAILY_BUDGET] as const;
 /** The "Check every" field, in minutes; it is saved as `@every <n>m`. */
 export const RECHECK_EVERY_MINUTES = "engagement.recheck_schedule#minutes";
 
 /** Own posts one person may submit per UTC day; 0 = no limit. */
 export const OWN_POST_DAILY_LIMIT = "external_share.daily_limit";
+/** Most people or pages one post or one repost's thoughts may tag (ADR-052 amendment 2026-12-14). */
+export const MENTION_MAX_PER_POST = "mention.max_per_post";
+
+/** Posts one person may write in Amplify per week; 0 = no limit (`/po/settings` and `/admin/settings`). */
+export const OWN_POST_WEEKLY_LIMIT = "own_post.weekly_limit";
+/** Fewest characters a post written in Amplify needs; 0 = any length. */
+export const OWN_POST_MIN_LENGTH = "own_post.min_length";
+/** Text every post written in Amplify must include, e.g. a hashtag; empty = none. */
+export const OWN_POST_REQUIRED_TEXT = "own_post.required_text";
+/** Most photos one post written in Amplify may carry; 0 = photos off. */
+export const OWN_POST_MAX_PHOTOS = "own_post.max_photos";
+
+/** Engagement sync (admins): whether reactions, comments and native reposts on page posts are read. */
+export const ENGAGEMENT_SYNC_ENABLED = "engagement.sync_enabled";
+/** When the engagement sync runs (cron or `@every`, at least 15 minutes apart). */
+export const ENGAGEMENT_SCHEDULE = "engagement.schedule";
+/** LinkedIn calls the engagement sync and reach may use a UTC day, together. */
+export const ENGAGEMENT_DAILY_BUDGET = "engagement.daily_call_budget";
+
+/** Reach (admins): whether impressions on employees' reposts are read. */
+export const REACH_ENABLED = "reach.enabled";
+/** When reach is read (cron or `@every`, at least an hour apart). */
+export const REACH_SCHEDULE = "reach.schedule";
+/** How many days back reach reads reposts. */
+export const REACH_WINDOW_DAYS = "reach.window_days";
+
+/** Pre-coin check (admins): how recently a post must have been seen on LinkedIn to convert, in hours. */
+/** Whether shares are checked on LinkedIn before they become Coins (off by default: LinkedIn refuses the read). */
+export const COIN_VERIFICATION_ENABLED = "coin.verification_enabled";
+export const COIN_VERIFY_MAX_AGE = "coin.verify_max_age_hours";
+/** LinkedIn calls the pre-coin check may use a UTC day. */
+export const COIN_VERIFY_BUDGET = "coin.verify_member_daily_call_budget";
+
+/** A schedule the Amplify settings offers: what it saves and how it reads. */
+export interface ScheduleChoice {
+  /** The schedule expression saved to the setting, e.g. `0 * * * *`. */
+  value: string;
+  /** What the choice reads as on the Amplify settings, e.g. "Every hour". */
+  label: string;
+}
+
+/** Engagement sync schedules (amplify-api refuses an `@every` under 15 minutes). Seeded: every 2 hours. */
+export const SYNC_SCHEDULES: readonly ScheduleChoice[] = [
+  { value: "*/15 * * * *", label: "Every 15 minutes" },
+  { value: "*/30 * * * *", label: "Every 30 minutes" },
+  { value: "0 * * * *", label: "Every hour" },
+  { value: "0 */2 * * *", label: "Every 2 hours" },
+  { value: "0 */6 * * *", label: "Every 6 hours" },
+  { value: "0 3 * * *", label: "Once a day (03:00 UTC)" },
+];
+
+/** Reach schedules (at most hourly). Seeded: once a day at 03:30 UTC. */
+export const REACH_SCHEDULES: readonly ScheduleChoice[] = [
+  { value: "0 * * * *", label: "Every hour" },
+  { value: "0 */6 * * *", label: "Every 6 hours" },
+  { value: "30 3 * * *", label: "Once a day (03:30 UTC)" },
+];
+
+/** The choices for a schedule field: the offered ones, plus the saved schedule as it is when it isn't one of them. */
+export function scheduleChoices(choices: readonly ScheduleChoice[], saved: string | null): ScheduleChoice[] {
+  if (saved === null || choices.some((c) => c.value === saved)) return [...choices];
+  return [...choices, { value: saved, label: `Custom: ${saved}` }];
+}
+
+/** Most characters `own_post.required_text` may hold. */
+export const REQUIRED_TEXT_MAX = 100;
 
 /** The range amplify-api accepts for a number setting. */
 export interface SettingRange {
@@ -64,14 +134,17 @@ export interface SettingRange {
   max: number;
 }
 
-/** The ranges of the number settings Amplify Admin edits (amplify-api `EDITABLE_SETTINGS`). */
+/** The ranges of the number settings the Amplify settings edits (amplify-api `EDITABLE_SETTINGS`). */
 export const SETTING_RANGES = {
   [COIN_BLOCK_POINTS]: { min: 1, max: 10_000 },
   /** Coins, at most 2 decimal places: 1 point = 0.01 Coins is 1 point = 0.01 Coins. */
   [COIN_BLOCK_COINS]: { min: 0.01, max: 1000 },
   [COIN_MAX_PER_PERSON]: { min: 1, max: 1_000_000 },
   [COIN_MAX_PER_RUN]: { min: 1, max: 100_000_000 },
+  [COIN_MONTH_THRESHOLD]: { min: 1, max: 100_000 },
+  [COIN_CONVERSION_DAY]: { min: 1, max: 28 },
   [OWN_POST_DAILY_LIMIT]: { min: 0, max: 50 },
+  [MENTION_MAX_PER_POST]: { min: 1, max: 20 },
   [RECHECK_INTERVAL]: { min: 1, max: 10_080 },
   [RECHECK_WINDOW_DAYS]: { min: 1, max: 90 },
   [RECHECK_MAX_PER_RUN]: { min: 1, max: 1000 },
@@ -81,8 +154,15 @@ export const SETTING_RANGES = {
   [MAX_POSTS_PER_DAY]: { min: 0, max: 10_000 },
   [MAX_POSTS_PER_HOUR]: { min: 0, max: 10_000 },
   [PUBLISH_GAP_MINUTES]: { min: 0, max: 1440 },
-  /** In hours, as Amplify Admin shows it: 0 to 24 (`sharing.spread_minutes` allows 0–1440). */
+  /** In hours, as the Amplify settings shows it: 0 to 24 (`sharing.spread_minutes` allows 0–1440). */
   [SPREAD_MINUTES]: { min: 0, max: 24 },
+  [OWN_POST_WEEKLY_LIMIT]: { min: 0, max: 50 },
+  [OWN_POST_MIN_LENGTH]: { min: 0, max: 1000 },
+  [OWN_POST_MAX_PHOTOS]: { min: 0, max: 20 },
+  [ENGAGEMENT_DAILY_BUDGET]: { min: 0, max: 100_000 },
+  [REACH_WINDOW_DAYS]: { min: 1, max: 90 },
+  [COIN_VERIFY_MAX_AGE]: { min: 2, max: 720 },
+  [COIN_VERIFY_BUDGET]: { min: 0, max: 100_000 },
 } as const satisfies Record<string, SettingRange>;
 
 /** The setting with `key`, if the list has it. */
@@ -164,7 +244,7 @@ export function spreadHoursText(minutes: number | null): string {
 
 /**
  * The minutes of an `@every` schedule such as `@every 15m`, `@every 1h` or `@every 1h30m`; null for anything else
- * (a cron expression, seconds), which Amplify Admin then shows as it is and leaves alone.
+ * (a cron expression, seconds), which the Amplify settings then shows as it is and leaves alone.
  */
 export function everyMinutes(schedule: string | null): number | null {
   const m = /^@every\s+(?:(\d{1,3})h)?(?:(\d{1,4})m)?$/.exec(schedule?.trim() ?? "");

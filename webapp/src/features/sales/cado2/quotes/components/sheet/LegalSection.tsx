@@ -59,6 +59,17 @@ const shortName = (email: string | null) => (email ? email.split("@")[0] : "");
  */
 function SpecialTermsWriters({ legal }: { legal: SheetLegal }): JSX.Element | null {
   const [open, setOpen] = useState<"desk" | "am" | null>(null);
+  // D204: the AM had none; Legal added them.
+  if (legal.specialTermsAddedByLegal) {
+    return (
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.75 }}>
+        <Chip size="small" color="warning" variant="outlined" label="Added by Legal" />
+        <Typography variant="caption" color="text.secondary">
+          {shortName(legal.legalSpecialTermsByEmail) || "Legal"} added these during their approval.
+        </Typography>
+      </Stack>
+    );
+  }
   if (legal.specialTermsBy === "AM") return null;
   const by =
     legal.specialTermsBy === "LEGAL"
@@ -132,14 +143,25 @@ export default function LegalSection({ sheet, writing }: { sheet: QuoteSheet; wr
             <Stack spacing={1.5}>
               {sections.blocks.map((b) => (
                 <Box key={b.kind}>
-                  {sections.blocks.length > 1 || b.nonStandard ? (
+                  {sections.blocks.length > 1 || b.nonStandard || legal.changedByLegal[b.kind] ? (
                     <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 0.75, flexWrap: "wrap", rowGap: 0.5 }}>
                       {sections.blocks.length > 1 ? (
                         <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
                           {BLOCK_TITLE[b.kind]}
                         </Typography>
                       ) : null}
-                      {b.nonStandard ? <Chip size="small" variant="outlined" label="Written by Legal" /> : null}
+                      {legal.changedByLegal[b.kind] ? (
+                        // D204: Legal changed the wording after submission.
+                        <Chip
+                          size="small"
+                          color="warning"
+                          variant="outlined"
+                          label="Changed by Legal"
+                          title={b.nonStandard ? "Legal wrote their own terms here" : "Legal put the standard terms back"}
+                        />
+                      ) : b.nonStandard ? (
+                        <Chip size="small" variant="outlined" label="Written by Legal" />
+                      ) : null}
                     </Stack>
                   ) : null}
                   {b.nonStandard && isEmptyLegalText(b.text) ? (

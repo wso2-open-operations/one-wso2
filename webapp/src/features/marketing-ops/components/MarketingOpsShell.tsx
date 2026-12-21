@@ -53,6 +53,7 @@ export default function MarketingOpsShell({
   subtitle,
   hideHeader = false,
   wideSubtitle = false,
+  gated = true,
   children,
 }: {
   // Which operation this screen belongs to — informational, not decorative: the
@@ -74,11 +75,14 @@ export default function MarketingOpsShell({
   hideHeader?: boolean;
   // Let a long subtitle use the page's width instead of wrapping at 70 characters.
   wideSubtitle?: boolean;
+  // False for a screen open to every employee (ISAC), which keeps the frame but
+  // skips the Marketing Ops access check.
+  gated?: boolean;
   children: ReactNode;
 }) {
   const configured = isMarketingOpsBackendConfigured();
   // Only ask the backend who we are once we know there's a backend to ask.
-  const gate = useMarketingOpsGate(configured);
+  const gate = useMarketingOpsGate(gated && configured);
 
   // Every earlier rung has to be excluded here, or a caller whose /api/me is
   // still in flight (or failed) is treated as denied for one render — which is
@@ -90,17 +94,17 @@ export default function MarketingOpsShell({
   // removes the duplicate condition the header used to carry alongside the
   // body's own copy of it.
   const isLocked =
-    configured && !gate.isResolving && !gate.isError && !gate.isAuthorized;
+    gated && configured && !gate.isResolving && !gate.isError && !gate.isAuthorized;
   if (isLocked) return <Navigate to="/marketing-ops" replace />;
 
-  const childrenRender = configured && !gate.isResolving && !gate.isError;
+  const childrenRender = !gated || (configured && !gate.isResolving && !gate.isError);
   if (hideHeader && childrenRender) {
     return (
       <Box>
         <Typography component="h1" sx={VISUALLY_HIDDEN}>
           {title}
         </Typography>
-        <MarketingOpsBody configured={configured} gate={gate}>
+        <MarketingOpsBody configured={configured} gate={gate} gated={gated}>
           {children}
         </MarketingOpsBody>
       </Box>
@@ -134,7 +138,7 @@ export default function MarketingOpsShell({
         </Typography>
       )}
 
-      <MarketingOpsBody configured={configured} gate={gate}>
+      <MarketingOpsBody configured={configured} gate={gate} gated={gated}>
         {children}
       </MarketingOpsBody>
     </Box>
@@ -161,12 +165,15 @@ const VISUALLY_HIDDEN = {
 function MarketingOpsBody({
   configured,
   gate,
+  gated,
   children,
 }: {
   configured: boolean;
   gate: ReturnType<typeof useMarketingOpsGate>;
+  gated: boolean;
   children: ReactNode;
 }) {
+  if (!gated) return <>{children}</>;
   if (!configured) {
     return (
       <Alert severity="info" sx={{ mt: 1.5 }}>

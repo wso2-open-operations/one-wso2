@@ -124,11 +124,12 @@ export default function UmtCreateUpdateDialog({
 
   const versionOptions = useMemo(() => {
     if (!product) return [];
-    // Default to each row's latest supported version; the checkbox exposes the
-    // source product versions when an older target is required.
-    const versions = (meta.data?.products[product] ?? []).map((item) =>
-      showAllVersions ? item.version : item.latestVersion,
-    );
+    // Default to the rows at their latest update level; the checkbox exposes
+    // every level when an older target is required. Each option is a row's own
+    // version, so it always resolves to that row's id.
+    const versions = (meta.data?.products[product] ?? [])
+      .filter((item) => showAllVersions || item.isLatest)
+      .map((item) => item.version);
     return [...new Set(versions.filter(Boolean))];
   }, [meta.data?.products, product, showAllVersions]);
 
@@ -136,7 +137,6 @@ export default function UmtCreateUpdateDialog({
     meta.data?.products ?? {},
     product,
     version,
-    showAllVersions,
     isCloudSupportUpdate,
   );
 

@@ -57,6 +57,8 @@ interface Props {
   /** The field must be filled in (sets `required` and `aria-required` on the text box) */
   required?: boolean;
   onBlur?: () => void;
+  /** Most tags (`GET /me/own-posts` `rules.maxMentions`, the `mention.max_per_post` setting); default `MENTION_MAX` */
+  maxTags?: number;
 }
 
 /** How long the typeahead waits for a pause in typing before it asks for suggestions. */
@@ -69,7 +71,7 @@ export const MENTION_NO_ROOM = "That name doesn't fit in the characters left. Sh
 /**
  * A text box that takes tags: typing `@` and a name lists the colleagues who allow tagging (and the company page);
  * picking one puts their name in the text, highlighted, stored as a tag token. Keyboard: ↑/↓ to move, Enter or Tab to
- * pick, Escape to close. Backspace at the end of a tag removes the whole tag. At most `MENTION_MAX` tags.
+ * pick, Escape to close. Backspace at the end of a tag removes the whole tag. At most `maxTags` tags.
  */
 export default function MentionTextField({
   value,
@@ -86,6 +88,7 @@ export default function MentionTextField({
   maxLength,
   required,
   onBlur,
+  maxTags = MENTION_MAX,
 }: Props) {
   const listId = useId();
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -102,7 +105,7 @@ export default function MentionTextField({
   const ranges = mentionRanges(value);
   const query: MentionQuery | null = disabled ? null : activeMentionQuery(value, caret);
   const queryKey = query ? `${query.at}:${query.query}` : null;
-  const atLimit = tags.length >= MENTION_MAX;
+  const atLimit = tags.length >= maxTags;
   const open = query !== null && queryKey !== dismissed;
   const asking = open && !atLimit && query.query.length > 0 ? query.query : null;
   const debounced = useDebouncedValue(asking, MENTION_DEBOUNCE_MS);
@@ -272,7 +275,7 @@ export default function MentionTextField({
           >
             {atLimit ? (
               <Typography variant="body2" color="text.secondary" sx={{ p: 1.5 }} role="status">
-                You can tag up to {MENTION_MAX} people or pages in one post.
+                You can tag up to {maxTags} people or pages in one post.
               </Typography>
             ) : options.length === 0 && lookupFailed ? (
               <Box sx={{ p: 1.5, display: "flex", alignItems: "center", gap: 1 }}>
@@ -329,7 +332,7 @@ export default function MentionTextField({
       {tags.length > 0 && (
         <Box component="ul" aria-label="Tagged" sx={{ listStyle: "none", p: 0, m: 0, mt: 1, display: "flex", flexWrap: "wrap", gap: 0.75, alignItems: "center" }}>
           <Typography component="li" variant="caption" color="text.secondary">
-            Tagged {tags.length}/{MENTION_MAX}
+            Tagged {tags.length}/{maxTags}
           </Typography>
           {tags.map((t, i) => (
             <Box component="li" key={`${t.ref}-${i}`}>

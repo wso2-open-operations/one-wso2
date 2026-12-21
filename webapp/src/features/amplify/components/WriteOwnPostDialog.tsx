@@ -15,7 +15,7 @@
 // under the License.
 
 import MentionTextField from "./MentionTextField";
-import { visibleText } from "../util/mentions";
+import { MENTION_MAX, visibleText } from "../util/mentions";
 import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router";
 import {
@@ -36,7 +36,7 @@ import {
 import { CheckIcon, GlobeIcon, ImageIcon, InfoIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { AMPLIFY_MY_POINTS_PATH } from "@constants/perspectives";
-import { useAmplifyMe, useMyOwnPosts, usePointValues } from "../api/useAmplifyData";
+import { useAmplifyCategories, useAmplifyMe, useMyOwnPosts, usePointValues } from "../api/useAmplifyData";
 import { useAmplifyPeople } from "../api/useAmplifyPeople";
 import { useWriteOwnPost } from "../api/useWriteOwnPost";
 import {
@@ -54,11 +54,27 @@ import {
 } from "../util/ownPosts";
 import { ClosableDialogTitle } from "./ShareDialog";
 import { amplifyRadiusSx } from "../util/radius";
+import {
+  readOwnPostDraft,
+  readOwnPostDraftCategory,
+  writeOwnPostDraft,
+  writeOwnPostDraftCategory,
+} from "../util/ownPostDraft";
+import CategoryPicker from "./CategoryPicker";
+import { keepDraftPhotos, readDraftPhotoList, readDraftPhotos } from "../util/ownPostDraftPhotos";
 
 /** Under the composer: whose name the post goes out under. */
 export const POSTS_AS_YOU_NOTE = "Amplify posts this on your LinkedIn, as you, for everyone to see.";
 
 /** Under the box: how hashtags work. */
+export const DRAFT_KEPT_NOTE = "Your draft is kept until you post it or discard it.";
+
+/** The question above the category chips: the same categories the PO team gives campaign posts. */
+export const CATEGORY_QUESTION = "What is your post about?";
+
+/** Why "Anyone" can't be changed: Amplify posts are always public (amplify-api sends `visibility: PUBLIC`). */
+export const ALWAYS_PUBLIC_NOTE = "Amplify posts are always public, so anyone on LinkedIn can see them.";
+
 export const HASHTAG_HINT = "A #tag becomes a LinkedIn hashtag.";
 
 function initials(name: string): string {
@@ -100,18 +116,47 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const me = useAmplifyMe().data?.employee;
   const people = useAmplifyPeople();
   const awards = ownPostAwards(usePointValues().data);
-  const [text, setText] = useState("");
+  // The draft survives Close and a reload in this tab; it goes when posted or discarded.
+  const [text, setTextState] = useState(readOwnPostDraft);
+  const setText = (next: string) => {
+    setTextState(next);
+    writeOwnPostDraft(next);
+  };
+  // What the post is about (GET /categories), kept with the draft like its text.
+  const [category, setCategoryState] = useState(readOwnPostDraftCategory);
+  const setCategory = (next: string) => {
+    setCategoryState(next);
+    writeOwnPostDraftCategory(next);
+  };
   const [touched, setTouched] = useState(false);
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   // Preview URLs are made when a photo is added and released when it is removed or the dialog goes, never in an
   // effect: StrictMode re-runs effects, which would revoke a URL a preview still shows.
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const photosRef = useRef<DraftPhoto[]>([]);
+  // Every change is kept with the draft (files in IndexedDB, order and alt text with the text), so the photos come
+  // back on another page or after a reload.
   const keepPhotos = (next: DraftPhoto[]) => {
     photosRef.current = next;
     setPhotos(next);
+    void keepDraftPhotos(next.map((p) => ({ key: p.key, name: p.file.name, type: p.file.type, alt: p.alt, file: p.file })));
   };
   useEffect(() => () => photosRef.current.forEach((p) => release(p.url)), []);
+  // Opening with no photos in memory (another page, a reload) brings back the draft's kept photos. A photo added
+  // while they load wins: the kept ones are only used if the draft still has none.
+  useEffect(() => {
+    if (!open || photosRef.current.length > 0 || readDraftPhotoList().length === 0) return;
+    let current = true;
+    void readDraftPhotos().then((kept) => {
+      if (!current || photosRef.current.length > 0 || kept.length === 0) return;
+      const restored = kept.map((p) => ({ key: p.key, file: p.file, url: previewOf(p.file), alt: p.alt }));
+      photosRef.current = restored;
+      setPhotos(restored);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open]);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [showSupport, setShowSupport] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -127,7 +172,10 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
   const altTooLong = photos.some((p) => [...p.alt.trim()].length > limits.altMax);
   const tooManyMessage = tooManyPhotosMessage(photos.length, limits.max);
   const tooManyPhotos = tooManyMessage !== null;
-  const canPost = problem === null && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
+  // Only a category the picker lists: a code restored from the draft may have been retired, or the list not loaded.
+  const categories = useAmplifyCategories();
+  const categoryOffered = categories.data?.some((c) => c.code === category) ?? false;
+  const canPost = problem === null && categoryOffered && left !== 0 && !busy && !altTooLong && !tooManyPhotos;
   const length = postLength(shown);
   const person = me ? people.get(me.email.toLowerCase()) : undefined;
   const name = person?.name || me?.displayName || "You";
@@ -148,17 +196,23 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
     keepPhotos(photosRef.current.map((p) => (p.key === key ? { ...p, alt } : p)));
 
   // A new draft gets a new request id; a retry of the same draft keeps it.
+  // Close keeps the draft (text, tags and photos); Discard and a successful post clear it.
   const close = () => {
-    setText("");
     setTouched(false);
     setPhotoError(null);
     setShowSupport(false);
+    onClose();
+  };
+  const discard = () => {
+    setText("");
+    setCategory("");
     photosRef.current.forEach((p) => release(p.url));
     keepPhotos([]);
     resetInput();
     setRequestId(crypto.randomUUID());
-    onClose();
+    close();
   };
+  const hasDraft = text.trim() !== "" || photos.length > 0;
 
   // Adds the chosen files in order while there is room; the first one that can't be used says why.
   const choose = (files: FileList | null | undefined) => {
@@ -189,6 +243,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
       {
         text: text.trim(),
         requestId,
+        categoryCode: category,
         ...(photos.length
           ? {
               photoRules: { types: limits.types, maxBytes: limits.maxBytes },
@@ -199,7 +254,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             }
           : {}),
       },
-      { onSuccess: close },
+      { onSuccess: discard },
     );
   };
 
@@ -230,7 +285,12 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
                 {name}
               </Typography>
               <Typography variant="caption" color="text.secondary" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
-                Post to LinkedIn · <GlobeIcon size={12} aria-hidden="true" /> Anyone
+                Post to LinkedIn ·{" "}
+                <Tooltip title={ALWAYS_PUBLIC_NOTE}>
+                  <Box component="span" tabIndex={0} sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+                    <GlobeIcon size={12} aria-hidden="true" /> Anyone
+                  </Box>
+                </Tooltip>
               </Typography>
             </Box>
           </Box>
@@ -241,6 +301,7 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             onBlur={() => setTouched(true)}
             label="Your post"
             required
+            maxTags={rules.maxMentions ?? MENTION_MAX}
             placeholder="What do you want to talk about?"
             variant="bare"
             fontSize={17}
@@ -354,6 +415,13 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             </Typography>
           </Box>
 
+          <Box>
+            <Typography id="own-post-category-label" variant="body2" sx={{ fontWeight: 700, mb: 0.75 }}>
+              {CATEGORY_QUESTION}
+            </Typography>
+            <CategoryPicker value={category} onChange={setCategory} disabled={busy} />
+          </Box>
+
           {chips.length > 0 && (
             <Box component="ul" aria-label="Post rules" sx={{ listStyle: "none", p: 0, m: 0, display: "flex", flexWrap: "wrap", gap: 0.75 }}>
               {chips.map((c) => (
@@ -433,6 +501,11 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             .
           </Typography>
         </Box>
+        {hasDraft && (
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+            {DRAFT_KEPT_NOTE}
+          </Typography>
+        )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5, gap: 1, justifyContent: "space-between", borderTop: "1px solid", borderColor: "divider", pt: 1.5 }}>
         <Box>
@@ -467,9 +540,14 @@ export default function WriteOwnPostDialog({ open, onClose }: { open: boolean; o
             </Tooltip>
           )}
         </Box>
-        <Box sx={{ display: "flex", gap: 1 }}>
+        <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+          {hasDraft && (
+            <Button onClick={discard} disabled={busy} color="error">
+              Discard draft
+            </Button>
+          )}
           <Button onClick={close} disabled={busy} color="inherit">
-            Cancel
+            {hasDraft ? "Keep as draft" : "Cancel"}
           </Button>
           <Button variant="contained" onClick={post} disabled={!canPost} sx={{ borderRadius: 999, px: 3 }}>
             {busy ? "Posting…" : "Post"}

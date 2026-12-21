@@ -15,12 +15,14 @@
 // under the License.
 
 import { useMemo, useState } from "react";
+import ReferralQuestionDialog from "./ReferralQuestionDialog";
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, TextField } from "@wso2/oxygen-ui";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { Campaign } from "../api/amplifyTypes";
 import { useAmplifyCategories } from "../api/useAmplifyData";
 import { useRequestShare } from "../api/useAmplifyMutations";
+import { useReferralAnswer } from "../api/useReferral";
 import PostCard, { CategoryChip, PriorityChip } from "./PostCard";
 import { describeAmplifyError } from "../util/amplifyError";
 import { COMMENTARY_MAX_LENGTH, SHARE_QUEUED_MESSAGE } from "./ShareDialog";
@@ -31,13 +33,16 @@ import { COMMENTARY_MAX_LENGTH, SHARE_QUEUED_MESSAGE } from "./ShareDialog";
  *
  * "Amplify, share this for me." A repost of Choreo Labs' post on the employee's
  * LinkedIn. Text in "Add your thoughts" makes it a REPOST_COMMENTARY; empty
- * stays a plain REPOST. The repost is queued; the next Amplify run publishes it.
+ * stays a plain REPOST. The repost is queued; the next Amplify run publishes it. Someone who hasn't said how they
+ * heard about Amplify is then asked, once (ReferralQuestionDialog, with the `amplifyReferral` flag on).
  */
 export default function ShareDialogPhase1({ campaign, onClose }: { campaign: Campaign | null; onClose: () => void }) {
   const share = useRequestShare();
   const { showError, showSuccess } = useNotifications();
   const categories = useAmplifyCategories();
   const [thoughts, setThoughts] = useState("");
+  const referral = useReferralAnswer();
+  const [asking, setAsking] = useState(false);
 
   const categoryLabel = useMemo(() => {
     const labels = new Map((categories.data ?? []).map((c) => [c.code, c.label]));
@@ -56,7 +61,9 @@ export default function ShareDialogPhase1({ campaign, onClose }: { campaign: Cam
       commentary ? { campaignId: campaign.id, kind: "REPOST_COMMENTARY", commentary } : { campaignId: campaign.id, kind: "REPOST" },
       {
         onSuccess: () => {
-          showSuccess(SHARE_QUEUED_MESSAGE);
+          // Not asked yet: the question dialog says it was queued, in place of the toast (#2576).
+          if (referral.data?.answered === false) setAsking(true);
+          else showSuccess(SHARE_QUEUED_MESSAGE);
           close();
         },
         onError: (err) => showError(describeAmplifyError(err)),
@@ -65,6 +72,8 @@ export default function ShareDialogPhase1({ campaign, onClose }: { campaign: Cam
   };
 
   return (
+    <>
+    <ReferralQuestionDialog open={asking} onClose={() => setAsking(false)} queuedMessage={SHARE_QUEUED_MESSAGE} />
     <Dialog
       open={campaign !== null}
       onClose={share.isPending ? undefined : close}
@@ -111,5 +120,6 @@ export default function ShareDialogPhase1({ campaign, onClose }: { campaign: Cam
         </Button>
       </DialogActions>
     </Dialog>
+    </>
   );
 }

@@ -99,9 +99,9 @@ describe("LinkedIn page connection", () => {
     );
   });
 
-  it("sends an expired page sign-in back to Amplify Admin, and says when LinkedIn is down", () => {
+  it("sends an expired page sign-in back to Settings, and says when LinkedIn is down", () => {
     expect(describeAmplifyError(problem(409, "OAUTH_STATE_INVALID"), PAGE_CONNECTION_MESSAGES)).toBe(
-      "That LinkedIn sign-in expired or was already used. Start again from Amplify Admin.",
+      "That LinkedIn sign-in expired or was already used. Start again from Settings → Amplify settings.",
     );
     expect(describeAmplifyError(problem(503, "DEPENDENCY_UNAVAILABLE"), PAGE_CONNECTION_MESSAGES)).toBe(
       "LinkedIn couldn't be reached. Try again shortly.",

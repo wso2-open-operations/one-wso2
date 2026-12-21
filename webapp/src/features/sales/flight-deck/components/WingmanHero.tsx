@@ -74,7 +74,7 @@ function MottoStrip() {
 }
 
 /** The hero card both pages share: the photo, the dark fade, the corner lines, the compass, then the words and whatever goes under them (`children`). */
-export function HeroFrame({ label, image, objectPosition, minHeight, eyebrow, title, titleSize, compass, bottomGap, children, overlay, background }: { label: string; image: string; objectPosition: string; minHeight: number; eyebrow: string; title: ReactNode; titleSize: { xs: number; md: number }; compass: readonly string[]; bottomGap: string; children?: ReactNode; overlay?: ReactNode; /** Shown instead of the photo `image`. */ background?: ReactNode }) {
+export function HeroFrame({ label, image, objectPosition, minHeight, eyebrow, title, titleSize, compass, bottomGap, children, overlay, background, above }: { label: string; image: string; objectPosition: string; minHeight: number; eyebrow: string; title: ReactNode; titleSize: { xs: number; md: number }; compass: readonly string[]; bottomGap: string; children?: ReactNode; overlay?: ReactNode; /** Shown instead of the photo `image`. */ background?: ReactNode; /** Shown first, above the accent bar and the eyebrow. */ above?: ReactNode }) {
   return (
     <Box component="section" aria-label={label} data-color-scheme="dark" sx={{ colorScheme: "dark", WebkitFontSmoothing: "auto", MozOsxFontSmoothing: "auto", position: "relative", overflow: "hidden", mt: 0.5, mb: bottomGap, minHeight, borderRadius: "26px", bgcolor: "#050A1C", boxShadow: "0 1px 2px rgba(0,0,0,0.3), 0 14px 36px rgba(0,0,0,0.35)", display: "flex", alignItems: "center", fontFamily: FONT }}>
       {background ?? <Box component="img" src={`${BASE}${image}`} alt="" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition }} />}
@@ -88,8 +88,9 @@ export function HeroFrame({ label, image, objectPosition, minHeight, eyebrow, ti
       ))}
       <Compass labels={compass} />
       <Box sx={{ position: "relative", zIndex: 1, flex: "1 1 auto", maxWidth: 760, p: { xs: 3, md: 7 }, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 2, color: "#FFFFFF", minWidth: 0 }}>
+        {above}
         <Box component="span" aria-hidden sx={{ display: "block", width: 44, height: 4, bgcolor: HERO_ACCENT }} />
-        <Box component="span" sx={{ fontFamily: FONT, fontSize: 12, fontWeight: 600, letterSpacing: "2.5px", textTransform: "uppercase", color: "#A9C2FF" }}>{eyebrow}</Box>
+        {eyebrow && <Box component="span" sx={{ fontFamily: FONT, fontSize: 12, fontWeight: 600, letterSpacing: "2.5px", textTransform: "uppercase", color: "#A9C2FF" }}>{eyebrow}</Box>}
         <Box component="h1" sx={{ m: 0, fontSize: { xs: titleSize.xs, md: titleSize.md }, lineHeight: 1.04, "&&": { fontFamily: FONT, fontWeight: "600 !important", letterSpacing: "-1.4px !important", textTransform: "none" } }}>{title}</Box>
         {children}
       </Box>
@@ -99,10 +100,10 @@ export function HeroFrame({ label, image, objectPosition, minHeight, eyebrow, ti
 }
 
 /** The hero of the other Flight Deck pages: a flight picture (or an address), a small label, the page title and, if there is one, a line under it. */
-export function PageHero({ eyebrow = "Flight Deck", title, scene, image, children }: { eyebrow?: string; title: ReactNode; scene: Scene; image?: string; children?: ReactNode }) {
+export function PageHero({ eyebrow = "Flight Deck", title, scene, image, label, children }: { eyebrow?: string; title: ReactNode; scene: Scene; image?: string; /** The name screen readers give the hero; the title when that is plain text, else the eyebrow. */ label?: string; children?: ReactNode }) {
   return (
     <HeroFrame
-      label={typeof title === "string" ? title : eyebrow}
+      label={label ?? (typeof title === "string" ? title : eyebrow)}
       image=""
       objectPosition="center"
       minHeight={380}
@@ -130,7 +131,7 @@ export function HangarHero({ children }: { children?: ReactNode }) {
 }
 
 /** The Home hero: the carrier-deck photo, "What's your mission today?", and the Ask bar. `onAsk` runs with the question; blank questions do nothing. */
-export default function WingmanHero({ onAsk, maxLength }: { onAsk: (question: string) => void; maxLength?: number }) {
+export default function WingmanHero({ onAsk, maxLength, banner }: { onAsk: (question: string) => void; maxLength?: number; banner?: ReactNode }) {
   const [q, setQ] = useState("");
   const [launching, setLaunching] = useState(false);
   const launched = useRef(false);
@@ -153,7 +154,7 @@ export default function WingmanHero({ onAsk, maxLength }: { onAsk: (question: st
   };
   return (
     <>
-    <HeroFrame label="Ask your Wingman" image="hero.jpg" objectPosition="center 55%" minHeight={480} eyebrow="AI Wingman on standby" title={<>What’s your<br />mission today?</>} titleSize={{ xs: 44, md: 72 }} compass={HOME_COMPASS} bottomGap="14px" overlay={launching ? <LaunchOverlay /> : undefined}>
+    <HeroFrame label="Ask your Wingman" image="hero.jpg" objectPosition="center 55%" minHeight={480} eyebrow="AI Wingman on standby" title={<>What’s your<br />mission today?</>} titleSize={{ xs: 44, md: 72 }} compass={HOME_COMPASS} bottomGap="14px" overlay={launching ? <LaunchOverlay /> : undefined} above={banner}>
       <Box
         component="form"
         role="search"

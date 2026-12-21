@@ -14,7 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// The view page's link lists: public PRs live under wso2 or wso2-extensions,
+// The view page's link lists: public issues never include the "N/A" kept for
+// an update created without one, public PRs live under wso2 or wso2-extensions,
 // integration test PRs under https://github.com/wso2-support/, and nothing can
 // be added or deleted while the update is locked mid-demotion.
 
@@ -25,6 +26,7 @@ import type { UmtUpdateSummary } from "../api/umtUpdates";
 
 const state = vi.hoisted(() => ({
   isAdmin: true,
+  saveIssues: vi.fn<(next: string[]) => Promise<void>>(async () => undefined),
   savePublicPrs: vi.fn<(next: string[]) => Promise<void>>(async () => undefined),
   saveTestPrs: vi.fn<(next: string[]) => Promise<void>>(async () => undefined),
 }));
@@ -43,7 +45,7 @@ vi.mock("../api/useUmtGate", () => ({
 }));
 
 vi.mock("../api/useUmtUpdateActions", () => ({
-  useUmtSaveIssues: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useUmtSaveIssues: () => ({ isPending: false, mutateAsync: state.saveIssues }),
   useUmtSavePublicPullRequests: () => ({ isPending: false, mutateAsync: state.savePublicPrs }),
   useUmtSaveTestPullRequests: () => ({ isPending: false, mutateAsync: state.saveTestPrs }),
 }));
@@ -88,8 +90,46 @@ const addButton = () => screen.getByRole("button", { name: "Add" });
 
 beforeEach(() => {
   state.isAdmin = true;
+  state.saveIssues.mockClear();
   state.savePublicPrs.mockClear();
   state.saveTestPrs.mockClear();
+});
+
+// An update created without a public issue holds "N/A" in its issue list.
+describe("public GitHub issues of an update created without one", () => {
+  const withoutPublicIssue: UmtUpdateSummary = { ...UPDATE, issues: ["N/A"] };
+
+  it("lists no issue", () => {
+    render(<UmtUpdateViewSections id="42" update={withoutPublicIssue} />);
+
+    expect(screen.getByText("No Public GitHub Issues Available")).toBeInTheDocument();
+    expect(screen.queryByRole("grid", { name: "Public GitHub issues" })).not.toBeInTheDocument();
+  });
+
+  it("saves an added issue without the N/A", async () => {
+    render(<UmtUpdateViewSections id="42" update={withoutPublicIssue} />);
+
+    await openAddWith("Public GitHub Issue", "https://github.com/wso2/api-manager/issues/5338");
+    await userEvent.click(addButton());
+
+    await waitFor(() => expect(state.saveIssues).toHaveBeenCalled());
+    expect(state.saveIssues).toHaveBeenCalledWith(["https://github.com/wso2/api-manager/issues/5338"]);
+  });
+});
+
+describe("public GitHub issues", () => {
+  it("adds an issue after the ones already listed", async () => {
+    render(<UmtUpdateViewSections id="42" update={UPDATE} />);
+
+    await openAddWith("Public GitHub Issue", "https://github.com/wso2/api-manager/issues/2");
+    await userEvent.click(addButton());
+
+    await waitFor(() => expect(state.saveIssues).toHaveBeenCalled());
+    expect(state.saveIssues).toHaveBeenCalledWith([
+      "https://github.com/wso2/api-manager/issues/1",
+      "https://github.com/wso2/api-manager/issues/2",
+    ]);
+  });
 });
 
 describe("public pull requests", () => {

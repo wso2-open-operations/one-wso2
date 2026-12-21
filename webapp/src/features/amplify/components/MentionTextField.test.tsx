@@ -42,13 +42,25 @@ import MentionTextField, { MENTION_LOOKUP_FAILED, MENTION_NO_ROOM } from "./Ment
 import { mentionToken } from "../util/mentions";
 
 const seen = { latest: "" };
-function Harness({ initial = "", maxLength, required }: { initial?: string; maxLength?: number; required?: boolean }) {
+function Harness({
+  initial = "",
+  maxLength,
+  required,
+  maxTags,
+}: {
+  initial?: string;
+  maxLength?: number;
+  required?: boolean;
+  maxTags?: number;
+}) {
   const [value, setValue] = useState(initial);
   const change = (next: string) => {
     seen.latest = next;
     setValue(next);
   };
-  return <MentionTextField value={value} onChange={change} label="Your post" maxLength={maxLength} required={required} />;
+  return (
+    <MentionTextField value={value} onChange={change} label="Your post" maxLength={maxLength} required={required} maxTags={maxTags} />
+  );
 }
 
 const box = () => screen.getByRole("combobox", { name: "Your post" }) as HTMLTextAreaElement;
@@ -123,6 +135,21 @@ describe("MentionTextField", () => {
     render(<Harness initial={`Hi ${tag}`} />);
     fireEvent.click(screen.getByLabelText("Untag Jane Perera"));
     expect(seen.latest).toBe("Hi Jane Perera");
+  });
+
+  it("follows the limit it is given (mention.max_per_post)", () => {
+    const two = Array.from({ length: 2 }, (_, i) => mentionToken({ label: `P${i}`, ref: `person:e${i}` })).join(" ");
+    render(<Harness initial={two} maxTags={2} />);
+    expect(screen.getByText("Tagged 2/2")).toBeTruthy();
+    type(`${box().value} @j`);
+    expect(screen.getByText("You can tag up to 2 people or pages in one post.")).toBeTruthy();
+    expect(screen.queryByRole("option")).toBeNull();
+  });
+
+  it("lets more people be tagged when the limit is raised", () => {
+    const five = Array.from({ length: 5 }, (_, i) => mentionToken({ label: `P${i}`, ref: `person:e${i}` })).join(" ");
+    render(<Harness initial={five} maxTags={10} />);
+    expect(screen.getByText("Tagged 5/10")).toBeTruthy();
   });
 
   it("stops offering people at 5 tags", () => {

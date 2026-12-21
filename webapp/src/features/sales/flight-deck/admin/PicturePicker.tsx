@@ -16,7 +16,7 @@
 
 import { useState } from "react";
 import { Box, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@wso2/oxygen-ui";
-import { FlightScene, SCENE_NAME, SCENES } from "../flight/art";
+import { FlightScene, PICKABLE_SCENES, SCENE_NAME, SCENES } from "../flight/art";
 import { sceneOfValue, sceneValue } from "../util/contentPicture";
 
 type PictureMode = "auto" | "scene" | "link";
@@ -42,7 +42,7 @@ export default function PicturePicker({ value, error, onChange, label = "Thumbna
       {mode === "auto" && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>{autoText}</Typography>}
       {mode === "scene" && (
         <Box role="radiogroup" aria-label="Image library" sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1, mt: 1 }}>
-          {SCENES.map((name) => (
+          {PICKABLE_SCENES.map((name) => (
             <Box
               key={name}
               component="button"

@@ -23,29 +23,25 @@ type Access = { hasAccess: boolean; isResolving: boolean; error?: string; retry:
 
 const access = vi.hoisted(() => ({
   points: { hasAccess: false, isResolving: false, retry: () => undefined } as Access,
-  admin: { hasAccess: false, isResolving: false, retry: () => undefined } as Access,
   canAdmin: { hasAccess: false, isResolving: false, retry: () => undefined } as Access,
 }));
 
 vi.mock("@features/amplify/api/useAmplifyEditorAccess", () => ({
   useAmplifyPointsAccess: () => access.points,
-  useAmplifyAdminAccess: () => access.admin,
   useAmplifyCanAdminAccess: () => access.canAdmin,
 }));
 
-import { AmplifyAdminRoute, AmplifyCanAdminRoute, AmplifyPointsRoute } from "./AmplifyGrantRoute";
+import { AmplifyCanAdminRoute, AmplifyPointsRoute } from "./AmplifyGrantRoute";
 
 const closed = (): Access => ({ hasAccess: false, isResolving: false, error: undefined, retry: () => undefined });
 
 beforeEach(() => {
   access.points = closed();
-  access.admin = closed();
   access.canAdmin = closed();
 });
 
 const guards = [
   ["Points & corrections", "points", AmplifyPointsRoute, "/amplify/points"],
-  ["Amplify Admin", "admin", AmplifyAdminRoute, "/amplify/admin"],
   ["Past Leaderboards", "canAdmin", AmplifyCanAdminRoute, "/amplify/past-leaderboards"],
 ] as const;
 
@@ -94,7 +90,7 @@ describe.each(guards)("%s route", (_name, key, Guard, path) => {
   });
 
   it("isn't opened by another screen's grant", () => {
-    for (const other of ["points", "admin", "canAdmin"] as const) if (other !== key) access[other].hasAccess = true;
+    for (const other of ["points", "canAdmin"] as const) if (other !== key) access[other].hasAccess = true;
     renderAt(Guard, path);
     expect(screen.queryByText("the screen")).toBeNull();
   });

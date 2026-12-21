@@ -31,17 +31,39 @@ import {
 import { useAmplifyGrant } from "../api/useAmplifyEditorAccess";
 import { useSaveSettings, useSetPointRule } from "../api/useAmplifyMutations";
 import { SETTINGS_CONFLICT_MESSAGE, describeAmplifyError } from "../util/amplifyError";
-import { SCHEDULE_LABELS, coinNum, isCoinSchedule, rateExample } from "../util/coins";
+import { SCHEDULE_LABELS, coinNum, isCoinSchedule, monthCoins, ordinal, rateExample, walletsStatusText } from "../util/coins";
 import { num } from "../util/dashboardFormat";
 import { MAX_RULE_POINTS, parseRulePoints } from "../util/points";
 import {
   COIN_BLOCK_COINS,
   COIN_BLOCK_POINTS,
+  COIN_CONVERSION_DAY,
   COIN_MAX_PER_PERSON,
+  COIN_MONTH_THRESHOLD,
   COIN_MAX_PER_RUN,
   COIN_SCHEDULE,
+  COIN_VERIFY_BUDGET,
+  COIN_VERIFICATION_ENABLED,
+  COIN_VERIFY_MAX_AGE,
   COIN_WALLETS_ENABLED,
+  ENGAGEMENT_DAILY_BUDGET,
+  ENGAGEMENT_SCHEDULE,
+  ENGAGEMENT_SYNC_ENABLED,
   OWN_POST_DAILY_LIMIT,
+  MENTION_MAX_PER_POST,
+  OWN_POST_MAX_PHOTOS,
+  OWN_POST_MIN_LENGTH,
+  OWN_POST_REQUIRED_TEXT,
+  OWN_POST_WEEKLY_LIMIT,
+  REACH_ENABLED,
+  REACH_SCHEDULE,
+  REACH_SCHEDULES,
+  REACH_WINDOW_DAYS,
+  REQUIRED_TEXT_MAX,
+  SYNC_SCHEDULES,
+  findSetting,
+  scheduleChoices,
+  type ScheduleChoice,
   MAX_POSTS_PER_DAY,
   MAX_POSTS_PER_HOUR,
   PUBLISH_GAP_MINUTES,
@@ -77,18 +99,17 @@ export const WALLETS_HELP =
   "Off until the WSO2 Coins service is ready. Points keep counting and convert on the first run after it's on.";
 
 /** Under the wallet switch while it is on. */
-export const WALLETS_ON_HELP = "On: verified points convert on the schedule and the Coins go to each person's WSO2 Coins wallet.";
+export const WALLETS_ON_HELP = "On: points convert on the schedule and the Coins go to each person's WSO2 Coins wallet.";
 
-/** Under the point values when approval plus the featured extra is over the most one rule can award. */
-export const FEATURED_TOTAL_ERROR = `Own post approved plus the featured extra can't be more than ${MAX_RULE_POINTS.toLocaleString("en-US")}.`;
+/** The help under the check-before-Coins switch. */
+export const VERIFICATION_HELP =
+  "Off: points convert without a LinkedIn check (LinkedIn doesn't let Amplify read members' posts); the PO team reverses a post found deleted. On: a post converts only once LinkedIn showed it, or a PO cleared it.";
+
 /** The two Coins limits admins set under Send Coins to wallets. */
 export const PER_PERSON_CAP_LABEL = "Coins per run, one person";
 export const PER_RUN_CAP_LABEL = "Coins per run, all employees";
 /** The help under the per-person limit. */
 export const CAPS_HELP = "Points a limit holds back carry over to the next run.";
-
-/** Beside the wallet switch, for an admin, while the WSO2 Coins service isn't set up (`coins.connected` false). */
-export const COINS_NOT_CONNECTED = "Coins service not connected";
 
 /** Beside the wallet switch for the PO team, who see it but can't change it. */
 export const MANAGED_BY_ADMINS = "Managed by admins";
@@ -99,7 +120,7 @@ export const NEW_ACTIVITY_ONLY_NOTE = "New values apply to new activity; points 
 /** The help text under Amplify posting. */
 export const POSTING_HELP = "Turn off to stop all posting at once. Repost on LinkedIn still works.";
 
-/** The posting limits Amplify Admin edits as plain numbers, in the order design 07 draws them. */
+/** The posting limits the Amplify settings edits as plain numbers, in the order design 07 draws them. */
 const POSTING_LIMITS = [MAX_POSTS_PER_DAY, MAX_POSTS_PER_HOUR, PUBLISH_GAP_MINUTES] as const;
 type PostingLimit = (typeof POSTING_LIMITS)[number];
 
@@ -118,6 +139,200 @@ const RECHECK_FIELDS: Record<(typeof RECHECK_NUMBERS)[number], { label: string; 
     unit: "calls",
   },
 };
+
+/** A setting edited through the shared field list: a switch, a whole number, a schedule choice or a short text. */
+type ExtraField =
+  | { key: string; kind: "switch"; label: string; help: string }
+  | { key: keyof typeof SETTING_RANGES; kind: "number"; label: string; help?: string; unit: string }
+  | { key: string; kind: "schedule"; label: string; help?: string; choices: readonly ScheduleChoice[] }
+  | { key: string; kind: "text"; label: string; help?: string; maxLength: number };
+
+/** A field's value while it is edited: the switch's state, or the text in the box. */
+type ExtraText = string | boolean;
+
+/** The own-post rules for posts written in Amplify (PO team and admins), in the Own posts card. */
+const OWN_POST_FIELDS: readonly ExtraField[] = [
+  {
+    key: OWN_POST_WEEKLY_LIMIT,
+    kind: "number",
+    label: "Posts one person can write a week",
+    help: "Posts written in Amplify. 0 means no limit.",
+    unit: "posts",
+  },
+  { key: OWN_POST_MIN_LENGTH, kind: "number", label: "Shortest post", help: "0 allows any length.", unit: "characters" },
+  {
+    key: OWN_POST_REQUIRED_TEXT,
+    kind: "text",
+    label: "Text every post must include",
+    help: "For example a hashtag. Leave empty for none.",
+    maxLength: REQUIRED_TEXT_MAX,
+  },
+  { key: OWN_POST_MAX_PHOTOS, kind: "number", label: "Photos a post can have", help: "0 turns photos off.", unit: "photos" },
+];
+
+/** The help under the engagement sync switch. */
+export const SYNC_HELP =
+  "Reads reactions, comments and reposts on the page's campaign posts and gives their points. Needs the page connected.";
+
+/** The help under the reach switch. */
+export const REACH_HELP = "Reads the views, likes, comments and reshares of employees' reposts and own posts, for everyone who turned Reach on.";
+
+/** The admin-only cards edited through the shared field list, in the order the Amplify settings shows them. */
+const SYNC_CARDS: readonly { title: string; fields: readonly ExtraField[] }[] = [
+  {
+    title: "Engagement sync",
+    fields: [
+      { key: ENGAGEMENT_SYNC_ENABLED, kind: "switch", label: "Engagement sync", help: SYNC_HELP },
+      { key: ENGAGEMENT_SCHEDULE, kind: "schedule", label: "Run the sync", choices: SYNC_SCHEDULES },
+      {
+        key: ENGAGEMENT_DAILY_BUDGET,
+        kind: "number",
+        label: "LinkedIn calls a day, sync and reach",
+        help: "Shared by the sync and reach; LinkedIn allows the app 500 a day. 0 stops both.",
+        unit: "calls",
+      },
+    ],
+  },
+  {
+    title: "Reach",
+    fields: [
+      { key: REACH_ENABLED, kind: "switch", label: "Reach", help: REACH_HELP },
+      { key: REACH_SCHEDULE, kind: "schedule", label: "Read reach", choices: REACH_SCHEDULES },
+      { key: REACH_WINDOW_DAYS, kind: "number", label: "Reposts from the last", unit: "days" },
+    ],
+  },
+  {
+    title: "Check before Coins",
+    fields: [
+      { key: COIN_VERIFICATION_ENABLED, kind: "switch", label: "Check posts on LinkedIn before Coins", help: VERIFICATION_HELP },
+      {
+        key: COIN_VERIFY_MAX_AGE,
+        kind: "number",
+        label: "A post converts if LinkedIn showed it within",
+        help: "When the check is on. Older than this, it waits for the next check or a PO.",
+        unit: "hours",
+      },
+      { key: COIN_VERIFY_BUDGET, kind: "number", label: "LinkedIn calls a day for the check", unit: "calls" },
+    ],
+  },
+];
+
+/** A field's starting value from the saved setting. */
+function extraText(value: unknown): ExtraText {
+  return typeof value === "boolean" ? value : value === null || value === undefined ? "" : String(value);
+}
+
+/** What a field would save, or null while it is invalid. */
+function extraValue(field: ExtraField, text: ExtraText): number | boolean | string | null {
+  if (field.kind === "switch") return text === true;
+  const t = String(text);
+  if (field.kind === "number") return parseWholeNumber(t, SETTING_RANGES[field.key]);
+  if (field.kind === "text") return t.trim().length <= field.maxLength ? t.trim() : null;
+  return t;
+}
+
+/** Whether a field differs from what the form opened with. */
+function extraEdited(field: ExtraField, text: ExtraText, start: ExtraText | undefined): boolean {
+  if (field.kind === "switch" || field.kind === "schedule") return text !== start;
+  return String(text).trim() !== String(start ?? "").trim();
+}
+
+/** The message under an invalid field. */
+function extraError(field: ExtraField): string {
+  if (field.kind === "number") {
+    const { min, max } = SETTING_RANGES[field.key];
+    return `Use a whole number from ${min.toLocaleString("en-US")} to ${max.toLocaleString("en-US")}.`;
+  }
+  return field.kind === "text" ? `Use at most ${field.maxLength} characters.` : "";
+}
+
+/** One field of the shared list, as a row. */
+function ExtraRow({
+  field,
+  text,
+  saved,
+  onChange,
+  disabled,
+  first,
+}: {
+  field: ExtraField;
+  text: ExtraText;
+  saved: unknown;
+  onChange: (v: ExtraText) => void;
+  disabled: boolean;
+  first: boolean;
+}) {
+  const invalid = extraValue(field, text) === null;
+  // The message under an invalid field, tied to its input so a screen reader says why Save is off.
+  const errorId = `setting-error-${field.key.replace(/[^a-z0-9]/gi, "-")}`;
+  return (
+    <>
+      <Row first={first} label={field.label} help={field.help}>
+        {field.kind === "switch" && (
+          <>
+            <Switch
+              checked={text === true}
+              onChange={(e) => onChange(e.target.checked)}
+              disabled={disabled}
+              slotProps={{ input: { role: "switch", "aria-label": field.label } }}
+            />
+            <Typography variant="body2" sx={{ fontWeight: 700, minWidth: 28 }}>
+              {text === true ? "On" : "Off"}
+            </Typography>
+          </>
+        )}
+        {field.kind === "number" && (
+          <>
+            <NumberBox
+              label={field.label}
+              value={String(text)}
+              onChange={onChange}
+              error={invalid}
+              disabled={disabled}
+              min={SETTING_RANGES[field.key].min}
+              max={SETTING_RANGES[field.key].max}
+              errorId={errorId}
+            />
+            <Typography variant="body2">{field.unit}</Typography>
+          </>
+        )}
+        {field.kind === "schedule" && (
+          <TextField
+            select
+            size="small"
+            value={String(text)}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled}
+            sx={{ minWidth: 240 }}
+            slotProps={{ select: { native: true }, htmlInput: { "aria-label": field.label } }}
+          >
+            {scheduleChoices(field.choices, typeof saved === "string" ? saved : null).map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
+              </option>
+            ))}
+          </TextField>
+        )}
+        {field.kind === "text" && (
+          <TextField
+            size="small"
+            value={String(text)}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled}
+            error={invalid}
+            sx={{ width: 240 }}
+            slotProps={{ htmlInput: { "aria-label": field.label, ...(invalid ? { "aria-describedby": errorId } : {}) } }}
+          />
+        )}
+      </Row>
+      {invalid && (
+        <Typography id={errorId} variant="caption" color="error" sx={{ display: "block", mb: 1 }}>
+          {extraError(field)}
+        </Typography>
+      )}
+    </>
+  );
+}
 
 /** The help under Posts a day. */
 export const POSTS_PER_DAY_HELP = "LinkedIn allows 500 for the app; keep a margin.";
@@ -138,44 +353,47 @@ export const MIXED_SAVED_MESSAGE =
 /** Under the wallet switch while its state can't be read yet. */
 export const WALLETS_UNKNOWN_HELP = "Checking whether Coins go to wallets…";
 
-/** On the featured field when there's no approval value to add it to. */
-export const FEATURED_NEEDS_APPROVAL = "Set Own post approved first; the featured extra is added to it.";
 
 /** Before the error when a save stopped after some of the changes were stored. */
 export const PARTLY_SAVED_MESSAGE = "Some changes were saved; the ones still shown as changed weren't.";
 
 const SCHEDULES = Object.keys(SCHEDULE_LABELS) as CoinSchedule[];
 
-/** The six point values, in the order Amplify Admin draws them (two columns). */
+/** The monthly rule's target (`coin.month_threshold_points`). */
+export const MONTH_TARGET_LABEL = "Monthly target";
+export const MONTH_TARGET_HELP =
+  "Points a person must earn in a month for that month's points to become Coins. Below it, that month's points don't become Coins.";
+/** The day a month converts (`coin.conversion_day`). */
+export const CONVERSION_DAY_LABEL = "Convert on day";
+export const CONVERSION_DAY_HELP =
+  "The day of the next month (1 to 28) when a month's points become Coins. Nothing carries over to the next month.";
+
+/**
+ * The point values, in the order the Amplify settings draws them (two columns). The own-post "featured" extra
+ * (`OWN_POST_AMPLIFIED`) is not offered: nothing awards it since own posts stopped being reviewed.
+ */
 const VALUE_FIELDS = [
   { key: "REPOST", label: "Repost" },
   { key: "REPOST_COMMENTARY", label: "Repost with your own thoughts" },
   { key: "REACTION", label: "Reaction on LinkedIn" },
   { key: "COMMENT", label: "Comment on LinkedIn" },
-  { key: "OWN_POST", label: "Own post approved" },
-  { key: "FEATURED_EXTRA", label: "Own post featured (extra)" },
+  { key: "OWN_POST", label: "Own post" },
   { key: "CHALLENGE_WINNER", label: "Challenge winner" },
 ] as const;
 type ValueKey = (typeof VALUE_FIELDS)[number]["key"];
 type ValueTexts = Record<ValueKey, string>;
 
 /**
- * The saved values as the fields show them. The featured field is the extra a feature adds; amplify-api stores the
- * total (`OWN_POST_AMPLIFIED`), so it is shown as total less approval.
+ * The saved values as the fields show them.
  */
 function savedValueTexts(values: PointValues): ValueTexts {
   const text = (n: number | undefined) => (n === undefined ? "" : String(n));
-  const extra =
-    values.OWN_POST_AMPLIFIED !== undefined && values.OWN_POST !== undefined
-      ? Math.max(0, values.OWN_POST_AMPLIFIED - values.OWN_POST)
-      : undefined;
   return {
     REPOST: text(values.REPOST),
     REPOST_COMMENTARY: text(values.REPOST_COMMENTARY),
     REACTION: text(values.REACTION),
     COMMENT: text(values.COMMENT),
     OWN_POST: text(values.OWN_POST),
-    FEATURED_EXTRA: text(extra),
     CHALLENGE_WINNER: text(values.CHALLENGE_WINNER),
   };
 }
@@ -195,7 +413,7 @@ export interface RuleChange {
 
 /**
  * The point values to save, or null while any field is invalid. A blank field is no change when there is no value
- * yet, and invalid when there is one. Changing approval or the extra saves the featured total again.
+ * yet, and invalid when there is one.
  */
 export function pointValueChanges(
   saved: PointValues,
@@ -221,33 +439,14 @@ export function pointValueChanges(
     const n = parsed[action];
     if (n !== undefined && edited(action) && n !== saved[action]) changes.push({ action, points: n });
   }
-  const featuredEdited = edited("OWN_POST") || edited("FEATURED_EXTRA");
-  if (parsed.FEATURED_EXTRA !== undefined && parsed.OWN_POST === undefined && featuredEdited) return null;
-  if (parsed.OWN_POST !== undefined && parsed.FEATURED_EXTRA !== undefined) {
-    const total = parsed.OWN_POST + parsed.FEATURED_EXTRA;
-    if (total > MAX_RULE_POINTS) return null;
-    if (featuredEdited && total !== saved.OWN_POST_AMPLIFIED) {
-      // Keep featured at or above approval after each save: a total that covers the old approval goes first.
-      const change: RuleChange = { action: "OWN_POST_AMPLIFIED", points: total };
-      if (total >= (saved.OWN_POST ?? 0)) changes.unshift(change);
-      else changes.push(change);
-    }
-  }
   return changes;
 }
 
-/** True when approval plus the featured extra, both valid numbers, is over `MAX_RULE_POINTS`. */
-function featuredTotalTooHigh(texts: ValueTexts): boolean {
-  const own = parseRulePoints(texts.OWN_POST.trim());
-  const extra = parseRulePoints(texts.FEATURED_EXTRA.trim());
-  return own !== null && extra !== null && own + extra > MAX_RULE_POINTS;
-}
-
-/** A section of Amplify Admin: a bordered card with a title. */
+/** A section of the Amplify settings: a bordered card with a title (h3, under Settings' "Amplify settings"). */
 function Card({ title, icon, children }: { title: string; icon?: ReactNode; children: ReactNode }) {
   return (
     <Box component="section" aria-label={title} sx={{ border: "1px solid", borderColor: "divider", borderRadius: AMPLIFY_RADIUS, p: 2.5, mb: 2.5 }}>
-      <Typography component="h2" sx={{ fontWeight: 700, fontSize: 19, display: "flex", alignItems: "center", gap: 1.25, mb: 1.5 }}>
+      <Typography component="h3" sx={{ fontWeight: 700, fontSize: 19, display: "flex", alignItems: "center", gap: 1.25, mb: 1.5 }}>
         {icon}
         {title}
       </Typography>
@@ -287,6 +486,7 @@ function NumberBox({
   min = 0,
   step = 1,
   width = 120,
+  errorId,
 }: {
   label: string;
   value: string;
@@ -297,6 +497,8 @@ function NumberBox({
   min?: number;
   step?: number;
   width?: number;
+  /** The id of the message that explains `error`, tied to the box while it shows. */
+  errorId?: string;
 }) {
   return (
     <TextField
@@ -307,13 +509,15 @@ function NumberBox({
       disabled={disabled}
       error={error}
       sx={{ width, "& input": { textAlign: "right" } }}
-      slotProps={{ htmlInput: { min, max, step, "aria-label": label } }}
+      slotProps={{
+        htmlInput: { min, max, step, "aria-label": label, ...(error && errorId ? { "aria-describedby": errorId } : {}) },
+      }}
     />
   );
 }
 
 /**
- * Amplify Admin's settings: Coins (with the per-run Coins limits, admins only), Point values and the own-post daily
+ * the Amplify settings' settings: Coins (with the per-run Coins limits, admins only), Point values and the own-post daily
  * limit, and for admins the LinkedIn page connection (its own Connect and Disconnect) and the Amplify posting switch
  * (`sharing.enabled`), with one Discard and one Save changes for the settings. Coins and the own-post limit show to
  * `CAN_POINT_RULES` or `CAN_ADMIN`, through `/admin/settings` for an admin and `/po/settings` otherwise (the PO team
@@ -416,14 +620,21 @@ function AdminForm({
   const savedSchedule = stringSetting(settings, COIN_SCHEDULE);
   const savedWallets = booleanSetting(settings, COIN_WALLETS_ENABLED);
   const savedLimit = numberSetting(settings, OWN_POST_DAILY_LIMIT);
+  const savedTags = numberSetting(settings, MENTION_MAX_PER_POST);
   const savedPosting = scope === "admin" ? booleanSetting(settings, SHARING_ENABLED) : null;
   const savedPerPerson = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_PERSON) : null;
   const savedPerRun = scope === "admin" ? numberSetting(settings, COIN_MAX_PER_RUN) : null;
+  // The monthly rule (amplify-api V043, admins only): the month's target and the day it converts.
+  const savedThreshold = scope === "admin" ? numberSetting(settings, COIN_MONTH_THRESHOLD) : null;
+  const savedDay = scope === "admin" ? numberSetting(settings, COIN_CONVERSION_DAY) : null;
+  const [thresholdText, setThresholdText] = useState(savedThreshold === null ? "" : String(savedThreshold));
+  const [dayText, setDayText] = useState(savedDay === null ? "" : String(savedDay));
   const [pointsText, setPointsText] = useState(savedPoints === null ? "" : String(savedPoints));
   const [coinsText, setCoinsText] = useState(savedCoins === null ? "" : String(savedCoins));
   const [schedule, setSchedule] = useState<CoinSchedule>(isCoinSchedule(savedSchedule) ? savedSchedule : "MONTHLY");
   const [wallets, setWallets] = useState(savedWallets ?? false);
   const [limitText, setLimitText] = useState(savedLimit === null ? "" : String(savedLimit));
+  const [tagsText, setTagsText] = useState(savedTags === null ? "" : String(savedTags));
   const [posting, setPosting] = useState(savedPosting ?? true);
   // Posting limits (admins only): posts a day and an hour, the gap between one person's posts, and the spread.
   const savedLimits = Object.fromEntries(
@@ -453,6 +664,19 @@ function AdminForm({
         RECHECK_NUMBERS.map((k) => [k, savedRecheckNumbers[k] === null ? "" : String(savedRecheckNumbers[k])]),
       ) as Record<(typeof RECHECK_NUMBERS)[number], string>,
   );
+  // The shared field list: the own-post rules (PO team and admins) and, for admins, the engagement sync, reach and
+  // pre-coin check cards. A field shows only when the server lists its setting.
+  const ownFields = OWN_POST_FIELDS.filter((f) => findSetting(settings, f.key) !== undefined);
+  const syncCards =
+    scope === "admin"
+      ? SYNC_CARDS.map((c) => ({ ...c, fields: c.fields.filter((f) => findSetting(settings, f.key) !== undefined) })).filter(
+          (c) => c.fields.length > 0,
+        )
+      : [];
+  const extraFields = [...ownFields, ...syncCards.flatMap((c) => c.fields)];
+  const [extraTexts, setExtraTexts] = useState<Record<string, ExtraText>>(() =>
+    Object.fromEntries(extraFields.map((f) => [f.key, extraText(findSetting(settings, f.key)?.value)])),
+  );
   const [perPersonText, setPerPersonText] = useState(savedPerPerson === null ? "" : String(savedPerPerson));
   const [perRunText, setPerRunText] = useState(savedPerRun === null ? "" : String(savedPerRun));
   const [valueTexts, setValueTexts] = useState<ValueTexts>(() => savedValueTexts(savedValues));
@@ -463,18 +687,24 @@ function AdminForm({
     schedule,
     wallets,
     limitText,
+    tagsText,
     posting,
     limitTexts,
     spreadText,
     perPersonText,
     perRunText,
+    thresholdText,
+    dayText,
     valueTexts,
     recheck,
     everyText,
     recheckTexts,
+    extraTexts,
   }));
 
-  const coinsAvailable = savedPoints !== null && savedCoins !== null && isCoinSchedule(savedSchedule);
+  const coinsAvailable = savedPoints !== null && savedCoins !== null;
+  // An older Backend still lists how often points convert; the monthly rule lists the target and the day instead.
+  const scheduleListed = isCoinSchedule(savedSchedule);
   const blockPoints = parseWholeNumber(pointsText, SETTING_RANGES[COIN_BLOCK_POINTS]);
   const blockCoins = parseCoinAmount(coinsText, SETTING_RANGES[COIN_BLOCK_COINS]);
   // At most 1 Coin per point (amplify-api checks the pair too).
@@ -488,11 +718,12 @@ function AdminForm({
   const limitRange = SETTING_RANGES[OWN_POST_DAILY_LIMIT];
   const limit = savedLimit === null ? null : parseWholeNumber(limitText, limitRange);
   const limitValid = savedLimit === null || limit !== null;
+  const tagsRange = SETTING_RANGES[MENTION_MAX_PER_POST];
+  const tags = savedTags === null ? null : parseWholeNumber(tagsText, tagsRange);
+  const tagsValid = savedTags === null || tags !== null;
+  const tagsEdited = tagsText.trim() !== start.tagsText.trim();
   const canSwitch = scope === "admin" && savedWallets !== null;
   const walletsShown: boolean | null = canSwitch ? wallets : (savedWallets ?? walletsOn);
-  const totalTooHigh = canEditValues && featuredTotalTooHigh(valueTexts);
-  const featuredNeedsApproval =
-    canEditValues && valueTexts.OWN_POST.trim() === "" && valueTexts.FEATURED_EXTRA.trim() !== start.valueTexts.FEATURED_EXTRA.trim();
   const rateEdited = rateTouched;
   const limitEdited = limitText.trim() !== start.limitText.trim();
   const walletsEdited = wallets !== start.wallets;
@@ -514,6 +745,12 @@ function AdminForm({
   const capsValid = (savedPerPerson === null || perPerson !== null) && (savedPerRun === null || perRun !== null);
   const perPersonEdited = perPersonText.trim() !== start.perPersonText.trim();
   const perRunEdited = perRunText.trim() !== start.perRunText.trim();
+  const threshold = savedThreshold === null ? null : parseWholeNumber(thresholdText, SETTING_RANGES[COIN_MONTH_THRESHOLD]);
+  const day = savedDay === null ? null : parseWholeNumber(dayText, SETTING_RANGES[COIN_CONVERSION_DAY]);
+  const thresholdEdited = thresholdText.trim() !== start.thresholdText.trim();
+  const dayEdited = dayText.trim() !== start.dayText.trim();
+  // Only an edited value blocks Save, like the caps.
+  const monthlyValid = (threshold !== null || !thresholdEdited) && (day !== null || !dayEdited);
 
   const recheckEdited = recheck !== start.recheck;
   const everyEdited = everyText.trim() !== start.everyText.trim();
@@ -527,17 +764,32 @@ function AdminForm({
   const recheckCard =
     savedRecheck !== null || savedRecheckSchedule !== null || RECHECK_NUMBERS.some((k) => savedRecheckNumbers[k] !== null);
 
+  const extraParsed = extraFields.map((f) => ({ field: f, value: extraValue(f, extraTexts[f.key] ?? "") }));
+  // Only edited fields block Save: a stored value outside today's range stays until someone changes it.
+  const extraValid = extraParsed.every(
+    ({ field, value }) => value !== null || !extraEdited(field, extraTexts[field.key] ?? "", start.extraTexts[field.key]),
+  );
+  const extraFieldsEdited = extraFields.some((f) => extraEdited(f, extraTexts[f.key] ?? "", start.extraTexts[f.key]));
+
   const settingsChanges =
-    rateValid && limitValid && limitsValid && spreadValid && capsValid && recheckValid
+    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && monthlyValid && recheckValid &&
+    extraValid
       ? settingChanges(settings, {
           // Only what was edited is sent, so a value someone else changed since isn't put back with its new version.
           ...(coinsAvailable && rateEdited && blockPoints !== null && blockCoins !== null
-            ? { [COIN_BLOCK_POINTS]: blockPoints, [COIN_BLOCK_COINS]: blockCoins, [COIN_SCHEDULE]: schedule }
+            ? {
+                [COIN_BLOCK_POINTS]: blockPoints,
+                [COIN_BLOCK_COINS]: blockCoins,
+                ...(scheduleListed ? { [COIN_SCHEDULE]: schedule } : {}),
+              }
             : {}),
+          ...(threshold !== null && thresholdEdited ? { [COIN_MONTH_THRESHOLD]: threshold } : {}),
+          ...(day !== null && dayEdited ? { [COIN_CONVERSION_DAY]: day } : {}),
           ...(canSwitch && walletsEdited ? { [COIN_WALLETS_ENABLED]: wallets } : {}),
           ...(perPerson !== null && perPersonEdited ? { [COIN_MAX_PER_PERSON]: perPerson } : {}),
           ...(perRun !== null && perRunEdited ? { [COIN_MAX_PER_RUN]: perRun } : {}),
           ...(limit !== null && limitEdited ? { [OWN_POST_DAILY_LIMIT]: limit } : {}),
+          ...(tags !== null && tagsEdited ? { [MENTION_MAX_PER_POST]: tags } : {}),
           ...(savedPosting !== null && postingEdited ? { [SHARING_ENABLED]: posting } : {}),
           ...Object.fromEntries(
             POSTING_LIMITS.flatMap((k) =>
@@ -552,26 +804,50 @@ function AdminForm({
               parsedRecheck[k] === null || recheckTexts[k].trim() === start.recheckTexts[k].trim() ? [] : [[k, parsedRecheck[k]]],
             ),
           ),
+          ...Object.fromEntries(
+            extraParsed.flatMap(({ field, value }) =>
+              value === null || !extraEdited(field, extraTexts[field.key] ?? "", start.extraTexts[field.key])
+                ? []
+                : [[field.key, value]],
+            ),
+          ),
         })
       : [];
   const ruleChanges = canEditValues ? pointValueChanges(savedValues, valueTexts, start.valueTexts) : [];
-  const valid = rateValid && limitValid && limitsValid && spreadValid && capsValid && recheckValid && ruleChanges !== null;
+  const valid =
+    rateValid && limitValid && tagsValid && limitsValid && spreadValid && capsValid && monthlyValid && recheckValid &&
+    extraValid && ruleChanges !== null;
   const dirty = settingsChanges.length > 0 || (ruleChanges?.length ?? 0) > 0;
   // A draft can be invalid (nothing to save) and still be something to discard.
   const drafted =
     rateEdited ||
     limitEdited ||
+    tagsEdited ||
     walletsEdited ||
     postingEdited ||
     limitsEdited ||
     spreadEdited ||
     perPersonEdited ||
     perRunEdited ||
+    thresholdEdited ||
+    dayEdited ||
     recheckEdited ||
     everyEdited ||
     recheckNumbersEdited ||
+    extraFieldsEdited ||
     VALUE_FIELDS.some(({ key }) => valueTexts[key].trim() !== start.valueTexts[key].trim());
-  const example = blockPoints !== null && blockCoins !== null ? rateExample(blockPoints, blockCoins) : null;
+  const example =
+    blockPoints !== null && blockCoins !== null && savedThreshold === null ? rateExample(blockPoints, blockCoins) : null;
+  // The monthly rule's example: a month above the target converts in full, one below it converts nothing.
+  const exampleTarget = threshold ?? savedThreshold;
+  const monthlyExample =
+    savedThreshold !== null && exampleTarget !== null && blockPoints !== null && blockCoins !== null
+      ? {
+          above: Math.ceil(exampleTarget * 1.5),
+          aboveCoins: monthCoins(Math.ceil(exampleTarget * 1.5), blockPoints, blockCoins),
+          below: Math.max(0, Math.floor(exampleTarget * 0.6)),
+        }
+      : null;
 
   const save = async () => {
     if (!valid || !dirty || busy) return;
@@ -624,7 +900,11 @@ function AdminForm({
             <Row
               first
               label="Conversion rate"
-              help="Points turn into Coins in whole blocks; the rest carries over. Coins can have 2 decimal places, e.g. 1 point = 0.01 Coins."
+              help={
+                savedThreshold !== null
+                  ? "What points are worth in Coins. Coins can have 2 decimal places, e.g. 1 point = 0.01 Coins."
+                  : "Points turn into Coins in whole blocks; the rest carries over. Coins can have 2 decimal places, e.g. 1 point = 0.01 Coins."
+              }
             >
               <NumberBox
                 label="Points"
@@ -655,23 +935,25 @@ function AdminForm({
                   : "Points: a whole number from 1 to 10,000. Coins: 0.01 to 1,000, with at most 2 decimal places."}
               </Typography>
             )}
-            <Row label="Convert automatically" help="No approval step: verified points convert on this schedule.">
-              <TextField
-                select
-                size="small"
-                value={schedule}
-                onChange={(e) => setSchedule(e.target.value as CoinSchedule)}
-                disabled={busy}
-                sx={{ minWidth: 240 }}
-                slotProps={{ select: { native: true }, htmlInput: { "aria-label": "Convert automatically" } }}
-              >
-                {SCHEDULES.map((s) => (
-                  <option key={s} value={s}>
-                    {SCHEDULE_LABELS[s]}
-                  </option>
-                ))}
-              </TextField>
-            </Row>
+            {scheduleListed && (
+              <Row label="Convert automatically" help="No approval step: points convert on this schedule.">
+                <TextField
+                  select
+                  size="small"
+                  value={schedule}
+                  onChange={(e) => setSchedule(e.target.value as CoinSchedule)}
+                  disabled={busy}
+                  sx={{ minWidth: 240 }}
+                  slotProps={{ select: { native: true }, htmlInput: { "aria-label": "Convert automatically" } }}
+                >
+                  {SCHEDULES.map((s) => (
+                    <option key={s} value={s}>
+                      {SCHEDULE_LABELS[s]}
+                    </option>
+                  ))}
+                </TextField>
+              </Row>
+            )}
           </>
         ) : (
           <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
@@ -691,9 +973,14 @@ function AdminForm({
               disabled={!canSwitch || busy}
               slotProps={{ input: { role: "switch", "aria-label": "Send Coins to wallets" } }}
             />
-            <Typography variant="body2" sx={{ fontWeight: 700, color: walletsShown === null ? "text.secondary" : walletsShown ? "success.main" : "warning.dark" }}>
-              {walletsShown === null ? "Checking…" : walletsShown ? "On" : "Off"}
-              {coinsNotConnected && ` · ${COINS_NOT_CONNECTED}`}
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: 700,
+                color: walletsShown === null ? "text.secondary" : walletsShown && !coinsNotConnected ? "success.main" : "warning.dark",
+              }}
+            >
+              {walletsStatusText(walletsShown, coinsNotConnected)}
               {!canSwitch && ` · ${MANAGED_BY_ADMINS}`}
             </Typography>
           </Box>
@@ -729,6 +1016,53 @@ function AdminForm({
             Use a whole number of at least 1.
           </Typography>
         )}
+        {savedThreshold !== null && (
+          <Row label={MONTH_TARGET_LABEL} help={MONTH_TARGET_HELP}>
+            <NumberBox
+              label={MONTH_TARGET_LABEL}
+              value={thresholdText}
+              onChange={setThresholdText}
+              error={threshold === null}
+              disabled={busy}
+              min={SETTING_RANGES[COIN_MONTH_THRESHOLD].min}
+              max={SETTING_RANGES[COIN_MONTH_THRESHOLD].max}
+            />
+            <Typography variant="body2">points in a month</Typography>
+          </Row>
+        )}
+        {savedDay !== null && (
+          <Row label={CONVERSION_DAY_LABEL} help={CONVERSION_DAY_HELP}>
+            <NumberBox
+              label={CONVERSION_DAY_LABEL}
+              value={dayText}
+              onChange={setDayText}
+              error={day === null}
+              disabled={busy}
+              min={SETTING_RANGES[COIN_CONVERSION_DAY].min}
+              max={SETTING_RANGES[COIN_CONVERSION_DAY].max}
+            />
+            <Typography variant="body2">
+              {day !== null ? `the ${ordinal(day)} of the next month` : "of the next month (1 to 28)"}
+            </Typography>
+          </Row>
+        )}
+        {!monthlyValid && (
+          <Typography variant="caption" color="error" sx={{ display: "block", mb: 1 }}>
+            Target: a whole number from 1 to 100,000. Day: 1 to 28.
+          </Typography>
+        )}
+        {monthlyExample && (
+          <Box
+            role="status"
+            sx={{ border: "1px solid", borderColor: "warning.light", bgcolor: "action.hover", borderRadius: AMPLIFY_RADIUS, px: 2, py: 1.5, mt: 0.5 }}
+          >
+            <Typography variant="body2">
+              <strong>Example:</strong> {num(monthlyExample.above)} points in a month →{" "}
+              <strong>{coinNum(monthlyExample.aboveCoins)} Coins</strong>; {num(monthlyExample.below)} points → no Coins.
+              Nothing carries over to the next month.
+            </Typography>
+          </Box>
+        )}
         {example && (
           <Box
             role="status"
@@ -759,7 +1093,7 @@ function AdminForm({
                   label={label}
                   value={t}
                   onChange={(v) => setValue(k, v)}
-                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "") || (k === "FEATURED_EXTRA" && (totalTooHigh || featuredNeedsApproval))}
+                  error={bad || (t.trim() === "" && savedValueTexts(savedValues)[k] !== "")}
                   disabled={busy || !canEditValues}
                   max={MAX_RULE_POINTS}
                 />
@@ -767,37 +1101,67 @@ function AdminForm({
             );
           })}
         </Box>
-        {featuredNeedsApproval && (
-          <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
-            {FEATURED_NEEDS_APPROVAL}
-          </Typography>
-        )}
-        {totalTooHigh && (
-          <Typography variant="caption" color="error" sx={{ display: "block", mt: 1 }}>
-            {FEATURED_TOTAL_ERROR}
-          </Typography>
-        )}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
           {NEW_ACTIVITY_ONLY_NOTE}
         </Typography>
       </Card>
 
-      {savedLimit !== null && (
+      {(savedLimit !== null || ownFields.length > 0) && (
         <Card title="Own posts">
-          <Row first label="Own posts one person can submit a day" help="0 means no limit.">
-            <NumberBox
-              label="Own posts one person can submit a day"
-              value={limitText}
-              onChange={setLimitText}
-              error={limit === null}
+          {savedLimit !== null && (
+            <>
+              <Row first label="Own posts one person can submit a day" help="0 means no limit.">
+                <NumberBox
+                  label="Own posts one person can submit a day"
+                  value={limitText}
+                  onChange={setLimitText}
+                  error={limit === null}
+                  disabled={busy}
+                  min={limitRange.min}
+                  max={limitRange.max}
+                />
+              </Row>
+              {limit === null && (
+                <Typography variant="caption" color="error">
+                  Use a whole number from {limitRange.min} to {limitRange.max}.
+                </Typography>
+              )}
+            </>
+          )}
+          {ownFields.map((f, i) => (
+            <ExtraRow
+              key={f.key}
+              field={f}
+              text={extraTexts[f.key] ?? ""}
+              saved={findSetting(settings, f.key)?.value}
+              onChange={(v) => setExtraTexts((t) => ({ ...t, [f.key]: v }))}
               disabled={busy}
-              min={limitRange.min}
-              max={limitRange.max}
+              first={savedLimit === null && i === 0}
+            />
+          ))}
+        </Card>
+      )}
+
+      {savedTags !== null && (
+        <Card title="Tagging">
+          <Row
+            first
+            label="Most people one post can tag"
+            help="Colleagues or the company page, in a post or a repost's thoughts. LinkedIn shows posts that tag many people to fewer people."
+          >
+            <NumberBox
+              label="Most people one post can tag"
+              value={tagsText}
+              onChange={setTagsText}
+              error={tags === null}
+              disabled={busy}
+              min={tagsRange.min}
+              max={tagsRange.max}
             />
           </Row>
-          {limit === null && (
+          {tags === null && (
             <Typography variant="caption" color="error">
-              Use a whole number from {limitRange.min} to {limitRange.max}.
+              Use a whole number from {tagsRange.min} to {tagsRange.max}.
             </Typography>
           )}
         </Card>
@@ -808,6 +1172,22 @@ function AdminForm({
           <LinkedInPageConnection />
         </Card>
       )}
+
+      {syncCards.map((card) => (
+        <Card key={card.title} title={card.title}>
+          {card.fields.map((f, i) => (
+            <ExtraRow
+              key={f.key}
+              field={f}
+              text={extraTexts[f.key] ?? ""}
+              saved={findSetting(settings, f.key)?.value}
+              onChange={(v) => setExtraTexts((t) => ({ ...t, [f.key]: v }))}
+              disabled={busy}
+              first={i === 0}
+            />
+          ))}
+        </Card>
+      ))}
 
       {postingCard && (
         <Card title={'"Post it for me" posting'}>

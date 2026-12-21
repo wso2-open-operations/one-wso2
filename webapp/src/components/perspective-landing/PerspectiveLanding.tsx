@@ -23,6 +23,7 @@ import { Link as RouterLink, Navigate } from "react-router";
 import { useActivePerspective } from "@context/perspective/PerspectiveContext";
 import { usePerspectiveVisibility } from "@components/side-rail/usePerspectiveVisibility";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
+import { useComplianceCalendarUrl } from "@features/security/api/useComplianceCalendarUrl";
 
 /**
  * The landing route for a perspective that has no overview of its own.
@@ -69,6 +70,20 @@ export default function PerspectiveLanding(): JSX.Element {
   const { firstVisibleLeaf, visibleOutbound, isResolving, isError, error, retry } = usePerspectiveVisibility();
   const first = firstVisibleLeaf?.path;
 
+  // The rail's Compliance Calendar row comes from its own request, not from the
+  // registry, so `visibleOutbound` never lists it. Same query as the rail's, so
+  // this reads its cache. Added here so the card does not say there is nothing
+  // while the rail leads with the calendar. `enabled` only stops the fetch; a
+  // disabled query still returns cached data, so gate the read as well or the
+  // Security calendar leaks onto other perspectives' cards.
+  const isSecurity = active.key === "security";
+  const calendarQuery = useComplianceCalendarUrl(isSecurity);
+  const calendarUrl = isSecurity ? calendarQuery.data?.url : undefined;
+  const calendar: PerspectiveSection[] = calendarUrl
+    ? [{ id: "security-compliance-calendar", label: "Calendar", externalUrl: calendarUrl }]
+    : [];
+  const links = [...(visibleOutbound ?? []), ...calendar];
+
   // `replace`, so Back leaves the perspective rather than bouncing off this
   // route and forwarding again.
   //
@@ -101,12 +116,12 @@ export default function PerspectiveLanding(): JSX.Element {
         {/* A failed check is about this app's own screens; the rail's links to
             other apps do not depend on it and stay shown there, so they stay
             reachable here too. */}
-        {visibleOutbound?.length ? (
+        {links.length ? (
           <Box sx={{ mt: 2 }}>
             <Typography variant="body2" color="text.secondary">
               These open other WSO2 apps in a new tab.
             </Typography>
-            <OutboundLinks links={visibleOutbound} />
+            <OutboundLinks links={links} />
           </Box>
         ) : null}
       </Box>
@@ -119,7 +134,7 @@ export default function PerspectiveLanding(): JSX.Element {
       {/* The rail may still show links to other apps here, which this page is
           never forwarded to (they open another site). Offer them, so the card
           does not say there is nothing while the rail shows something. */}
-      <NothingHere label={active.label} icon={active.icon} links={visibleOutbound ?? []} />
+      <NothingHere label={active.label} icon={active.icon} links={links} />
     </Box>
   );
 }

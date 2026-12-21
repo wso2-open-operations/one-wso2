@@ -50,7 +50,7 @@ export default function SalesShell({
   forbidden,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   subtitle?: string;
   configured: boolean;
   configKey: string;

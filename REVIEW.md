@@ -17,8 +17,9 @@ Rules for human and AI reviewers. Formatters and linters own style; review what 
 
 ## Readability
 
-- 🟡 Code reads top to bottom like a story. Names say what a variable holds or what a function does,
-  without reading its body.
+- 🟡 Code reads top to bottom like a story.
+- 🟡 Names explain themselves: what a variable holds, what a function does, what a type is. Rename one that
+  needs a comment.
 - 🟡 One responsibility per function. Prefer guard clauses over deep nesting.
 - 🟡 No magic values. Use named constants or enums.
 - 🟡 Don't repeat logic. Extract it once it appears more than twice.
@@ -26,10 +27,14 @@ Rules for human and AI reviewers. Formatters and linters own style; review what 
 ## Documentation
 
 - 🟡 Every public type, function, resource and field has a doc.
+- 🟡 A function or resource doc opens with a one-line summary of what it does, even when it's simple. A doc
+  with only parameter and return tags is incomplete.
 - 🟠 A doc covers only the item it's on: what it is or does, its parameters, return value, errors and
   side effects. No history, rationale or behaviour of other code, unless the item can't be understood
   without it.
-- ⚪ Add detail beyond the name only where the name leaves meaning open, such as units or allowed values.
+- 🟡 A reusable item's doc describes it in its own terms, not by how its current callers use it.
+- ⚪ A field or variable doc adds detail beyond the name only where the name leaves meaning open, such as
+  units or allowed values.
 
 ## Comments
 
@@ -48,6 +53,9 @@ Rules for human and AI reviewers. Formatters and linters own style; review what 
 - 🟠 Handle every error: log it with context, return the matching status, and don't leak internals to clients.
 - 🔴 Validate input at the boundary. Use parameterised queries. No secrets or personal data in logs.
 - 🟠 New behaviour and bug fixes come with tests.
+- 🟠 No real personal or account data in tests, fixtures, docs or comments, such as names, emails, usernames,
+  account IDs or client names. Drop it, or replace it with sample values in the same format that still fit
+  the case, for example `example.com` addresses and made-up IDs.
 
 ## Pull requests
 

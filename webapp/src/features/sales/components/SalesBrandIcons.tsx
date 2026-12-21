@@ -15,6 +15,8 @@
 // under the License.
 
 import type { JSX } from "react";
+import { Box } from "@wso2/oxygen-ui";
+import ChoreoLabsMark from "@components/top-bar/ChoreoLabsMark";
 import { useFlightColors } from "../flight-deck/flight/palette";
 
 /** Props the rail hands an icon: Sidebar.ItemIcon sets `size` (20) on whatever it wraps. */
@@ -37,6 +39,14 @@ export const EchoLogoIcon = logoIcon("/echo-logo.png", "EchoLogoIcon");
 
 /** QuickQuote, the quote tool: two interlocking Qs (public/quickquote-logo.svg). */
 export const Cado2LogoIcon = logoIcon("/quickquote-logo.svg", "Cado2LogoIcon");
+
+/**
+ * The Choreo Labs mark, for Sales Pitstop's row while Flight Deck is off. Drawn in the rail's own text colour, so it matches the
+ * other icons on every theme. It is decorative: the row's label already names the product.
+ */
+export function ChoreoLabsLogoIcon({ size = 20 }: RailIconProps): JSX.Element {
+  return <Box component={ChoreoLabsMark} sx={{ height: size, display: "block" }} />;
+}
 
 /**
  * Flight Deck's own mark, drawn with the same colours as the mark at the top of every Flight Deck page: the top dot in the theme's main

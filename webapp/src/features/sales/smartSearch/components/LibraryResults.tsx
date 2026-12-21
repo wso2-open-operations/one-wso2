@@ -37,7 +37,7 @@ import { canAnimate, pop, rise } from "../util/libraryMotion";
 import { LIBRARY_TOPICS } from "../util/libraryTopics";
 import { useScrollAreaHeight } from "../util/useScrollAreaHeight";
 import { useSlowAfter } from "../util/useSlowAfter";
-import { libraryPath, SMART_SEARCH_SOURCE_NAME } from "../smartSearchPaths";
+import { libraryPath, smartSearchProductName, smartSearchSourceName } from "../smartSearchPaths";
 import AnswerCard from "./AnswerCard";
 import PreviewPanel from "./PreviewPanel";
 import ResultCard from "./ResultCard";
@@ -165,7 +165,7 @@ export default function LibraryResults({ query, onSearch, onBack }: LibraryResul
   const isPinned = pinned.some((entry) => entry.kind === "search" && entry.id === href);
 
   const pinSearch = () => {
-    const label = `Ask Sales: ${query.length > PIN_LABEL_MAX_LENGTH ? `${query.slice(0, PIN_LABEL_MAX_LENGTH - 1)}…` : query}`;
+    const label = `${smartSearchProductName()}: ${query.length > PIN_LABEL_MAX_LENGTH ? `${query.slice(0, PIN_LABEL_MAX_LENGTH - 1)}…` : query}`;
     if (togglePin({ kind: "search", id: href, label, href }) === "at-capacity") {
       showWarning(`You can pin up to ${MAX_PINNED} pages. Unpin one to make room.`);
     }
@@ -195,7 +195,7 @@ export default function LibraryResults({ query, onSearch, onBack }: LibraryResul
         <Stack direction="row" spacing={1} sx={{ alignItems: "center", color: "text.secondary" }}>
           <SearchIcon size={16} />
           <Typography variant="body2">
-            {slowSearch ? "Still searching - this is taking longer than usual. The service may be busy." : `Searching ${SMART_SEARCH_SOURCE_NAME}…`}
+            {slowSearch ? "Still searching - this is taking longer than usual. The service may be busy." : `Searching ${smartSearchSourceName()}…`}
           </Typography>
         </Stack>
         <Box sx={RESULTS_GRID_SX}>
@@ -214,8 +214,8 @@ export default function LibraryResults({ query, onSearch, onBack }: LibraryResul
   } else if (isStatus(sources.error, 403)) {
     body = (
       <ErrorNotice severity="info">
-        You don&apos;t have access to {SMART_SEARCH_SOURCE_NAME} content, so Ask Sales can&apos;t search for you. Ask the Sales team
-        admins to check your {SMART_SEARCH_SOURCE_NAME} access.
+        You don&apos;t have access to {smartSearchSourceName()} content, so {smartSearchProductName()} can&apos;t search for you. Ask the Sales team
+        admins to check your {smartSearchSourceName()} access.
       </ErrorNotice>
     );
   } else if (isStatus(sources.error, 429)) {
@@ -329,11 +329,11 @@ export default function LibraryResults({ query, onSearch, onBack }: LibraryResul
   return (
     <Box ref={page} sx={rise()}>
       <Typography variant="h5" component="h1" sx={{ mb: 2 }}>
-        Ask Sales
+        {smartSearchProductName()}
       </Typography>
       <Stack direction="row" sx={{ alignItems: "center", columnGap: 1.5, flexWrap: "wrap", rowGap: 1.5, mb: 2.5 }}>
-        <Tooltip title="Back to Ask Sales">
-          <IconButton aria-label="Back to Ask Sales" onClick={onBack} size="small">
+        <Tooltip title={`Back to ${smartSearchProductName()}`}>
+          <IconButton aria-label={`Back to ${smartSearchProductName()}`} onClick={onBack} size="small">
             <ArrowLeftIcon size={18} />
           </IconButton>
         </Tooltip>

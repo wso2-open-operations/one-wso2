@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
@@ -307,6 +307,33 @@ describe("capturing the caller's Coins wallet", () => {
     expect(vi.mocked(authedPost).mock.calls[0]).toEqual(["/me/coins/wallet", "token", {}]);
     expect(qc.getQueryData<ReturnType<typeof myPoints>>(["amplify", "my-points", "sub-1", "ALL"])?.coins.wallet).toEqual(wallet);
     expect(loadPoints).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the captured wallet when a points read started earlier answers after the capture", async () => {
+    const wallet = { walletAddress: "0x12ab…9f3c", capturedAt: "2026-11-26T08:00:00Z" };
+    vi.mocked(authedPost).mockResolvedValueOnce(wallet);
+    const qc = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    let answerStale: (v: unknown) => void = () => {};
+    const loadPoints = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((resolve) => (answerStale = resolve)))
+      .mockResolvedValue(myPoints(wallet));
+    const { result } = renderHook(
+      () => ({
+        points: useQuery({ queryKey: ["amplify", "my-points", "sub-1", "ALL"], queryFn: loadPoints }),
+        capture: useCaptureCoinsWallet(),
+      }),
+      { wrapper },
+    );
+    await act(async () => {
+      await result.current.capture.mutateAsync();
+    });
+    answerStale(myPoints(null));
+    await waitFor(() => expect(result.current.points.data?.coins.wallet).toEqual(wallet));
+    expect(loadPoints).toHaveBeenCalledTimes(2);
   });
 
   it.each([

@@ -17,19 +17,29 @@
 import { useMemo, useState, type JSX, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Badge, Box, GlobalStyles, Link, List, Sidebar, Typography, useSidebar } from "@wso2/oxygen-ui";
-import { ArrowUpRightIcon, BookOpenIcon, ExternalLinkIcon, SettingsIcon } from "@wso2/oxygen-ui-icons-react";
+import {
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  CalendarDaysIcon,
+  ClipboardListIcon,
+  ExternalLinkIcon,
+  SettingsIcon,
+} from "@wso2/oxygen-ui-icons-react";
 import { Link as RouterLink, matchPath, useLocation, useNavigate } from "react-router";
 import ScreenBadgeLabel from "@components/screen-badge/ScreenBadgeLabel";
 import { screenBadgePillSx, VISUALLY_HIDDEN_SX } from "@components/screen-badge/screenBadgeSx";
 import { useActivePerspective } from "@context/perspective/PerspectiveContext";
 import type { PerspectiveSection } from "@constants/perspectives";
 import { useUserGuideUrl } from "@features/security/api/useUserGuideUrl";
+import { useRiskProcedureUrl } from "@features/security/api/useRiskProcedureUrl";
+import { useComplianceCalendarUrl } from "@features/security/api/useComplianceCalendarUrl";
 import { NOVERA_PERSPECTIVE_KEY, useNoveraRail, type NoveraRail } from "@features/novera/useNoveraRail";
 import {
   activeGroupIds as activeGroupIdsFor,
   activeItemId as activeItemIdFor,
 } from "./railActive";
 import {
+  asksForAttention,
   groupNeedsAttention,
   labelWithReason,
   type RailBadge,
@@ -168,6 +178,13 @@ function NoveraSideRail({ collapsed }: SideRailProps): JSX.Element {
   return <PerspectiveRail collapsed={collapsed} novera={rail} />;
 }
 
+// Top-level rows drawn as new-tab anchors (see LeafItem `href`).
+const OUTBOUND_LEAF_IDS: ReadonlySet<string> = new Set([
+  "security-user-guide",
+  "security-risk-procedure",
+  "security-compliance-calendar",
+]);
+
 /** The left rail of the active perspective: its overview, its sections with their badges, and Settings. */
 function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: NoveraRail }): JSX.Element {
   const active = useActivePerspective();
@@ -192,6 +209,19 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
   // while Security and Compliance is active, same as every other
   // perspective-scoped gate in usePerspectiveVisibility.
   const userGuide = useUserGuideUrl(active.key === "security");
+  // Same backend-served, privilege-gated link as the user guide above.
+  const riskProcedure = useRiskProcedureUrl(active.key === "security");
+  // Not gated on a GRC grant, unlike the two above — every internal employee
+  // gets it, so it shows even when the rest of the perspective is empty.
+  const complianceCalendar = useComplianceCalendarUrl(active.key === "security");
+  // The User Guide and Risk Procedure links come back empty for anyone with no
+  // GRC access, so "neither has a URL" is how the rail tells that person apart.
+  // Placement waits for both answers: deciding early would draw the calendar at
+  // the top and then jump it to the bottom for everyone who does have access.
+  const helpLinksSettled = !userGuide.isPending && !riskProcedure.isPending;
+  const hasHelpLinks = Boolean(userGuide.data?.url || riskProcedure.data?.url);
+  const calendarOnTop = helpLinksSettled && !hasHelpLinks;
+  const calendarPinned = helpLinksSettled && hasHelpLinks;
 
   // Manual open/close choices for groups the user has explicitly clicked.
   // These win: navigating into a group opens it, and closing it again is
@@ -323,6 +353,9 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
       return;
     }
     if (id === OVERVIEW_ID) return;
+    // A top-level outbound row: its anchor already opened the new tab, and
+    // falling through would scroll-navigate this tab to the perspective root.
+    if (OUTBOUND_LEAF_IDS.has(id)) return;
     // A link row in the expanded rail: its own anchor opened the site, so
     // running the action too would open it twice. The collapsed rail's flyout
     // draws the row without the link, so there the action is what opens it.
@@ -387,6 +420,19 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
             </Sidebar.Item>
           )}
 
+          {/* Compliance Calendar is open to every employee. Someone with no GRC
+              access has nothing else here, so it leads the list; someone with
+              access sees it pinned at the bottom beside the User Guide instead
+              (see below). */}
+          {active.key === "security" && complianceCalendar.data?.url && calendarOnTop && (
+            <LeafItem
+              id="security-compliance-calendar"
+              label="Calendar"
+              icon={CalendarDaysIcon}
+              href={complianceCalendar.data.url}
+            />
+          )}
+
           {sections.map((s) => (
             <SectionNode
               key={s.id}
@@ -414,9 +460,27 @@ function PerspectiveRail({ collapsed, novera }: SideRailProps & { novera?: Nover
             opening a gap from the groups above. showDividers is off, so no
             rule is drawn between the two; the gap alone is the separation.
             Only Security and Compliance has anything to put here today. */}
-        {active.key === "security" && userGuide.data?.url && (
+        {active.key === "security" && (hasHelpLinks || (calendarPinned && complianceCalendar.data?.url)) && (
           <Sidebar.Category sx={{ mt: "auto" }}>
-            <LeafItem id="security-user-guide" label="User Guide" icon={BookOpenIcon} href={userGuide.data.url} />
+            {userGuide.data?.url && (
+              <LeafItem id="security-user-guide" label="User Guide" icon={BookOpenIcon} href={userGuide.data.url} />
+            )}
+            {riskProcedure.data?.url && (
+              <LeafItem
+                id="security-risk-procedure"
+                label="Risk Procedure"
+                icon={ClipboardListIcon}
+                href={riskProcedure.data.url}
+              />
+            )}
+            {calendarPinned && complianceCalendar.data?.url && (
+              <LeafItem
+                id="security-compliance-calendar"
+                label="Calendar"
+                icon={CalendarDaysIcon}
+                href={complianceCalendar.data.url}
+              />
+            )}
           </Sidebar.Category>
         )}
       </Sidebar.Nav>
@@ -547,9 +611,12 @@ function SectionNode({
 
     // An open group shows each child's badge on the child's own row instead.
     const showsChildBadges = !collapsed && Boolean(expandedMenus?.[section.id]);
+    const ownBadge = resolveBadge(section.id);
     const needsAttention = showsChildBadges
-      ? Boolean(resolveBadge(section.id))
+      ? asksForAttention(ownBadge)
       : groupNeedsAttention(section, resolveBadge, resolveVisible);
+    // An info badge of the group's own describes the whole group, so its header wears the pill.
+    const headerPill = !needsAttention && !collapsed && ownBadge?.tone === "info" ? ownBadge : undefined;
 
     return (
       <GroupList>
@@ -559,10 +626,10 @@ function SectionNode({
           >
             {railIcon(section.icon, collapsed && needsAttention)}
           </Sidebar.ItemIcon>
-          <Sidebar.ItemLabel sx={needsAttention ? BADGED_LABEL_SX : ELLIPSIS_SX}>
+          <Sidebar.ItemLabel sx={needsAttention || headerPill ? BADGED_LABEL_SX : ELLIPSIS_SX}>
             {collapsed && needsAttention ? labelWithReason(section.label, GROUP_ATTENTION_TEXT) : section.label}
           </Sidebar.ItemLabel>
-          {needsAttention ? railGroupDot() : null}
+          {needsAttention ? railGroupDot() : headerPill ? railBadgePill(headerPill, false) : null}
           {/* Literal Sidebar.Item elements, NOT a wrapper component. Oxygen
               renders a group's children with
               `cloneElement(child, { depth: depth + 1 })` and separately reads
@@ -579,7 +646,7 @@ function SectionNode({
             const Icon = c.icon;
             const badge = resolveBadge(c.id);
             // On a collapsed rail, the popup shows only the child's icon and label, so the dot marks the icon.
-            const dot = collapsed ? badge : undefined;
+            const dot = collapsed && asksForAttention(badge) ? badge : undefined;
             return (
               <Sidebar.Item
                 key={c.id}
@@ -778,7 +845,8 @@ function LeafItem({
   badge?: RailBadge;
 }): JSX.Element {
   const { collapsed } = useSidebar();
-  const dot = collapsed ? badge : undefined;
+  // An info badge describes the row rather than asking for a look, so a collapsed rail drops it.
+  const dot = collapsed && asksForAttention(badge) ? badge : undefined;
   const link = href ? (
     <Link href={href} target="_blank" rel="noopener noreferrer" color="inherit" underline="none" />
   ) : to ? (

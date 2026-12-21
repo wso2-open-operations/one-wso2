@@ -58,6 +58,18 @@ export interface Issue {
 
 export type Row = Record<string, string>
 
+/** A state that isn't one of Salesforce's states for the row's country. */
+export const UNKNOWN_STATE = 'unknown_state'
+/** The same email on more than one row of a tab. */
+export const DUPLICATE = 'duplicate'
+
+/** A state finding's context: the country whose states it was checked against. */
+export const stateContext = (country: string | undefined): string => `country is ${country ?? ''}`
+
+/** The country a state finding was checked against, from its context. */
+export const countryOfContext = (context = ''): string =>
+  context.startsWith('country is ') ? context.slice('country is '.length) : ''
+
 // Spellings that turn up constantly and are not worth a model call.
 const COUNTRY_ALIASES: Record<string, string> = {
   usa: 'United States', us: 'United States', u_s_a: 'United States',
@@ -394,20 +406,20 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
 
     if (needsState && !state) {
       issue({ field: SPECIAL.state, code: 'state_required', bucket: 'needs_you', value: '',
-              options: allowed, context: `country is ${canonicalCountry}`,
+              options: allowed, context: stateContext(canonicalCountry),
               message: `${label(SPECIAL.state)} is required for ${canonicalCountry}.` })
     } else if (state && allowed.length) {
       const canonicalState = lookup(state, allowed)
       if (!canonicalState) {
         // Ambiguous abbreviations ("TN" is Tennessee in the US and Tamil Nadu in India)
         // are exactly what the model is for; leave the suggestion empty.
-        issue({ field: SPECIAL.state, code: 'unknown_state', bucket: 'fixable', value: state,
-                options: allowed, context: `country is ${canonicalCountry}`,
+        issue({ field: SPECIAL.state, code: UNKNOWN_STATE, bucket: 'fixable', value: state,
+                options: allowed, context: stateContext(canonicalCountry),
                 message: `“${state}” isn’t one of Salesforce’s states for ${canonicalCountry}.` })
       } else if (canonicalState !== state) {
-        issue({ field: SPECIAL.state, code: 'unknown_state', bucket: 'fixable', value: state,
+        issue({ field: SPECIAL.state, code: UNKNOWN_STATE, bucket: 'fixable', value: state,
                 suggestion: canonicalState, source: 'reference', options: allowed,
-                context: `country is ${canonicalCountry}`,
+                context: stateContext(canonicalCountry),
                 message: `“${state}” isn’t spelled the way we hold it.` })
       }
     }
@@ -457,6 +469,9 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
  *  "mailto:". The same pattern the server checks at submit; keep the two in step. */
 export const EMAIL_RE = /^[^@\s:<>,;"()[\]]+@[^@\s.,;:<>"()[\]]+(\.[^@\s.,;:<>"()[\]]+)+$/
 
+/** How many rows a duplicate message names before it gives just a count. */
+const MAX_NAMED_ROWS = 6
+
 export function validateRows(rows: Row[], tab: Tab, ref: Reference,
                              config: EventsConfig): Issue[][] {
   const issues = rows.map(r => validateRow(r, tab, ref, config))
@@ -465,17 +480,29 @@ export function validateRows(rows: Row[], tab: Tab, ref: Reference,
   // a cross-row rule, so it lives here rather than in validateRow. Said in the grid, so
   // it is fixed alongside everything else instead of surfacing only at Review. The server
   // refuses the same thing at review; both ignore case and surrounding spaces.
-  const first = new Map<string, number>()
+  //
+  // Every row with the email is flagged, the first too: which one to keep is the
+  // question (DuplicateDialog), and it may well not be the first.
+  const byEmail = new Map<string, number[]>()
   rows.forEach((r, i) => {
     const email = get(r, SPECIAL.email).toLowerCase()
     if (!email) return
-    const seen = first.get(email)
-    if (seen === undefined) {
-      first.set(email, i)
-    } else {
-      issues[i].push({ field: SPECIAL.email, code: 'duplicate', bucket: 'needs_you', value: get(r, SPECIAL.email),
-                       message: `Same email as row ${seen + 1}.` })
-    }
+    const at = byEmail.get(email)
+    if (at) at.push(i)
+    else byEmail.set(email, [i])
   })
+  for (const at of byEmail.values()) {
+    if (at.length < 2) continue
+    // One message for the whole group, so the review's list of problems gives one line per
+    // email rather than one per row. A big group is named by its size: the message is
+    // rebuilt on every edit, and the dialog shows every row anyway.
+    const message = at.length > MAX_NAMED_ROWS
+      ? `Same email on ${at.length} rows.`
+      : `Same email on rows ${at.map(i => i + 1).join(', ')}.`
+    for (const i of at) {
+      issues[i].push({ field: SPECIAL.email, code: DUPLICATE, bucket: 'needs_you',
+                       value: get(rows[i], SPECIAL.email), message })
+    }
+  }
   return issues
 }

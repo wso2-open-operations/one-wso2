@@ -14,14 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useQuery } from "@tanstack/react-query";
-import { authedGet } from "@api/http";
-import { httpRetry } from "@api/errors";
 import type { VisibilityAnswer } from "@components/side-rail/visibilityFold";
-import { flightDeckServiceUrls } from "@config/apiConfig";
-import { ROOT } from "../api/flightDeckClient";
-import { useFlightDeckBasis } from "../api/useFlightDeckHome";
 import { ANALYTICS_VIEWER_PRIVILEGE, FLIGHT_DECK_ADMIN_GROUP_ID, FLIGHT_DECK_ADMIN_ITEM_IDS, FLIGHT_DECK_INSIGHTS_ID, SALES_ADMIN_PRIVILEGE } from "./adminPaths";
+import { useEmployeePrivileges } from "./useEmployeePrivileges";
 
 export interface FlightDeckAdminGate {
   isAdmin: boolean;
@@ -34,31 +29,10 @@ export interface FlightDeckAdminGate {
 
 /** `enabled` so the question is only asked while Sales is open; with no answer the admin screens are never shown. */
 export function useFlightDeckAdminGate(enabled: boolean): FlightDeckAdminGate {
-  const { getAccessToken, userSub, configured, subState, retryIdentity } = useFlightDeckBasis();
-  const ask = enabled && configured;
-  // Who the person is could not be worked out: that is a failure to show, not more waiting.
-  const identityFailed = ask && subState.status === "error";
-  const query = useQuery<number[]>({
-    queryKey: [ROOT, userSub, "privileges"],
-    enabled: ask && Boolean(userSub),
-    queryFn: async () => {
-      const token = await getAccessToken();
-      const list = await authedGet<number[]>(flightDeckServiceUrls.privileges(), token);
-      return Array.isArray(list) ? list : [];
-    },
-    staleTime: 5 * 60 * 1000,
-    retry: httpRetry,
-  });
-  const isAdmin = Boolean(query.data?.includes(SALES_ADMIN_PRIVILEGE));
-  const isAnalyticsViewer = Boolean(query.data?.includes(ANALYTICS_VIEWER_PRIVILEGE));
-  return {
-    isAdmin,
-    isAnalyticsViewer,
-    canViewInsights: isAdmin || isAnalyticsViewer,
-    isResolving: ask && !identityFailed && (query.isPending || Boolean(!userSub)),
-    isError: identityFailed || (ask && query.isError),
-    retry: () => (identityFailed ? retryIdentity() : void query.refetch()),
-  };
+  const { privileges, isResolving, isError, retry } = useEmployeePrivileges(enabled);
+  const isAdmin = Boolean(privileges?.includes(SALES_ADMIN_PRIVILEGE));
+  const isAnalyticsViewer = Boolean(privileges?.includes(ANALYTICS_VIEWER_PRIVILEGE));
+  return { isAdmin, isAnalyticsViewer, canViewInsights: isAdmin || isAnalyticsViewer, isResolving, isError, retry };
 }
 
 export function flightDeckAdminVisibility(gate: FlightDeckAdminGate): VisibilityAnswer {

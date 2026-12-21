@@ -28,6 +28,7 @@ import ItemPanel from "../components/ItemPanel";
 import QuickLinks from "../components/QuickLinks";
 import TodayBriefing from "../components/TodayBriefing";
 import WingmanHero from "../components/WingmanHero";
+import HeroBanner from "../components/HeroBanner";
 import ScrollToTop from "../components/ScrollToTop";
 import BrandBar from "../components/BrandBar";
 import { HudBoot, NIGHT_CANVAS_SX } from "../flight/bold";
@@ -80,7 +81,7 @@ function FlightDeckHomePage() {
     <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
       <ScrollToTop />
       <BrandBar />
-      <WingmanHero maxLength={LIBRARY_MAX_QUERY_LENGTH} onAsk={(question) => navigate(askPath(question))} />
+      <WingmanHero banner={layout.banner ? <HeroBanner banner={layout.banner} /> : undefined} maxLength={LIBRARY_MAX_QUERY_LENGTH} onAsk={(question) => navigate(askPath(question))} />
       {body}
       <ItemPanel surface="home" item={selected} onClose={() => setSelected(null)} onSelect={setSelected} onProblem={setProblem} />
       <Snackbar open={problem !== null} autoHideDuration={5000} onClose={() => setProblem(null)} anchorOrigin={{ vertical: "bottom", horizontal: "center" }}>

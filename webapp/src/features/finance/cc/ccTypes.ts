@@ -420,11 +420,11 @@ export interface CcLeadTeamCardHolder {
 }
 
 /** The Billing Email Processor's inbox. A constant, not runtime config, since no backend this app calls owns it. */
-const CC_BILLS_INBOX = "card-invoices@wso2.com";
+const CC_BILLS_INBOX = "card-invoices@choreolabs.com";
 
 /**
  * The address a card holder's bills go to: the bills inbox with their user name as a plus alias, such as
- * `card-invoices+jane@wso2.com`.
+ * `card-invoices+jane@choreolabs.com`.
  */
 export function ccBillsAddress(workEmail: string): string {
   const [local, domain] = CC_BILLS_INBOX.split("@");

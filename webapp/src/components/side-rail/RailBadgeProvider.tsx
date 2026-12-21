@@ -16,6 +16,7 @@
  * under the License.
  */
 
+import { useSalesPreviewRailBadges } from "@components/preview-badge/salesPreviewSurfaces";
 import { useActivePerspective } from "@context/perspective/PerspectiveContext";
 import { useCcRailBadges } from "@features/finance/cc/useCcRailBadges";
 import type { ReactNode } from "react";
@@ -30,7 +31,9 @@ import { RailBadgeContext, type RailBadges } from "./useRailBadges";
 export function RailBadgeProvider({ children }: { children: ReactNode }) {
   const perspective = useActivePerspective().key;
   // Each feature's badge hook, enabled only in its own perspective.
+  // The Preview badges come first, so a feature's own badge on the same id wins.
   const sources: RailBadgeMap[] = [
+    useSalesPreviewRailBadges(perspective === "sales"),
     useCcRailBadges(perspective === "finance"),
   ];
   const badges: RailBadgeMap = Object.assign({}, ...sources);

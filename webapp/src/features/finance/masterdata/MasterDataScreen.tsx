@@ -23,6 +23,8 @@ import FinanceShell from "../components/FinanceShell";
 import MasterDataDeleteDialog from "./MasterDataDeleteDialog";
 import MasterDataFormDialog from "./MasterDataFormDialog";
 import MasterDataGrid, { type MasterDataPagination } from "./MasterDataGrid";
+import MasterDataTransferButtons from "./MasterDataTransferButtons";
+import type { LookupName } from "./masterDataImportPlan";
 import { MASTER_DATA_FORM_COPY, MASTER_DATA_SNACK, MASTER_DATA_SUBTITLES } from "./masterDataUiText";
 import { isFinanceMasterDataBackendConfigured } from "./useMasterData";
 import {
@@ -36,8 +38,8 @@ import {
 } from "./masterDataTypes";
 
 /**
- * The page every master-data tab is: a title, an "Add New …" button, and a
- * table with Edit and Delete on each row.
+ * The page every master-data tab is: a title, Export / Import and an
+ * "Add New …" button, and a table with Edit and Delete on each row.
  *
  * The screens differ only in which rows they load and, on expense types, a
  * filter bar above the table — so they share this and pass their own data in,
@@ -63,6 +65,10 @@ export default function MasterDataScreen({
   children,
   showGridSearch = true,
   pagination,
+  exportRows,
+  exportDisabled,
+  failedLookups,
+  onRetryLookups,
 }: {
   tab: MasterDataTab;
   rows: MasterDataRow[];
@@ -82,6 +88,14 @@ export default function MasterDataScreen({
   showGridSearch?: boolean;
   /** Set where the rows are a server-side page rather than the whole table. */
   pagination?: MasterDataPagination;
+  /** Where `rows` is one page, every row the current filter matches, for Export. */
+  exportRows?: () => Promise<MasterDataRow[]>;
+  /** True while the page cannot yet say which rows Export would write. */
+  exportDisabled?: boolean;
+  /** Option lists the page failed to load, for the import to report. */
+  failedLookups?: LookupName[];
+  /** Loads the failed option lists again, from the import's Retry. */
+  onRetryLookups?: () => void;
 }) {
   // `undefined` = closed. `null` = open for a NEW record. A row = editing it.
   // Three states in one value, because "the add dialog" and "the edit dialog"
@@ -100,6 +114,16 @@ export default function MasterDataScreen({
     >
       <Stack direction="row" justifyContent="flex-end" alignItems="center" gap={1.5} sx={{ mb: 2 }}>
         {toolbar}
+        <MasterDataTransferButtons
+          tab={tab}
+          rows={rows}
+          disabled={loading || Boolean(error)}
+          exportRows={exportRows}
+          exportDisabled={exportDisabled}
+          lookups={{ glCodes, autoComplete, costTypes, employeeEmails }}
+          failedLookups={failedLookups}
+          onRetryLookups={onRetryLookups}
+        />
         <Button
           variant="contained"
           startIcon={<PlusIcon size={18} />}

@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { CoinSchedule, CoinWallet } from "../api/amplifyTypes";
+import type { CoinSchedule, CoinWallet, CoinsStanding } from "../api/amplifyTypes";
 import { num } from "./dashboardFormat";
 
 /** Shown while Coins aren't sent to wallets yet (`coins.walletsEnabled` false). */
@@ -27,7 +27,7 @@ export const SCHEDULE_PHRASES: Readonly<Record<CoinSchedule, string>> = {
   DAILY: "every day",
 };
 
-/** Each schedule as Amplify Admin offers it, in order. */
+/** Each schedule as the Amplify settings offers it, in order. */
 export const SCHEDULE_LABELS: Readonly<Record<CoinSchedule, string>> = {
   MONTHLY: "Monthly, on the 1st",
   WEEKLY: "Weekly, on Mondays",
@@ -72,6 +72,95 @@ export function convertPoints(points: number, blockPoints: number, blockCoins: n
   return { coins: Math.round(blocks * blockCoins * 100) / 100, carried: held - blocks * blockPoints };
 }
 
+/**
+ * The Coins the caller's points already make for the next conversion: whole blocks in the held points plus the carry.
+ * `pointsTowardNext` is only what is left after those blocks, so 10 held points at 10 a block is 0 toward the next
+ * block but 1 Coin ready. A per-run limit can still hold some back; the conversion decides.
+ */
+export function coinsReady(coins: { heldPoints: number; carryPoints: number; blockPoints: number; blockCoins: number }): number {
+  return convertPoints(coins.heldPoints + coins.carryPoints, coins.blockPoints, coins.blockCoins).coins;
+}
+
+// ---- The monthly rule (amplify-api V043) ----------------------------------------------------------------
+
+/** The caller's Coins under the monthly rule, as the tiles show them. */
+export interface MonthlyCoins {
+  /** Points a month must reach. */
+  threshold: number;
+  /** Points earned this month so far (never below 0). */
+  monthPoints: number;
+  /** Points still needed this month (0 once reached). */
+  toGo: number;
+  /** This month reached the threshold. */
+  reached: boolean;
+  /** The Coins this month's points make at the rate once reached (0 below the threshold). */
+  coins: number;
+  /** When this month's points convert, `YYYY-MM-DD`, or null when unknown. */
+  convertsOn: string | null;
+  /** Day of the next month the month converts. */
+  conversionDay: number;
+  /** Points of closed months that didn't become Coins. */
+  expiredPoints: number;
+}
+
+/** Whether amplify-api answers the monthly rule (an older Backend has the block rule). */
+export function isMonthlyRule(coins: CoinsStanding): boolean {
+  return coins.rule === "MONTHLY_THRESHOLD" && typeof coins.thresholdPoints === "number";
+}
+
+/**
+ * All of `points` at `blockPoints` points = `blockCoins` Coins, truncated to whole cents (never rounded up), as the
+ * monthly conversion sends them: 150 at 100 = 10 is 15. Zero for a rate without a positive block.
+ */
+export function monthCoins(points: number, blockPoints: number, blockCoins: number): number {
+  if (!(blockPoints > 0) || !(points > 0)) return 0;
+  // In whole cents: 37 x 0.01 is 37 cents, not 0.37000000000000005 Coins.
+  const cents = Math.floor((Math.round(points) * Math.round(blockCoins * 100)) / blockPoints + 1e-9);
+  return cents / 100;
+}
+
+/** The caller's monthly Coins, or null for an older Backend (the block rule). */
+export function monthlyCoins(coins: CoinsStanding): MonthlyCoins | null {
+  if (!isMonthlyRule(coins)) return null;
+  const threshold = Math.max(1, coins.thresholdPoints ?? 1);
+  const monthPoints = Math.max(0, coins.monthPoints ?? 0);
+  const reached = monthPoints >= threshold;
+  return {
+    threshold,
+    monthPoints,
+    toGo: Math.max(0, threshold - monthPoints),
+    reached,
+    coins: reached ? monthCoins(monthPoints, coins.blockPoints, coins.blockCoins) : 0,
+    convertsOn: coins.nextConversionOn ?? null,
+    conversionDay: coins.conversionDay ?? 5,
+    expiredPoints: Math.max(0, coins.expiredPoints ?? 0),
+  };
+}
+
+/** "5th", "1st", "22nd". */
+export function ordinal(day: number): string {
+  const tens = day % 100;
+  if (tens >= 11 && tens <= 13) return `${day}th`;
+  return `${day}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th"}`;
+}
+
+/**
+ * The monthly rule in plain words, e.g. "Earn 100 points in a month and all of that month's points become Coins
+ * (100 points = 10 Coins) on the 5th of the next month. Points don't carry over to the next month."
+ */
+export function monthlyRuleSentence(threshold: number, blockPoints: number, blockCoins: number, conversionDay: number): string {
+  return (
+    `Earn ${pointsText(threshold)} in a month and all of that month's points become Coins ` +
+    `(${pointsText(blockPoints)} = ${coinsText(blockCoins)}) on the ${ordinal(conversionDay)} of the next month. ` +
+    "Points don't carry over to the next month."
+  );
+}
+
+/** When ready Coins are sent: at the next conversion, or once Coins go to wallets. */
+export function readyWhen(walletsEnabled: boolean): string {
+  return walletsEnabled ? "Sent at the next conversion" : "Sent once Coins go to wallets";
+}
+
 /** Progress to the next Coins, 0 to 1. Zero for a rate without a positive block. */
 export function progressFraction(pointsTowardNext: number, blockPoints: number): number {
   if (!(blockPoints > 0)) return 0;
@@ -89,14 +178,14 @@ export function conversionSentence(blockPoints: number, blockCoins: number, sche
 }
 
 /**
- * The points Amplify Admin's worked example converts: twelve blocks and four tenths of one, so the example always
+ * The points the Amplify settings' worked example converts: twelve blocks and four tenths of one, so the example always
  * shows both Coins and a carry-over (1,240 at 100 points a block).
  */
 export function examplePoints(blockPoints: number): number {
   return blockPoints * 12 + Math.floor(blockPoints * 0.4);
 }
 
-/** Amplify Admin's worked example for a rate: the points, the Coins they become and the points carried over. */
+/** the Amplify settings' worked example for a rate: the points, the Coins they become and the points carried over. */
 export interface RateExample {
   points: number;
   coins: number;
@@ -104,7 +193,7 @@ export interface RateExample {
 }
 
 /**
- * Amplify Admin's worked example for a rate, e.g. 1,240 points → 120 Coins, 40 points carried over. Null for a rate
+ * the Amplify settings' worked example for a rate, e.g. 1,240 points → 120 Coins, 40 points carried over. Null for a rate
  * that can't be used (a block below one).
  */
 export function rateExample(blockPoints: number, blockCoins: number): RateExample | null {
@@ -166,4 +255,21 @@ export function walletLine(wallet: CoinWallet | null | undefined, check: WalletC
   if (wallet) return walletText(wallet);
   if (check === "unavailable") return WALLET_UNKNOWN_NOTE;
   return null;
+}
+
+/** Beside Send Coins to wallets on the Amplify settings when the WSO2 Coins service isn't set up. */
+export const COINS_NOT_CONNECTED = "Coins service not connected";
+/** After "Off · Coins service not connected" when the switch is on: what happens once the service is set up. */
+export const WALLETS_ON_WHEN_CONNECTED = "sends once it's connected";
+
+/**
+ * The status beside Send Coins to wallets. Nothing is sent while the Coins service isn't connected, so that reads
+ * Off whatever the switch says; with the switch on it adds that sending starts once the service is connected.
+ */
+export function walletsStatusText(walletsShown: boolean | null, coinsNotConnected: boolean): string {
+  if (walletsShown === null) return coinsNotConnected ? `Checking… · ${COINS_NOT_CONNECTED}` : "Checking…";
+  if (coinsNotConnected) {
+    return walletsShown ? `Off · ${COINS_NOT_CONNECTED} · ${WALLETS_ON_WHEN_CONNECTED}` : `Off · ${COINS_NOT_CONNECTED}`;
+  }
+  return walletsShown ? "On" : "Off";
 }

@@ -318,6 +318,20 @@ describe("ApproveDialog", () => {
       expect(onConflict).toHaveBeenCalledWith("This claim changed since you opened it. Reload it and try again.");
     });
 
+    it("hands the drawer the server's words for an employee who has left: the backend rejected the claim", async () => {
+      http.authedPost
+        .mockReset()
+        .mockRejectedValue(failure(409, "This employee has left WSO2, so the claim was rejected and no coins will be paid.", "claimant_left"));
+      const { user, onClose, onApproved, onConflict, calls } = renderDialog();
+      await user.click(approveButton());
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+      expect(onConflict).toHaveBeenCalledTimes(1);
+      expect(onConflict).toHaveBeenCalledWith("This employee has left WSO2, so the claim was rejected and no coins will be paid.");
+      expect(onApproved).not.toHaveBeenCalled();
+      expect(calls).toEqual(["conflict: This employee has left WSO2, so the claim was rejected and no coins will be paid.", "close"]);
+    });
+
     it("treats a 404 the same: the claim is no longer the reader's, so the dialog goes", async () => {
       http.authedPost.mockReset().mockRejectedValue(failure(404, "The requested resource was not found!"));
       const { user, onClose, onApproved, onConflict } = renderDialog();
@@ -401,6 +415,23 @@ describe("ApproveDialog", () => {
       await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
       expect(onApproved).toHaveBeenCalledTimes(1);
       expect(http.authedPost).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["HR has no record of the employee (409 claimant_not_found)", 409, "HR has no record of this employee, so the claim can't be approved now. It is still waiting; check with People Operations.", "claimant_not_found"],
+      ["HR can't be read (503 hr_unavailable), not as a lost answer", 503, "The employee's HR record can't be read right now, so the claim can't be approved. Please try again later.", "hr_unavailable"],
+    ])("shows the server's words when %s, and stays: nothing was stored", async (_name, status, message, code) => {
+      http.authedPost.mockReset().mockRejectedValue(failure(status, message, code));
+      const { user, onClose, onApproved, onConflict } = renderDialog();
+      await user.click(approveButton());
+
+      expect(await within(dialog()).findByText(message)).toBeInTheDocument();
+      expect(dialog()).not.toHaveTextContent(APPROVAL_UNCLEAR_COPY);
+      expect(onClose).not.toHaveBeenCalled();
+      expect(onApproved).not.toHaveBeenCalled();
+      expect(onConflict).not.toHaveBeenCalled();
+      expect(approveButton()).toBeEnabled();
+      expect(cancelButton()).toBeEnabled();
     });
 
     it("shows the server's words for a claim of the reader's own (403 own_claim), and stays", async () => {

@@ -144,3 +144,32 @@ export interface ActivityLogPage {
   page: number;
   pages: number;
 }
+
+export interface IndustryPrefix {
+  prefix: string;
+  title: string | null;
+  industry: string;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+/** `active` is null when Salesforce's values couldn't be read. */
+export interface IndustryRow {
+  name: string;
+  active: boolean | null;
+  prefixes: IndustryPrefix[];
+}
+
+export interface IndustryMapping {
+  picklist_available: boolean;
+  restricted: boolean | null;
+  industries: IndustryRow[];
+}
+
+export interface NaicsCode {
+  code: string;
+  title: string;
+  mapped_industry: string | null;
+  effective_industry: string | null;
+  via_prefix: string | null;
+}

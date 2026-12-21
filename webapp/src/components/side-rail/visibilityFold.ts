@@ -27,7 +27,6 @@ import { BANKING_ITEM_IDS, LEAVE_ITEM_IDS } from "@constants/meApps";
 import { PAR_EMPLOYEE_ITEM_ID } from "@constants/parApps";
 import { PROMOTION_EMPLOYEE_ITEM_ID } from "@constants/promotionApps";
 import {
-  AMPLIFY_ADMIN_ITEM_ID,
   AMPLIFY_CAN_ADMIN_ITEM_IDS,
   AMPLIFY_DASHBOARD_ITEM_IDS,
   AMPLIFY_EDITOR_ITEM_IDS,
@@ -244,7 +243,6 @@ export function claimOf(name: AdapterName): SectionClaim {
         ...AMPLIFY_EDITOR_ITEM_IDS,
         ...AMPLIFY_DASHBOARD_ITEM_IDS,
         AMPLIFY_POINTS_ITEM_ID,
-        AMPLIFY_ADMIN_ITEM_ID,
         ...AMPLIFY_CAN_ADMIN_ITEM_IDS,
       ]);
     case "swag-store-admin":

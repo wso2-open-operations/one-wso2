@@ -38,16 +38,31 @@ export type ResolveBadge = (id: string) => RailBadge | undefined;
 export type RailBadgeMap = Readonly<Record<string, RailBadge>>;
 
 /**
- * Whether a closed group's header shows its dot: the group has a badge of its own, or a child the
- * person can see has one with {@link RailBadge.showOnGroup} set.
+ * Whether a closed group's header shows its dot: the group has an attention badge of its own, or a
+ * child the person can see has one with {@link RailBadge.showOnGroup} set. An `info` badge never
+ * asks for attention.
  */
 export function groupNeedsAttention(
   section: PerspectiveSection,
   resolveBadge: ResolveBadge,
   resolveVisible: (s: PerspectiveSection) => boolean,
 ): boolean {
-  if (resolveBadge(section.id)) return true;
-  return (section.children ?? []).filter(resolveVisible).some((c) => resolveBadge(c.id)?.showOnGroup);
+  if (asksForAttention(resolveBadge(section.id))) return true;
+  return (section.children ?? [])
+    .filter(resolveVisible)
+    .some((c) => {
+      const badge = resolveBadge(c.id);
+      return Boolean(badge?.showOnGroup) && asksForAttention(badge);
+    });
+}
+
+/**
+ * Whether a badge asks the person to look: any badge but an `info` one.
+ *
+ * @param badge - The badge, if there is one.
+ */
+export function asksForAttention(badge: RailBadge | undefined): badge is RailBadge {
+  return badge !== undefined && badge.tone !== "info";
 }
 
 /**

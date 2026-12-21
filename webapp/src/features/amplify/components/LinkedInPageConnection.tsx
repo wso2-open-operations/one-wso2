@@ -32,7 +32,7 @@ export const PAGE_DISCONNECTED_MESSAGE = "Disconnected from the Choreo Labs page
 export const CALLS_HELP = "Reactions, comments and reposts are read on a schedule within this daily limit.";
 
 /**
- * Amplify Admin's LinkedIn page connection (design 07, CAN_ADMIN): who connected the Choreo Labs page and when, with
+ * the Amplify settings' LinkedIn page connection (design 07, CAN_ADMIN): who connected the Choreo Labs page and when, with
  * Disconnect, or Connect when it isn't connected (an expired or disconnected page names who connected it last), and
  * today's LinkedIn calls against `engagement.daily_call_budget`. Connect goes to LinkedIn and comes back to
  * /amplify/connect/callback, which finishes it and returns here.

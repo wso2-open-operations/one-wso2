@@ -15,8 +15,8 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { actionLabel, clampCount, featureLabel, formatDuration, isNewUser, percentChange, sinceDate, skippedText, trendPoints } from "./adminFormat";
-import type { ActivitySummary } from "./adminTypes";
+import { actionLabel, clampCount, fallbackFor, featureLabel, formatDuration, isNewUser, percentChange, resolveIndustry, sinceDate, skippedText, trendPoints } from "./adminFormat";
+import type { ActivitySummary, IndustryMapping } from "./adminTypes";
 
 const NOW = Date.UTC(2026, 11, 3, 12);
 
@@ -58,5 +58,34 @@ describe("admin formatting", () => {
 
   it("keeps a typed batch size within ISAC's range", () => {
     expect([clampCount(0, 500), clampCount(9000, 500), clampCount(12.7, 500), clampCount(Number.NaN, 500)]).toEqual([1, 500, 12, 1]);
+  });
+});
+
+const row = (name: string, active: boolean | null, ...prefixes: string[]) => ({
+  name,
+  active,
+  prefixes: prefixes.map((prefix) => ({ prefix, title: null, industry: name, updated_by: null, updated_at: null })),
+});
+const MAPPING: IndustryMapping = {
+  picklist_available: true,
+  restricted: false,
+  industries: [row("A", true, "33"), row("B", true, "336"), row("C", false, "54"), row("D", true, "5415")],
+};
+
+describe("industry resolution", () => {
+  it("takes the longest mapped prefix, the code itself included", () => {
+    expect(resolveIndustry(MAPPING, "336111")).toEqual({ industry: "B", via: "336", active: true });
+    expect(resolveIndustry(MAPPING, "336")).toEqual({ industry: "B", via: "336", active: true });
+    expect(resolveIndustry(MAPPING, "111")).toBeNull();
+  });
+
+  it("falls back to the longest shorter prefix, never the code itself", () => {
+    expect(fallbackFor(MAPPING, "3361")).toEqual({ industry: "B", via: "336", active: true });
+    expect(fallbackFor(MAPPING, "336")).toEqual({ industry: "A", via: "33", active: true });
+    expect(fallbackFor(MAPPING, "33")).toBeNull();
+  });
+
+  it("marks an inactive fallback, which ISAC never sends", () => {
+    expect(fallbackFor(MAPPING, "5415")).toEqual({ industry: "C", via: "54", active: false });
   });
 });

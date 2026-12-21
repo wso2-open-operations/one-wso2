@@ -197,6 +197,18 @@ describe("toDraftInput", () => {
     expect(fromVersion(ninety).netTermsDays).toBe("90");
   });
 
+  // D205: the signing party is sent only when it isn't the bill-to.
+  it("sends the signing party only when another company signs", () => {
+    expect(toDraftInput(filled()).signatoryName).toBeUndefined();
+    expect(toDraftInput({ ...filled(), signatorySameAsBillTo: false, signatoryName: " Acme Marketplace " }).signatoryName).toBe("Acme Marketplace");
+    expect(toDraftInput({ ...filled(), signatorySameAsBillTo: false, signatoryName: "  " }).signatoryName).toBeUndefined();
+    expect(toDraftInput({ ...filled(), signatorySameAsBillTo: true, signatoryName: "Acme Marketplace" }).signatoryName).toBeUndefined();
+
+    expect(fromVersion(ready)).toMatchObject({ signatorySameAsBillTo: true, signatoryName: "" });
+    const named = { ...ready, version: { ...ready.version, signatoryName: "Acme Marketplace" } };
+    expect(fromVersion(named)).toMatchObject({ signatorySameAsBillTo: false, signatoryName: "Acme Marketplace" });
+  });
+
   it("sends the Overview's primary tick, a setting of the quote (D68)", () => {
     expect(toDraftInput({ ...emptyDraftForm(), isPrimary: true }).isPrimary).toBe(true);
     expect(toDraftInput(emptyDraftForm()).isPrimary).toBe(false);

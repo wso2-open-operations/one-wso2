@@ -34,8 +34,17 @@ vi.mock("../api/useMentions", () => ({
 }));
 vi.mock("../api/useAmplifyData", () => ({
   useNativeRepostEnabled: () => native.enabled,
+  useMyOwnPosts: () => ({ data: { items: [], rules: { maxMentions: 7 } } }),
   usePointValues: () => ({ data: { REPOST: 2, REPOST_COMMENTARY: 5 } }),
   useAmplifyConfig: () => ({ linkedinOrgUrn: "urn:li:organization:1", privacyNoticeUrl: "https://example.test/privacy", campaignLinkOrigins: ["https://www.linkedin.com", "https://linkedin.com"] }),
+}));
+// How the caller heard about Amplify (#2576): answered unless a test says otherwise.
+const referral = vi.hoisted(() => ({ answered: true as boolean | undefined }));
+const saveReferral = vi.hoisted(() => vi.fn());
+vi.mock("../api/useReferral", () => ({
+  useReferralAnswer: () => ({ data: referral.answered === undefined ? undefined : { answered: referral.answered } }),
+  useSaveReferral: () => ({ mutate: saveReferral, isPending: false }),
+  useReferralColleagues: () => ({ data: [], isFetching: false }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showError: vi.fn(), showSuccess }),
@@ -58,6 +67,8 @@ describe("ShareDialog", () => {
     showSuccess.mockClear();
     openOnLinkedIn.mockClear();
     native.enabled = false;
+    referral.answered = true;
+    saveReferral.mockReset();
   });
 
   it("asks for a REPOST of the post, not a new post that links to it", () => {
@@ -120,6 +131,25 @@ describe("ShareDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Amplify, share this for me" }));
     expect(showSuccess).toHaveBeenCalledWith(SHARE_QUEUED_MESSAGE);
     expect(SHARE_QUEUED_MESSAGE).toMatch(/one at a time/);
+  });
+
+  it("asks how they heard about Amplify once the repost is queued, for someone not asked yet", () => {
+    referral.answered = false;
+    mutate.mockImplementation((_body, opts: { onSuccess: () => void }) => opts.onSuccess());
+    render(<ShareDialog campaign={campaign} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Amplify, share this for me" }));
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(screen.getByText("How did you hear about Amplify?")).toBeTruthy();
+    expect(screen.getByText(SHARE_QUEUED_MESSAGE)).toBeTruthy();
+  });
+
+  it("doesn't ask when the answer hasn't loaded (production, or a failed read)", () => {
+    referral.answered = undefined;
+    mutate.mockImplementation((_body, opts: { onSuccess: () => void }) => opts.onSuccess());
+    render(<ShareDialog campaign={campaign} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Amplify, share this for me" }));
+    expect(showSuccess).toHaveBeenCalledWith(SHARE_QUEUED_MESSAGE);
+    expect(screen.queryByText("How did you hear about Amplify?")).toBeNull();
   });
 
   it("caps the text at the API limit", () => {

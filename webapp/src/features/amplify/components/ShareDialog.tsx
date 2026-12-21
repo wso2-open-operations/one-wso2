@@ -15,7 +15,8 @@
 // under the License.
 
 import MentionTextField from "./MentionTextField";
-import { untaggedText, visibleText } from "../util/mentions";
+import ReferralQuestionDialog from "./ReferralQuestionDialog";
+import { MENTION_MAX, untaggedText, visibleText } from "../util/mentions";
 import { useState, type ReactNode } from "react";
 import {
   Box,
@@ -31,9 +32,10 @@ import { SquareArrowOutUpRightIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { dialogPaperSx } from "@components/confirmation-dialog/dialogPaperSx";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { Campaign } from "../api/amplifyTypes";
-import { useNativeRepostEnabled, usePointValues } from "../api/useAmplifyData";
+import { useMyOwnPosts, useNativeRepostEnabled, usePointValues } from "../api/useAmplifyData";
 import { useRequestShare } from "../api/useAmplifyMutations";
 import { useOpenOnLinkedIn } from "../api/useOpenOnLinkedIn";
+import { useReferralAnswer } from "../api/useReferral";
 import { SoftPill } from "./AmplifyTone";
 import { PostImage, postDate } from "./PostCard";
 import { describeAmplifyError } from "../util/amplifyError";
@@ -80,15 +82,20 @@ export function ClosableDialogTitle({
  * which opens the post on LinkedIn and has Amplify look for the repost for 24 hours, then "Let Amplify post it for you", a repost of Choreo Labs' post on the employee's
  * LinkedIn. Text in "Add your thoughts" makes it a REPOST_COMMENTARY; empty stays a plain REPOST. Under the box a
  * counter shows how many of the employee's own words it holds toward the with-your-thoughts points. The repost is
- * queued; the next Amplify run publishes it.
+ * queued; the next Amplify run publishes it. Someone who hasn't said how they heard about Amplify is then asked,
+ * once (ReferralQuestionDialog).
  */
 export default function ShareDialog({ campaign, onClose }: { campaign: Campaign | null; onClose: () => void }) {
   const share = useRequestShare();
   const { showError, showSuccess } = useNotifications();
   const values = usePointValues();
+  // The same tag limit as own posts (`mention.max_per_post`), from the rules GET /me/own-posts returns.
+  const maxTags = useMyOwnPosts().data?.rules.maxMentions ?? MENTION_MAX;
   const nativeRepost = useNativeRepostEnabled();
   const linkedIn = useOpenOnLinkedIn();
   const [thoughts, setThoughts] = useState("");
+  const referral = useReferralAnswer();
+  const [asking, setAsking] = useState(false);
   const busy = share.isPending;
   const withThoughts = values.data?.REPOST_COMMENTARY ?? WITH_THOUGHTS_POINTS;
   const repostPoints = values.data?.REPOST ?? REPOST_POINTS_DEFAULT;
@@ -114,7 +121,9 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
       commentary ? { campaignId: campaign.id, kind: "REPOST_COMMENTARY", commentary } : { campaignId: campaign.id, kind: "REPOST" },
       {
         onSuccess: () => {
-          showSuccess(SHARE_QUEUED_MESSAGE);
+          // Not asked yet: the question dialog says it was queued, in place of the toast (#2576).
+          if (referral.data?.answered === false) setAsking(true);
+          else showSuccess(SHARE_QUEUED_MESSAGE);
           close();
         },
         onError: (err) => showError(describeAmplifyError(err)),
@@ -123,6 +132,8 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
   };
 
   return (
+    <>
+    <ReferralQuestionDialog open={asking} onClose={() => setAsking(false)} queuedMessage={SHARE_QUEUED_MESSAGE} />
     <Dialog
       open={campaign !== null}
       onClose={busy ? undefined : close}
@@ -221,6 +232,7 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
               }}
               maxLength={COMMENTARY_MAX_LENGTH}
               label="Add your thoughts (optional)"
+              maxTags={maxTags}
               minRows={3}
               maxRows={8}
               disabled={busy}
@@ -249,5 +261,6 @@ export default function ShareDialog({ campaign, onClose }: { campaign: Campaign 
         </Button>
       </DialogActions>
     </Dialog>
+    </>
   );
 }

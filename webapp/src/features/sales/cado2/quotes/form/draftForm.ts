@@ -192,6 +192,9 @@ export interface DraftFormValues {
   /** Days, or "See Special Terms" (D186). */
   netTermsDays: "" | PaymentTermsChoice;
   poNumber: string;
+  /** D205: the bill-to signs the order form; otherwise signatoryName does. */
+  signatorySameAsBillTo: boolean;
+  signatoryName: string;
   specialTermsEnabled: boolean;
   specialTerms: string;
   // Step 4 — Legal: section 04 blocks the AM marks
@@ -267,6 +270,8 @@ export function emptyDraftForm(): DraftFormValues {
     lines: [],
     netTermsDays: "",
     poNumber: "",
+    signatorySameAsBillTo: true,
+    signatoryName: "",
     specialTermsEnabled: false,
     specialTerms: "",
     termsOnPremNonStandard: false,
@@ -708,6 +713,8 @@ export function fromVersion(res: DraftResponse): DraftFormValues {
     })),
     netTermsDays: v.paymentTermsSpecial ? "SPECIAL_TERMS" : (PAYMENT_TERMS_DAYS.find((n) => String(v.netTermsDays) === n) ?? ""),
     poNumber: v.poNumber ?? "",
+    signatorySameAsBillTo: !v.signatoryName?.trim(),
+    signatoryName: v.signatoryName ?? "",
     specialTermsEnabled: v.specialTerms.enabled,
     specialTerms: v.specialTerms.text ?? "",
     termsOnPremNonStandard: v.termsOnPremNonStandard ?? false,
@@ -897,6 +904,8 @@ export function toDraftInput(v: DraftFormValues, expectedUpdatedAt?: string): Dr
     partnerContractDate: opt(v.partnerContractDate),
     poNumber: opt(v.poNumber),
     justification: opt(v.justification),
+    // D205: left out while the bill-to signs; an empty name is the bill-to too.
+    signatoryName: v.signatorySameAsBillTo ? undefined : opt(v.signatoryName),
     contacts: {
       billing: contactInput(v.billingContact),
       security: contactInput(v.securityContact),
@@ -1123,6 +1132,7 @@ const STEP_3_FIELDS = [
   "netTermsDays",
   "poNumber",
   "billTo",
+  "signatoryName",
   "shipTo",
   "contacts.billing",
   "contacts.security",

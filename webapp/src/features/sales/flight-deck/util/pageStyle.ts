@@ -73,14 +73,20 @@ const beyondPicker = (info: CustomStylingInfo | null | undefined): CustomStyling
   info && typeof info === "object" ? (Object.fromEntries(Object.entries(info).filter(([key]) => !STYLE_KEYS.includes(key))) as CustomStylingInfo) : {};
 
 /** The style as the picker left it, plus whatever else was stored with it; nothing at all when both are empty. */
-function rebuilt(stored: CustomStylingInfo | null | undefined, edited: CustomStylingInfo): CustomStylingInfo | undefined {
-  const next = { ...beyondPicker(stored), ...(hasStyle(edited) ? pickStyle(edited) : {}) };
+function rebuilt(stored: CustomStylingInfo | null | undefined, edited: CustomStylingInfo, html?: string): CustomStylingInfo | undefined {
+  const kept = beyondPicker(stored);
+  // `html` is the rich text the admin ended with ("" for none); left out, whatever was stored stays.
+  if (html !== undefined) {
+    delete kept.richText;
+    delete kept.htmlContent;
+  }
+  const next = { ...kept, ...(hasStyle(edited) ? pickStyle(edited) : {}), ...(html ? { richText: true, htmlContent: html } : {}) };
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
-export function themeWithStyles(theme: CustomTheme | null | undefined, title: CustomStylingInfo, description: CustomStylingInfo): CustomTheme {
+export function themeWithStyles(theme: CustomTheme | null | undefined, title: CustomStylingInfo, description: CustomStylingInfo, rich?: { title?: string; description?: string }): CustomTheme {
   const { title: storedTitle, description: storedDescription, ...rest } = theme ?? {};
-  const nextTitle = rebuilt(storedTitle, title);
-  const nextDescription = rebuilt(storedDescription, description);
+  const nextTitle = rebuilt(storedTitle, title, rich?.title);
+  const nextDescription = rebuilt(storedDescription, description, rich?.description);
   return { ...rest, ...(nextTitle ? { title: nextTitle } : {}), ...(nextDescription ? { description: nextDescription } : {}) };
 }

@@ -300,25 +300,37 @@ export default function QuoteDetailPage(): JSX.Element {
         }
       : lens?.role === "LEGAL" && canWrite("LEGAL") && v.legal
         ? {
-            governing: v.legal.sections.blocks.some((b) => b.nonStandard) ? (
-              <YoursToWrite title="Governing terms" intro="The AM marked these non-standard: write them as they should print. Approve waits for them.">
+            // D204: Legal may reword every block, and add special terms the AM didn't.
+            governing: v.legal.sections.blocks.length ? (
+              <YoursToWrite
+                title="Governing terms"
+                label={v.legal.sections.blocks.some((b) => b.nonStandard) ? "Yours to write" : "To review"}
+                intro={
+                  v.legal.sections.blocks.some((b) => b.nonStandard)
+                    ? "Write the non-standard terms as they should print; Approve waits for them. You may also put the standard text back, or edit a standard block."
+                    : "Standard terms. Edit a block only if this customer needs other wording: yours replaces the standard text on the order form."
+                }
+              >
                 <LegalTermsEditor key={`${q.id}-${v.versionNumber}`} quoteId={q.id} versionNumber={v.versionNumber} legal={v.legal} minHeight={220} part="governing" />
               </YoursToWrite>
             ) : undefined,
-            special:
-              v.legal.specialTerms !== null ? (
-                <YoursToWrite
-                  title="Special terms"
-                  label="To review"
-                  intro={
-                    v.legal.deskSpecialTerms
-                      ? "Deal Desk overrode the AM's special terms. Review them, and override them only if they need it: your text replaces Deal Desk's on the order form."
-                      : "Written by the AM. Review them, and override them only if they need it: your text replaces the AM's on the order form."
-                  }
-                >
-                  <LegalTermsEditor key={`${q.id}-${v.versionNumber}`} quoteId={q.id} versionNumber={v.versionNumber} legal={v.legal} minHeight={220} part="special" />
-                </YoursToWrite>
-              ) : undefined,
+            special: (
+              <YoursToWrite
+                title="Special terms"
+                label="To review"
+                intro={
+                  v.legal.specialTerms === null
+                    ? "The AM added none. Add them only if this customer needs them: they print in section 06 of the order form."
+                    : v.legal.specialTermsAddedByLegal
+                      ? "Added by Legal. Change or remove them while your approval is pending."
+                      : v.legal.deskSpecialTerms
+                        ? "Deal Desk overrode the AM's special terms. Review them, and override them only if they need it: your text replaces Deal Desk's on the order form."
+                        : "Written by the AM. Review them, and override them only if they need it: your text replaces the AM's on the order form."
+                }
+              >
+                <LegalTermsEditor key={`${q.id}-${v.versionNumber}`} quoteId={q.id} versionNumber={v.versionNumber} legal={v.legal} minHeight={220} part="special" />
+              </YoursToWrite>
+            ),
           }
         : undefined;
   // Something else to decide (a role without a lens): the "Your decision" band shows.

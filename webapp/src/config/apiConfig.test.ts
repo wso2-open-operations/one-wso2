@@ -15,7 +15,12 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parServiceUrls, peopleServiceUrls, promotionServiceUrls } from "@config/apiConfig";
+import {
+  isacServiceUrls,
+  parServiceUrls,
+  peopleServiceUrls,
+  promotionServiceUrls,
+} from "@config/apiConfig";
 
 // statusArray's comma must stay unencoded, or the backend won't split it.
 // These pin the exact query string so a switch back to URLSearchParams
@@ -195,5 +200,12 @@ describe("peopleServiceUrls.newJoinerDocumentFile", () => {
     expect(peopleServiceUrls.newJoinerDocumentFile(7, "Jane Doe #2.pdf")).toMatch(
       /\/new-joiners\/7\/documents\/files\/Jane%20Doe%20%232\.pdf$/,
     );
+  });
+});
+
+describe("isacServiceUrls industry mapping", () => {
+  it("encodes the prefix and the search term", () => {
+    expect(isacServiceUrls.industryPrefix("33/1")).toMatch(/\/admin\/industry-mapping\/prefixes\/33%2F1$/);
+    expect(isacServiceUrls.industryNaics("food & drink")).toMatch(/\/admin\/industry-mapping\/naics\?q=food\+%26\+drink$/);
   });
 });

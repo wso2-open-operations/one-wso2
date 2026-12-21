@@ -19,9 +19,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HttpError } from "@api/http";
-import { useEnrichBackfill } from "./useIsacAdmin";
+import { useEnrichBackfill, useSaveIndustryPrefix } from "./useIsacAdmin";
 
-const m = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
+const m = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), put: vi.fn(), del: vi.fn() }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
 vi.mock("@config/apiConfig", async (importOriginal) => ({
@@ -32,6 +32,8 @@ vi.mock("@api/http", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@api/http")>()),
   authedPost: m.post,
   authedGet: m.get,
+  authedPut: m.put,
+  authedDelete: m.del,
 }));
 
 let qc: QueryClient;
@@ -176,5 +178,27 @@ describe("the enrichment backfill", () => {
     });
     expect(m.post.mock.calls.filter(([url]) => isStart(url))).toHaveLength(1);
     expect(result.current.running).toBe(false);
+  });
+});
+
+describe("saving an industry prefix", () => {
+  it("PUTs the industry, DELETEs when unmapping, and refetches the mapping and search", async () => {
+    m.put.mockResolvedValue(null);
+    m.del.mockResolvedValue(undefined);
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const { result } = renderHook(() => useSaveIndustryPrefix(), { wrapper });
+
+    await act(async () => {
+      await result.current.mutateAsync({ prefix: "3361", industry: "Automotive" });
+    });
+    expect(m.put).toHaveBeenCalledWith(expect.stringMatching(/\/prefixes\/3361$/), "token", { industry: "Automotive" });
+    expect(m.del).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.mutateAsync({ prefix: "33", industry: null });
+    });
+    expect(m.del).toHaveBeenCalledWith(expect.stringMatching(/\/prefixes\/33$/), "token");
+    expect(m.put).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["isac", "admin", "industry"] });
   });
 });

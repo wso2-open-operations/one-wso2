@@ -19,7 +19,6 @@ import { Box } from "@wso2/oxygen-ui";
 import { Navigate } from "react-router";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import {
-  useAmplifyAdminAccess,
   useAmplifyCanAdminAccess,
   useAmplifyPointsAccess,
   type AmplifyAccess,
@@ -57,11 +56,6 @@ export function AmplifyGrantGate({
 /** Closes Points & corrections to everyone amplify-api doesn't grant `CAN_ADJUST_POINTS`. */
 export function AmplifyPointsRoute({ children }: { children: ReactNode }): JSX.Element | null {
   return <AmplifyGrantGate access={useAmplifyPointsAccess()}>{children}</AmplifyGrantGate>;
-}
-
-/** Closes Amplify Admin to everyone `useAmplifyAdminAccess` refuses. */
-export function AmplifyAdminRoute({ children }: { children: ReactNode }): JSX.Element | null {
-  return <AmplifyGrantGate access={useAmplifyAdminAccess()}>{children}</AmplifyGrantGate>;
 }
 
 /** Closes Past Leaderboards to everyone amplify-api doesn't grant `CAN_ADMIN`. */

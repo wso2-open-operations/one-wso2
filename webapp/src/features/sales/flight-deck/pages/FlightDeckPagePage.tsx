@@ -17,7 +17,7 @@ import { isPreviewEnabled } from "@config/previewFeatures";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Alert, Box, Button, Divider, Snackbar, Typography } from "@wso2/oxygen-ui";
-import { ArrowLeftIcon } from "@wso2/oxygen-ui-icons-react";
+import { ArrowLeftIcon, ExternalLinkIcon } from "@wso2/oxygen-ui-icons-react";
 import PageAdminBar from "../admin/PageAdminBar";
 import { useFlightDeckAdminGate } from "../admin/useFlightDeckAdminGate";
 import { useOpenContent } from "../api/useContentActions";
@@ -35,7 +35,7 @@ import BrandBar from "../components/BrandBar";
 import PageSkeleton, { SectionSkeleton } from "../components/PageSkeleton";
 import { HudBoot, NIGHT_CANVAS_SX } from "../flight/bold";
 import FallbackImage from "../components/FallbackImage";
-import PictureTile from "../components/PictureTile";
+import AssetTile from "../components/AssetTile";
 import { useBalancedRow } from "../util/useBalancedRow";
 import { HeroFrame } from "../components/WingmanHero";
 import ProductViewToggle from "../components/ProductViewToggle";
@@ -45,6 +45,7 @@ import { deepLinkFrom } from "../util/deepLink";
 import { cssOf, hasStyle } from "../util/pageStyle";
 import { findRoute, flattenRoutes, isProductPage, normalPath, visibleChildren } from "../util/routeTree";
 import { withFlightScope } from "../flight/FlightScope";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 function Unavailable({ text }: { text: string }) {
   return (
@@ -118,7 +119,9 @@ function PageScreen() {
   const showTiles = details.data?.isVisible !== false;
   const children = showTiles ? visibleChildren(route) : [];
   const links = (showTiles ? details.data?.routeContents ?? [] : []).filter((c) => c && typeof c.contentId === "number" && typeof c.description === "string" && openTargetOf(c) !== null);
-  const { attach: rowRef, sx: rowSx } = useBalancedRow(children.length + links.length, 200, 340, 16);
+  const { attach: rowRef, sx: rowSx } = useBalancedRow(links.length, 200, 320, 12, "start", true, "start");
+  // The sub pages are drawn like the main pages of the Library (a folder tile), so they are not mistaken for contents.
+  const { attach: pagesRef, sx: pagesSx } = useBalancedRow(children.length, 200, 320, 12, "start", true, "start");
   const title = details.data?.title?.trim() || route?.menuItem || path || "";
   const titleStyle = details.data?.customPageTheme?.title;
   // The picture an admin chose for the page, else one picked from its address.
@@ -166,15 +169,19 @@ function PageScreen() {
         {admin && route && <PageAdminBar route={route} onNotice={admin.onNotice} />}
         {(children.length > 0 || links.length > 0) && (
           <Box component="section" aria-label="In this page" sx={{ mb: 5 }}>
+            {children.length > 0 && (
+              <Box ref={pagesRef} role="list" aria-label="Pages in this page" sx={{ ...pagesSx, mb: links.length > 0 ? 3 : 0 }}>
+                {children.map((c) => (
+                  <Box key={`route-${c.routeId}`} role="listitem" sx={{ height: "100%" }}><AssetTile label={c.menuItem} to={flightDeckPagePath(c.path)} /></Box>
+                ))}
+              </Box>
+            )}
             <Box ref={rowRef} role="list" sx={rowSx}>
-              {children.map((c) => (
-                <Box key={`route-${c.routeId}`} role="listitem"><PictureTile label={c.menuItem} picture={pictureOfValue(c.thumbnail)} fallbackScene={sceneFor(c.path)} pick={`route-${c.routeId}`} to={flightDeckPagePath(c.path)} /></Box>
-              ))}
               {links.map((c) => (
                 <Box key={`link-${c.contentId}`} role="listitem" sx={{ position: "relative" }}>
                   {/* A retired tile (only admins are sent one) is dimmed like a retired card; the admin button sits beside it, so it stays clear. */}
                   <Box sx={{ height: "100%", ...(c.isVisible === false ? { opacity: 0.75 } : {}) }}>
-                    <PictureTile label={c.description} picture={pictureOfValue(c.thumbnail)} fallbackScene={sceneFor(String(c.contentId))} pick={`link-${c.contentId}`} onClick={() => openLink(c)} />
+                    <AssetTile label={c.description} icon={<ExternalLinkIcon size={22} />} onClick={() => openLink(c)} reserve={admin ? { right: 20, bottom: c.isVisible === false ? 14 : 0 } : undefined} />
                   </Box>
                   {admin && <TileAdminButton item={c} onNotice={admin.onNotice} />}
                 </Box>
@@ -231,7 +238,7 @@ function PageScreen() {
             )
           }
         >
-          {isPreviewEnabled("aiSalesJourney") && route && isProductPage(routes.data, route.routeId) && <ProductViewToggle active="content" journeyTo={journeyPath(route.path)} contentTo={flightDeckPagePath(route.path)} />}
+          {isPreviewEnabled("aiSalesJourney") && route && isProductPage(routes.data, route.routeId) && <Box sx={{ display: "flex", alignItems: "center" }}><ProductViewToggle active="content" journeyTo={journeyPath(route.path)} contentTo={flightDeckPagePath(route.path)} /><PreviewBadge feature="aiSalesJourney" /></Box>}
           {details.data?.description?.trim() && <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)", overflowWrap: "anywhere" }} style={cssOf(details.data.customPageTheme?.description)}>{details.data.description.trim()}</Typography>}
         </HeroFrame>
       )}

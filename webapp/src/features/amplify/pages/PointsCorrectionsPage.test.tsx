@@ -63,6 +63,13 @@ vi.mock("../api/usePersonLookup", () => ({
   usePersonLookup: () => () => ({ name: "Jane Doe", photoUrl: null, team: "Engineering", businessUnit: null, location: "Colombo" }),
 }));
 vi.mock("../components/ActionRequiredPanel", () => ({ default: () => <div>action required panel</div> }));
+vi.mock("../components/PointsLanding", () => ({
+  default: ({ onPick }: { onPick: (p: unknown) => void }) => (
+    <button onClick={() => onPick({ employeeId: "e-9", displayName: "Jane Doe", email: "jane@choreolabs.test" })}>
+      landing pick Jane
+    </button>
+  ),
+}));
 vi.mock("../components/AmplifyShell", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   AmplifyPanel: ({ title, children }: { title: string; children: ReactNode }) => (
@@ -165,6 +172,22 @@ describe("finding a person", () => {
   });
 });
 
+describe("before a person is picked", () => {
+  it("shows the landing, and a pick from it opens that person's points", () => {
+    render(<PointsCorrectionsPage />);
+    fireEvent.click(screen.getByRole("button", { name: "landing pick Jane" }));
+    expect(h.historyIds.at(-1)).toBe("e-9");
+    expect(screen.queryByRole("button", { name: "landing pick Jane" })).toBeNull();
+  });
+
+  it("goes back to the landing from a person with All people", () => {
+    render(<PointsCorrectionsPage />);
+    pick();
+    fireEvent.click(screen.getByRole("button", { name: "All people" }));
+    expect(screen.getByRole("button", { name: "landing pick Jane" })).toBeTruthy();
+  });
+});
+
 describe("a picked person", () => {
   it("shows their name, team and location, all-time points and points toward the next Coins, reading five rows", () => {
     render(<PointsCorrectionsPage />);
@@ -236,26 +259,48 @@ describe("a picked person", () => {
     expect(within(rows[0]).queryByRole("button")).toBeNull();
   });
 
-  it("lists only the ledger rows, not the Coins conversions, and offers no Reverse on a conversion", () => {
-    const conversion = {
-      kind: "COIN_CONVERSION",
-      reference: "CNV-1",
-      employeeId: "e-9",
-      points: 800,
-      coins: 80,
-      createdAt: "2026-11-01T02:00:00Z",
-      conversionStatus: "SENT",
-      transferReference: null,
-    };
+  const conversionRow = (reference: string) => ({
+    kind: "COIN_CONVERSION",
+    reference,
+    employeeId: "e-9",
+    points: 800,
+    coins: 80,
+    createdAt: "2026-11-01T02:00:00Z",
+    conversionStatus: "SENT",
+    transferReference: null,
+  });
+
+  it("lists a Coins conversion as a read-only row beside the ledger rows, with no Reverse or Remove", () => {
     h.history = {
       ...h.history,
-      data: { page: 0, size: 5, total: 2, totalPoints: 5, items: [conversion, row("ENG-8", 5, { kind: "LEDGER" })] },
+      data: { page: 0, size: 5, total: 2, totalPoints: 5, items: [conversionRow("CNV-1"), row("ENG-8", 5, { kind: "LEDGER" })] },
     };
     render(<PointsCorrectionsPage />);
     pick();
     const rows = within(screen.getByRole("table", { name: "Every activity" })).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].textContent).not.toContain("Converted to Coins");
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain("Converted to Coins");
+    expect(rows[0].textContent).toContain("800 points → 80 Coins");
+    expect(rows[0].textContent).toContain("80 Coins sent");
+    expect(within(rows[0]).queryByRole("button")).toBeNull();
+  });
+
+  it("keeps Show all reachable when the first page holds only Coins conversions", () => {
+    h.history = {
+      ...h.history,
+      data: {
+        page: 0,
+        size: 5,
+        total: 9,
+        totalPoints: 5,
+        items: ["CNV-1", "CNV-2", "CNV-3", "CNV-4", "CNV-5"].map(conversionRow),
+      },
+    };
+    render(<PointsCorrectionsPage />);
+    pick();
+    expect(screen.queryByText("No points activity yet.")).toBeNull();
+    expect(screen.getByText(/Showing 5 of 9/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Show all" })).toBeTruthy();
   });
 
   it("falls back to a plain label when a post has no title", () => {

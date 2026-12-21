@@ -118,8 +118,10 @@ vi.mock("@features/sales/cado2/quotes/api/useQuoteApi", () => ({
   useAttachOrderForm: () => attach,
   useDocumentFiles: () => files,
   useWriteSpecialTerms: () => writeSpecial,
+  useWriteLegalTerms: () => writeLegal,
 }));
 const writeSpecial = mutation();
+const writeLegal = mutation();
 
 /** The submitted quote. */
 const allMapped: DraftResponse = submitted;
@@ -582,12 +584,12 @@ describe("QuoteDetailPage — lifecycle", () => {
     workflow.data = {
       status: "IN_PROGRESS", createdAt: "2026-10-06T09:00:00Z", completedAt: null,
       steps: [reasonStep("DEAL_DESK", 11, { status: "PENDING", canAct: true })],
-      previousReturn: { versionNumber: 1, roleLabel: "Legal", byEmail: "legal@wso2.com", at: null, comment: "Did the customer agree to 60 days?" },
+      previousReturn: { versionNumber: 1, roleLabel: "Legal", byEmail: "legal@example.com", at: null, comment: "Did the customer agree to 60 days?" },
     };
     show({ ...submitted.quote, actions: [], actingAs: "DEAL_DESK" }, withSpecialTerms);
     expect(screen.getByText("As Deal Desk")).toBeInTheDocument(); // D127: someone else's quote
     const panel = screen.getByRole("region", { name: "Your approval as Deal Desk" });
-    expect(panel).toHaveTextContent("Returned by Legal on v1 (legal@wso2.com): “Did the customer agree to 60 days?”");
+    expect(panel).toHaveTextContent("Returned by Legal on v1 (legal@example.com): “Did the customer agree to 60 days?”");
     expect(panel).toHaveTextContent("Written by the AM");
     // D139: nothing to write before approving; the override is optional.
     expect(within(panel).getByRole("button", { name: "Approve" })).toBeEnabled();
@@ -1197,6 +1199,51 @@ describe("QuoteDetailPage — lenses", () => {
     expect(card).toHaveTextContent("Check them, override if needed");
     const bar = screen.getByRole("region", { name: "Your decision as Deal Desk" });
     expect(within(bar).getByRole("button", { name: "Approve" })).toBeEnabled();
+  });
+
+  // D204: only Legal, while their step is the acting one, gets Edit and Add
+  // special terms; an all-standard quote still shows them.
+  describe("Legal's editing", () => {
+    const allStandard: DraftResponse = {
+      ...withSpecialTerms,
+      version: {
+        ...withSpecialTerms.version,
+        specialTerms: { enabled: false, text: null },
+        legal: { ...withSpecialTerms.version.legal!, specialTerms: null, amSpecialTerms: null },
+      },
+    };
+    const legalLens = () => {
+      review.data = { lenses: [{ role: "LEGAL", roleLabel: "Legal", notes: [] }] };
+    };
+    const editing = () => ({
+      edit: screen.queryByRole("button", { name: "Edit" }),
+      add: screen.queryByRole("button", { name: "Add special terms" }),
+    });
+
+    it("offers Legal Edit and Add special terms on an all-standard quote while Legal can act", () => {
+      workflow.data = { status: "IN_PROGRESS", createdAt: "2026-10-06T09:00:00Z", completedAt: null,
+        steps: [step("LEGAL", 21, { roleLabel: "Legal", status: "PENDING", canAct: true })] };
+      legalLens();
+      show({ ...submitted.quote, actions: [] }, allStandard);
+      expect(editing().edit).toBeInTheDocument();
+      expect(editing().add).toBeInTheDocument();
+    });
+
+    it("offers nothing to edit when Legal can't act yet", () => {
+      workflow.data = { status: "IN_PROGRESS", createdAt: "2026-10-06T09:00:00Z", completedAt: null,
+        steps: [step("DEAL_DESK", 11, { status: "PENDING", canAct: true }), step("LEGAL", 21, { roleLabel: "Legal", status: "WAITING", canAct: false })] };
+      legalLens();
+      show({ ...submitted.quote, actions: [] }, allStandard);
+      expect(editing()).toEqual({ edit: null, add: null });
+    });
+
+    it("offers nothing to edit under another role's lens", () => {
+      workflow.data = { status: "IN_PROGRESS", createdAt: "2026-10-06T09:00:00Z", completedAt: null,
+        steps: [step("DEAL_DESK", 11, { status: "PENDING", canAct: true })] };
+      deskLens([]);
+      show({ ...submitted.quote, actions: [] }, allStandard);
+      expect(editing()).toEqual({ edit: null, add: null });
+    });
   });
 
   // D120 on the Quote tab: Deal Desk, having approved, may step in for an away approver.

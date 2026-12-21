@@ -14,9 +14,9 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuditTrailEntry, AuditTrailPage } from "../api/riskApi";
 import RiskAuditTrail from "./RiskAuditTrail";
@@ -153,5 +153,33 @@ describe("RiskAuditTrail", () => {
 
     await waitFor(() => expect(lastUrl().searchParams.get("from")).toBe("2026-10-01"));
     expect(lastUrl().searchParams.get("offset")).toBe("0");
+  });
+
+  it("links each risk code to that risk in Risk Registers", async () => {
+    respond({ total: 1, items: [entry({})] });
+    renderTab();
+    const link = await screen.findByRole("link", { name: "2026-ASG-Q1-001" });
+    expect(link).toHaveAttribute("href", "/security/risk/registers?riskId=7");
+  });
+
+  it("navigates in-app on a plain click but leaves a modifier-click to the browser", async () => {
+    const Where = () => <div data-testid="where">{useLocation().pathname + useLocation().search}</div>;
+    respond({ total: 1, items: [entry({})] });
+    render(
+      <MemoryRouter initialEntries={["/audit"]}>
+        <RiskAuditTrail />
+        <Where />
+      </MemoryRouter>,
+    );
+    const link = await screen.findByRole("link", { name: "2026-ASG-Q1-001" });
+
+    const swallow = (e: Event) => e.preventDefault();
+    document.addEventListener("click", swallow);
+    fireEvent.click(link, { metaKey: true });
+    document.removeEventListener("click", swallow);
+    expect(screen.getByTestId("where")).toHaveTextContent("/audit");
+
+    await userEvent.click(link);
+    expect(screen.getByTestId("where")).toHaveTextContent("/security/risk/registers?riskId=7");
   });
 });

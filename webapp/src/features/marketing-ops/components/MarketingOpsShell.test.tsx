@@ -33,9 +33,12 @@ vi.mock("@config/apiConfig", () => ({
   isMarketingOpsBackendConfigured: () => configured.value,
 }));
 
-const gate = vi.hoisted(() => ({ value: {} as MarketingOpsGate }));
+const gate = vi.hoisted(() => ({ value: {} as MarketingOpsGate, enabledWith: [] as boolean[] }));
 vi.mock("@features/marketing-ops/api/useMarketingOpsGate", () => ({
-  useMarketingOpsGate: () => gate.value,
+  useMarketingOpsGate: (enabled: boolean) => {
+    gate.enabledWith.push(enabled);
+    return gate.value;
+  },
 }));
 
 const AUTHORIZED: MarketingOpsGate = {
@@ -53,7 +56,7 @@ function UrlProbe() {
   return <div data-testid="url">{useLocation().pathname}</div>;
 }
 
-function renderShell(g: Partial<MarketingOpsGate> = {}, hideHeader = false) {
+function renderShell(g: Partial<MarketingOpsGate> = {}, hideHeader = false, gated = true) {
   gate.value = { ...AUTHORIZED, ...g };
   return render(
     <MemoryRouter initialEntries={["/marketing-ops/events/mine"]}>
@@ -62,7 +65,7 @@ function renderShell(g: Partial<MarketingOpsGate> = {}, hideHeader = false) {
         <Route
           path="/marketing-ops/events/mine"
           element={
-            <MarketingOpsShell title="My Events" subtitle={SUBTITLE} hideHeader={hideHeader}>
+            <MarketingOpsShell title="My Events" subtitle={SUBTITLE} hideHeader={hideHeader} gated={gated}>
               <div>the real page</div>
             </MarketingOpsShell>
           }
@@ -77,6 +80,7 @@ const stayedPut = () => expect(screen.getByTestId("url")).toHaveTextContent("/ma
 
 beforeEach(() => {
   configured.value = true;
+  gate.enabledWith = [];
 });
 
 describe("MarketingOpsShell", () => {
@@ -94,6 +98,15 @@ describe("MarketingOpsShell", () => {
     expect(screen.getByTestId("url")).toHaveTextContent("/marketing-ops");
     expect(screen.getByText("the landing")).toBeInTheDocument();
     expect(screen.queryByText("the real page")).not.toBeInTheDocument();
+  });
+
+  // ISAC is open to every employee: its screens keep the frame but skip the check.
+  it("renders an ungated screen for a caller in no Marketing Ops group, without asking", () => {
+    renderShell({ isAuthorized: false, canSee: () => false }, false, false);
+    expect(screen.getByText("the real page")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "My Events" })).toBeInTheDocument();
+    stayedPut();
+    expect(gate.enabledWith.every((enabled) => !enabled)).toBe(true);
   });
 
   // ---- the rungs that must NOT read as locked -----------------------------

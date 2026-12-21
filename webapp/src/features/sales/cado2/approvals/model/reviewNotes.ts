@@ -58,6 +58,11 @@ export function noteText(n: ReviewNote, role: LensRole): NoteText {
       title = "Sales price changed";
       detail = first;
       break;
+    case "SIGNATORY":
+      // D205: "Acme Marketplace signs the order form, not the bill-to Acme Inc. Check it's the right company"
+      title = "Signing party changed";
+      detail = first;
+      break;
     case "UNCOVERED_DISCOUNT":
       // D177: "Line 4 · Choreo ELA: 6% discount, but no discount group covers this product, …"
       title = "Discount no approver covers";

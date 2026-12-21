@@ -31,7 +31,7 @@ import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { Campaign } from "../api/amplifyTypes";
 import { useEditCampaign } from "../api/useAmplifyMutations";
 import { describeAmplifyError } from "../util/amplifyError";
-import { closesAtFromDateInput } from "../util/linkedinPost";
+import { closesAtFromDateInput, EVENT_END_HELP, needsEndDate } from "../util/linkedinPost";
 import CategoryPicker from "./CategoryPicker";
 import DeletePostDialog from "./DeletePostDialog";
 import { amplifyRadiusSx } from "../util/radius";
@@ -50,14 +50,23 @@ export default function EditPostDialog({ campaign, onClose }: { campaign: Campai
   const [summary, setSummary] = useState(campaign.summary ?? "");
   const [imageUrl, setImageUrl] = useState(campaign.imageUrl ?? "");
   const [resourceUrl, setResourceUrl] = useState(campaign.resourceUrl ?? "");
-  const [category, setCategory] = useState(campaign.categoryCode);
+  const [category, setCategoryState] = useState(campaign.categoryCode);
   const [isPriority, setIsPriority] = useState(campaign.isPriority);
   const [trackUntil, setTrackUntil] = useState(campaign.closesAt.slice(0, 10));
+  // Moving a post into Event: its old end wasn't chosen for an event (often the 30-day default), so it is cleared
+  // and the day the event ends has to be set. Moving back restores it.
+  const setCategory = (next: string) => {
+    if (needsEndDate(next) && !needsEndDate(campaign.categoryCode)) setTrackUntil("");
+    else if (!needsEndDate(next) && needsEndDate(category)) setTrackUntil(campaign.closesAt.slice(0, 10));
+    setCategoryState(next);
+  };
+  const endRequired = needsEndDate(category);
+  const endMissing = endRequired && !closesAtFromDateInput(trackUntil);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const busy = edit.isPending;
 
   const save = () => {
-    if (!title.trim()) return;
+    if (!title.trim() || endMissing) return;
     edit.mutate(
       {
         id: campaign.id,
@@ -134,6 +143,9 @@ export default function EditPostDialog({ campaign, onClose }: { campaign: Campai
             label="Track engagement until"
             value={trackUntil}
             onChange={(e) => setTrackUntil(e.target.value)}
+            required={endRequired}
+            error={endMissing}
+            helperText={endRequired ? EVENT_END_HELP : undefined}
             slotProps={{ inputLabel: { shrink: true } }}
             sx={{ maxWidth: 260 }}
             disabled={busy}
@@ -148,7 +160,7 @@ export default function EditPostDialog({ campaign, onClose }: { campaign: Campai
           <Button onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="contained" onClick={save} disabled={busy || !title.trim()}>
+          <Button variant="contained" onClick={save} disabled={busy || !title.trim() || endMissing}>
             {busy ? "Saving…" : "Save"}
           </Button>
         </Box>

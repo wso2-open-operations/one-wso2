@@ -107,6 +107,14 @@ describe("ReversePointsPanel", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("says point, not points, when one point is reversed", () => {
+    mutate.mockImplementation((_v, opts: { onSuccess: () => void }) => opts.onSuccess());
+    render(<ReversePointsPanel firstName="Jane" entry={{ ...entry, points: 1 }} personName="Jane" total={10} onClose={() => {}} />);
+    fireEvent.change(reason(), { target: { value: "Duplicate of another activity" } });
+    fireEvent.click(reverseButton());
+    expect(showSuccess).toHaveBeenCalledWith("Reversed: −1 point for Jane.");
+  });
+
   it("explains a refused correction to the caller's own points", () => {
     mutate.mockImplementation((_v, opts: { onError: (e: unknown) => void }) =>
       opts.onError(new HttpError("u", 403, JSON.stringify({ status: 403, code: "SELF_REVIEW" }))),

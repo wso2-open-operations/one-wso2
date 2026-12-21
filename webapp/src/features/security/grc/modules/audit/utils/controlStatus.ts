@@ -32,6 +32,31 @@ export const CONTROL_STATUS_LABELS: Record<ControlStatus, string> = {
   COMPLETE:                      "Complete",
 };
 
+/** A group that can hold the next action on a control. */
+export type ResponsibleTeam = "Internal" | "Compliance" | "External Auditor";
+
+/**
+ * Team that holds the next action for each status; null when no action remains.
+ * Follows the base routing in the backend reminder job (statusRoutes). Its daily
+ * mode escalates SUBMITTED_SAMPLE reminders to Compliance (dailyRouteOverrides);
+ * that is a reminder rule, so this map keeps the owner ("Internal") who submits
+ * the evidence next.
+ */
+export const STATUS_RESPONSIBLE_TEAM: Record<ControlStatus, ResponsibleTeam | null> = {
+  POPULATION_PENDING:            "Internal",
+  POPULATION_NEED_CLARIFICATION: "Internal",
+  POPULATION_INTERNAL_REVIEW:    "Compliance",
+  POPULATION_UNDER_VALIDATION:   "External Auditor",
+  POPULATION_COMPLETE:           "External Auditor",
+  AWAITING_SAMPLE:               "External Auditor",
+  SUBMITTED_SAMPLE:              "Internal",
+  EVIDENCE_PENDING:              "Internal",
+  EVIDENCE_NEED_CLARIFICATION:   "Internal",
+  EVIDENCE_INTERNAL_REVIEW:      "Compliance",
+  EVIDENCE_UNDER_VALIDATION:     "External Auditor",
+  COMPLETE:                      null,
+};
+
 // Round status (distinct from the control's status) — tells a rejected round
 // apart from the resubmission that replaced it. Typed against RoundStatus so a
 // new status is a compile error here, not a chip that silently never renders.

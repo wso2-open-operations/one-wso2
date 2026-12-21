@@ -68,12 +68,15 @@ export default function AmplifyShell({
 export function AmplifyPanel({
   title,
   ariaLabel,
+  titleAdornment,
   action,
   children,
 }: {
   title: string;
   /** Accessible name when the visible title carries emoji or decoration. Defaults to the title. */
   ariaLabel?: string;
+  /** Shown right after the title, e.g. a help icon. */
+  titleAdornment?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -86,13 +89,16 @@ export function AmplifyPanel({
       <Box
         sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap", mb: 1.5, minHeight: 32 }}
       >
-        <Typography
-          component="h2"
-          variant="overline"
-          sx={{ fontWeight: 700, letterSpacing: "0.08em", color: "text.secondary", lineHeight: 1.5 }}
-        >
-          {title}
-        </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0 }}>
+          <Typography
+            component="h2"
+            variant="overline"
+            sx={{ fontWeight: 700, letterSpacing: "0.08em", color: "text.secondary", lineHeight: 1.5 }}
+          >
+            {title}
+          </Typography>
+          {titleAdornment}
+        </Box>
         {action}
       </Box>
       {children}

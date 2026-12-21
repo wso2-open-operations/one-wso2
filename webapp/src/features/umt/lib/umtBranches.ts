@@ -23,10 +23,23 @@ export function isUmtBranchInProgress(branch: UmtUpdateBranch): boolean {
   return !UMT_BRANCH_SETTLED_STATUSES.has(branch.status ?? "");
 }
 
+// The project key of a Jira id, a link to one, or a WSO2 case id: the id
+// without its ticket number, so "ABCSUB-123" gives "ABCSUB". A pasted id may
+// carry blanks, and a link a query, a fragment or a trailing slash; none of
+// them is part of the key.
+function umtProjectKey(issueId: string): string {
+  const path = issueId
+    .trim()
+    .replace(/[?#].*$/, "")
+    .replace(/\/+$/, "");
+  const ticketId = path.slice(path.lastIndexOf("/") + 1);
+  return ticketId.split("-")[0];
+}
+
 // The request a branch is asked for with. An update's branch request is these
-// five fields and, for a mono repo, its directory; a hotfix's adds its Jira id,
-// its case id and the product version, so the product version is sent only for
-// a hotfix.
+// five fields and, for a mono repo, its directory; a hotfix's adds the product
+// version and the project keys of its Jira id and case id. A hotfix branch is
+// named with the project key alone, so a project's hotfixes share it.
 export function umtBranchCreationPayload(
   request: UmtBranchCreationRequest,
   update: UmtUpdateSummary,
@@ -43,8 +56,8 @@ export function umtBranchCreationPayload(
   }
   return {
     ...request,
-    jiraId: update.jiraId ?? "",
-    wso2CaseId: update.wso2CaseId ?? "",
+    jiraId: umtProjectKey(update.jiraId ?? ""),
+    wso2CaseId: umtProjectKey(update.wso2CaseId ?? ""),
     productVersion: request.productVersion ?? "",
   };
 }

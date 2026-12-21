@@ -16,7 +16,7 @@
 
 import type { VisibilityAnswer } from "@components/side-rail/visibilityFold";
 import { describeError } from "@api/errors";
-import { MARKETING_OPS_APPS } from "@constants/marketingOpsApps";
+import { ISAC_ITEM_IDS, MARKETING_OPS_APPS } from "@constants/marketingOpsApps";
 import { useMarketingOpsMe } from "./useMarketingOpsMe";
 import {
   hasMarketingOpsCapability,
@@ -145,6 +145,9 @@ export function useMarketingOpsGate(enabled = true): MarketingOpsGate {
   const isAdmin = Boolean(me.data?.isAdmin);
 
   const canSee = (itemId: string): boolean => {
+    // ISAC is open to every employee; its own backend holds the admin role.
+    if (ISAC_ITEM_IDS.has(itemId)) return true;
+
     // Nothing in this perspective is visible to a caller the backend hasn't
     // authorized — including the "open" utilities, which still require the
     // marketing baseline group. Checked before anything else so an

@@ -22,11 +22,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const asked: boolean[] = [];
 let perspective = "finance";
+/** Badges the card source reports in any perspective, standing in for a feature's own count. */
+let alsoReported: Record<string, { label: string }> = {};
 
 vi.mock("@features/finance/cc/useCcRailBadges", () => ({
   useCcRailBadges: (enabled: boolean) => {
     asked.push(enabled);
-    return enabled ? { "cc-autofill-rules": { label: "New", showOnGroup: true } } : {};
+    return { ...(enabled ? { "cc-autofill-rules": { label: "New", showOnGroup: true } } : {}), ...alsoReported };
   },
 }));
 vi.mock("@context/perspective/PerspectiveContext", () => ({
@@ -34,6 +36,8 @@ vi.mock("@context/perspective/PerspectiveContext", () => ({
 }));
 
 const { useRailBadges } = await import("./useRailBadges");
+const { setSalesPreviewMembership } = await import("@config/salesPreview");
+const { PREVIEW_BADGE } = await import("@components/preview-badge/salesPreviewBadge");
 const { RailBadgeProvider } = await import("./RailBadgeProvider");
 
 const wrapper = ({ children }: { children: ReactNode }) => <RailBadgeProvider>{children}</RailBadgeProvider>;
@@ -48,9 +52,14 @@ function Reader({ name }: { name: string }) {
   );
 }
 
+const originalConfig = window.config;
+
 beforeEach(() => {
   asked.length = 0;
   perspective = "finance";
+  alsoReported = {};
+  window.config = originalConfig;
+  setSalesPreviewMembership(null);
 });
 
 describe("RailBadgeProvider", () => {
@@ -89,5 +98,33 @@ describe("RailBadgeProvider", () => {
     expect(asked).toEqual([true]);
     expect(screen.getByText("Rail: New")).toBeInTheDocument();
     expect(screen.getByText("Tabs: New")).toBeInTheDocument();
+  });
+
+  describe("the Preview badges of Sales", () => {
+    const previewOverview = () => {
+      window.config = {
+        ...(originalConfig ?? {}),
+        ONE_WSO2_PREVIEW_FEATURES: { salesDashboard: "preview" },
+      } as Window["config"];
+      setSalesPreviewMembership({ sub: "user-1", member: true });
+    };
+
+    it("badges the Overview row for a member, in Sales only", () => {
+      previewOverview();
+      perspective = "sales";
+      expect(renderHook(() => useRailBadges(), { wrapper }).result.current.resolveBadge("sales-dashboard")).toBe(
+        PREVIEW_BADGE,
+      );
+      perspective = "finance";
+      expect(renderHook(() => useRailBadges(), { wrapper }).result.current.resolveBadge("sales-dashboard")).toBeUndefined();
+    });
+
+    it("lets a feature's own badge on the same row win over the Preview badge", () => {
+      previewOverview();
+      perspective = "sales";
+      alsoReported = { "sales-dashboard": { label: "3" } };
+      const { result } = renderHook(() => useRailBadges(), { wrapper });
+      expect(result.current.resolveBadge("sales-dashboard")).toEqual({ label: "3" });
+    });
   });
 });

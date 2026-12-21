@@ -169,7 +169,7 @@ export default function CampaignDetailDialog({
         </Box>
 
         <Box sx={{ mt: 2.5 }}>
-          <CampaignMemberTable key={sel.campaignId} members={membersOf(sel)} truncated={sel.membersTruncated ?? false} onPerson={onPerson} />
+          <CampaignMemberTable key={sel.campaignId} members={membersOf(sel)} title={sel.title} truncated={sel.membersTruncated ?? false} onPerson={onPerson} />
         </Box>
         <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 2.5 }}>
           <Button onClick={onClose} variant="outlined">

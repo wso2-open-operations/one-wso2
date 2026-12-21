@@ -42,15 +42,19 @@ describe("Amplify Dashboarding menu", () => {
       "At A Glance",
       "Operations",
       "Post Performance",
+      "Own Posts",
       "Participation",
       "Scorecard",
+      "Influence",
     ]);
     expect(group?.children?.map((c) => c.path)).toEqual([
       "/amplify/dashboards/glance",
       "/amplify/dashboards/operations",
       "/amplify/dashboards/posts",
+      "/amplify/dashboards/own-posts",
       "/amplify/dashboards/participation",
       "/amplify/dashboards/scorecard",
+      "/amplify/dashboards/influence",
     ]);
   });
 
@@ -61,12 +65,12 @@ describe("Amplify Dashboarding menu", () => {
     )?.sections?.find((s) => s.label === "Dashboarding");
     for (const child of group?.children ?? [])
       expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.has(child.id)).toBe(true);
-    expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.size).toBe(5);
+    expect(m.AMPLIFY_DASHBOARD_ITEM_IDS.size).toBe(7);
   });
 });
 
 describe("Amplify PO team rows", () => {
-  it("sit after Current Posts, with Amplify Admin last, each on its own path", async () => {
+  it("sit after Current Posts, each on its own path", async () => {
     const m = await load();
     const amplify = m.PERSPECTIVES.find((p) => p.key === "amplify");
     expect(amplify?.sections?.map((s) => s.label)).toEqual([
@@ -77,12 +81,12 @@ describe("Amplify PO team rows", () => {
       "Points & corrections",
       "Past Leaderboards",
       "Dashboarding",
-      "Amplify Admin",
     ]);
     const byId = new Map((amplify?.sections ?? []).map((s) => [s.id, s.path]));
     expect(byId.has("amplify-review")).toBe(false);
     expect(byId.get(m.AMPLIFY_POINTS_ITEM_ID)).toBe("/amplify/points");
-    expect(byId.get(m.AMPLIFY_ADMIN_ITEM_ID)).toBe("/amplify/admin");
+    // Amplify's settings moved to the Settings page; there is no rail row for them.
+    expect(byId.has("amplify-admin")).toBe(false);
   });
 });
 
@@ -110,5 +114,8 @@ describe("Amplify rail with the amplifyPhase3 preview flag off", () => {
       "Past Leaderboards",
       "Dashboarding",
     ]);
+    // Influence (#2576) is phase 2-4 too.
+    const group = amplify?.sections?.find((s) => s.label === "Dashboarding");
+    expect(group?.children?.map((c) => c.label)).not.toContain("Influence");
   });
 });

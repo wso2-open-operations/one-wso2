@@ -26,14 +26,14 @@ import {
   useAmplifyCampaigns,
   useAmplifyConfig,
   useAmplifyCategories,
-  useAmplifyLeaderboard,
   useAmplifyMe,
   useAmplifyTopBoard,
   useMyShares,
 } from "../api/useAmplifyData";
 import { useAmplifyPeople } from "../api/useAmplifyPeople";
 import AmplifyShell from "../components/AmplifyShell";
-import { TeamLeaderboardPanel, TopAmplifiersPanel } from "../components/LeaderboardPanels";
+import CelebrateTeamBoard from "../components/CelebrateTeamBoard";
+import { TopAmplifiersPanel } from "../components/LeaderboardPanels";
 import LinkLinkedInDialog from "../components/LinkLinkedInDialog";
 import PostCard, { CategoryChip, PriorityChip } from "../components/PostCard";
 import PostCarousel from "../components/PostCarousel";
@@ -48,13 +48,12 @@ import { campaignForShareParam } from "../util/linkedinPost";
 //     them all ("all caught up").
 //  2. Top three leaders, company wide, this month by default (leaderboard.top_scope).
 //  3. My position, for the same scope.
-//  4. Team leaderboard.
+//  4. Team leaderboard for this month (any team for the PO team and admins).
 // No My Coins section in phase 1.
 export default function CelebratePagePhase1() {
   const me = useAmplifyMe();
   const campaigns = useAmplifyCampaigns("open");
   const shares = useMyShares();
-  const board = useAmplifyLeaderboard();
   const topBoard = useAmplifyTopBoard();
   const categories = useAmplifyCategories();
   const people = useAmplifyPeople();
@@ -222,15 +221,7 @@ export default function CelebratePagePhase1() {
         <TopAmplifiersPanel board={topBoard.data} people={people} />
       )}
 
-      {board.isPending ? (
-        <Skeleton variant="rounded" height={220} />
-      ) : board.isError ? (
-        <ErrorNotice error={board.error} onRetry={() => void board.refetch()} retrying={board.isFetching}>
-          Couldn&apos;t load the team leaderboard.
-        </ErrorNotice>
-      ) : (
-        <TeamLeaderboardPanel board={board.data} people={people} />
-      )}
+      <CelebrateTeamBoard people={people} />
 
       <LinkLinkedInDialog
         open={linkTarget !== null}

@@ -85,10 +85,18 @@ describe("isIntegrationTestsComplete", () => {
     ).toBe(false);
   });
 
-  it("containerized: true only when the first product's helmChartTag is non-blank", () => {
+  it("containerized: true only when every product's helmChartTag is non-blank", () => {
     expect(isIntegrationTestsComplete([{ productId: 1, helmChartTag: "v1.0.0" }], true)).toBe(true);
     expect(isIntegrationTestsComplete([{ productId: 1, helmChartTag: "  " }], true)).toBe(false);
     expect(isIntegrationTestsComplete([{ productId: 1 }], true)).toBe(false);
+  });
+
+  // A product added on the way into Staging has no tag; the backend checks
+  // every product on Staging → UATStaging.
+  it("containerized: false when a later product has no helmChartTag", () => {
+    expect(
+      isIntegrationTestsComplete([{ productId: 1, helmChartTag: "v1.0.0" }, { productId: 2, helmChartTag: "" }], true),
+    ).toBe(false);
   });
 
   it("containerized: is vacuously true for an empty, null, or undefined product list, mirroring legacy's products.every/products.some callers which never evaluate the Helm Chart Tag with no products", () => {
@@ -100,18 +108,14 @@ describe("isIntegrationTestsComplete", () => {
 
 describe("isIntegrationTestsSaveDisabled", () => {
   it("is disabled when there are no unsaved edits", () => {
-    expect(
-      isIntegrationTestsSaveDisabled({ isDirty: false, isContainerizedUpdate: false, helmChartTag: "", rows: [] }),
-    ).toBe(true);
+    expect(isIntegrationTestsSaveDisabled({ isDirty: false, isContainerizedUpdate: false, rows: [] })).toBe(true);
   });
 
-  it("containerized: disabled until the Helm Chart Tag draft is non-blank", () => {
-    expect(
-      isIntegrationTestsSaveDisabled({ isDirty: true, isContainerizedUpdate: true, helmChartTag: "  ", rows: [] }),
-    ).toBe(true);
-    expect(
-      isIntegrationTestsSaveDisabled({ isDirty: true, isContainerizedUpdate: true, helmChartTag: "v1.0.0", rows: [] }),
-    ).toBe(false);
+  it("containerized: disabled until every product's Helm Chart Tag is non-blank", () => {
+    const row = (helmChartTag: string) => ({ testPr: "", isIgnored: false, ignoreReason: "", helmChartTag });
+    const params = { isDirty: true, isContainerizedUpdate: true };
+    expect(isIntegrationTestsSaveDisabled({ ...params, rows: [row("v1.0.0"), row("  ")] })).toBe(true);
+    expect(isIntegrationTestsSaveDisabled({ ...params, rows: [row("v1.0.0"), row("v1.0.1")] })).toBe(false);
   });
 
   it("non-containerized: disabled when a non-ignored row has a blank Test PR", () => {
@@ -119,8 +123,7 @@ describe("isIntegrationTestsSaveDisabled", () => {
       isIntegrationTestsSaveDisabled({
         isDirty: true,
         isContainerizedUpdate: false,
-        helmChartTag: "",
-        rows: [{ testPr: "", isIgnored: false, ignoreReason: "" }],
+        rows: [{ testPr: "", isIgnored: false, ignoreReason: "", helmChartTag: "" }],
       }),
     ).toBe(true);
   });
@@ -130,8 +133,7 @@ describe("isIntegrationTestsSaveDisabled", () => {
       isIntegrationTestsSaveDisabled({
         isDirty: true,
         isContainerizedUpdate: false,
-        helmChartTag: "",
-        rows: [{ testPr: "", isIgnored: true, ignoreReason: "" }],
+        rows: [{ testPr: "", isIgnored: true, ignoreReason: "", helmChartTag: "" }],
       }),
     ).toBe(true);
   });
@@ -141,10 +143,9 @@ describe("isIntegrationTestsSaveDisabled", () => {
       isIntegrationTestsSaveDisabled({
         isDirty: true,
         isContainerizedUpdate: false,
-        helmChartTag: "",
         rows: [
-          { testPr: "https://github.com/wso2-support/x/pull/1", isIgnored: false, ignoreReason: "" },
-          { testPr: "", isIgnored: true, ignoreReason: "Skipping" },
+          { testPr: "https://github.com/wso2-support/x/pull/1", isIgnored: false, ignoreReason: "", helmChartTag: "" },
+          { testPr: "", isIgnored: true, ignoreReason: "Skipping", helmChartTag: "" },
         ],
       }),
     ).toBe(false);

@@ -178,6 +178,28 @@ export interface Leaderboard {
   teamStatus: "OK" | "NO_TEAM" | "UNAVAILABLE";
 }
 
+/** One member of a team board (GET /leaderboard/team): My Team's row without the company rank. */
+export type TeamBoardEntry = Omit<TeamEntry, "companyRank">;
+
+/**
+ * GET /leaderboard/team: one team's Celebrate board for a calendar month (the current one by default, from the 1st
+ * 00:00 UTC), every member with their points in that month. The caller's own team, or any team for the PO team and
+ * admins (`CAN_ADJUST_POINTS` / `CAN_ADMIN`).
+ */
+export interface TeamBoard {
+  /** `YYYY-MM`. */
+  period: string;
+  /** The team key (as in GET /leaderboard/groups); null unless `teamStatus` is OK. */
+  team: string | null;
+  teamName: string | null;
+  businessUnit?: string | null;
+  headcount: number;
+  /** Members with points in the month. */
+  activeCount: number;
+  entries: TeamBoardEntry[];
+  teamStatus: "OK" | "NO_TEAM" | "UNAVAILABLE";
+}
+
 /** GET /leaderboard/top: the Celebrate top three and the caller's own line, company wide. */
 export interface TopBoard {
   /** MONTH = this calendar month (UTC); ALL = all time. Set by `leaderboard.top_scope`. */
@@ -287,6 +309,13 @@ export interface DashboardReach {
   impressions: number;
   membersReached: number;
   measuredReposts: number;
+  /**
+   * LinkedIn's totals on the measured employees' own LinkedIn posts (their reposts and own posts), latest reading of
+   * each: reactions, comments and reshares they received. Approximate like reach. Absent from an older API.
+   */
+  reactions?: number;
+  comments?: number;
+  reshares?: number;
   approximate: true;
 }
 
@@ -336,8 +365,8 @@ export interface DashboardPerson {
 }
 
 /**
- * One person's part in a post on Post detail: their repost and whether they reacted to or commented on the post. No
- * per-person reach: people allow Reach to be counted in team totals only, so reach stays in the post's figures.
+ * One person's part in a post on Post detail: their repost, whether they reacted to or commented on the post, and the
+ * LinkedIn counts on their own repost when they turned Reach on (`post`).
  */
 export interface DashboardCampaignMember extends DashboardPerson {
   /** REPOST, REPOST_COMMENTARY, SHARE or SHARE_COMMENTARY; `null` when the person only reacted or commented. */
@@ -350,6 +379,11 @@ export interface DashboardCampaignMember extends DashboardPerson {
   commented: boolean;
   /** The person's repost on LinkedIn. */
   linkedinUrl: string | null;
+  /**
+   * LinkedIn's latest counts on the person's repost (likes, comments, reshares, reach), when they turned Reach on and
+   * it was measured. Absent or null otherwise, and from a Backend that doesn't send it.
+   */
+  shareMetrics?: PostEngagement | null;
 }
 
 /** GET /dashboards/people/{employeeId}: one person's Post Performance. */
@@ -482,6 +516,90 @@ export interface MentionSuggestion {
   team?: string | null;
 }
 
+/**
+ * How someone heard about Amplify. SKIPPED is an answer too, so the question isn't asked again.
+ */
+export type ReferralChannel = "COLLEAGUE" | "NOVERA" | "MANAGER" | "OTHER" | "SKIPPED";
+
+/** GET/PUT /me/referral. `answered` false: ask once, after the caller's next Amplify. */
+export interface ReferralAnswer {
+  answered: boolean;
+  channel: ReferralChannel | null;
+  referrerId: string | null;
+  referrerName: string | null;
+  otherText: string | null;
+  answeredAt: string | null;
+}
+
+/** GET /referral/colleagues: a colleague for the "Who was it?" picker. */
+export interface ReferralColleague {
+  employeeId: string;
+  displayName: string;
+  team?: string | null;
+}
+
+/** LinkedIn's latest counts on one own post (Reach), as GET /dashboards/own-posts sends them. */
+export interface OwnPostMetrics {
+  reactions: number;
+  comments: number;
+  reshares: number;
+  impressions: number;
+  membersReached: number;
+  /** UTC day of the reading, `YYYY-MM-DD`. */
+  capturedOn: string;
+}
+
+/** One employee's own post on GET /dashboards/own-posts. */
+export interface DashboardOwnPost {
+  /** The ledger reference of the post's points. */
+  reference: string;
+  employeeId: string;
+  name: string;
+  /** When the post went out. */
+  publishedAt: string;
+  categoryCode: string | null;
+  categoryLabel: string | null;
+  /** The post on LinkedIn. */
+  linkedinUrl: string | null;
+  status: "ACTIVE" | "REMOVED";
+  points: number;
+  /** Null for authors without Reach, for submissions, and before the first reading. */
+  metrics: OwnPostMetrics | null;
+}
+
+/** GET /dashboards/own-posts: employees' own posts of the last `windowDays` days, with totals (dashboard users). */
+export interface DashboardOwnPosts {
+  asOf: string;
+  windowDays: number;
+  totals: {
+    ownPosts: number;
+    authors: number;
+    /** Posts with a LinkedIn reading. */
+    measured: number;
+    reactions: number;
+    comments: number;
+    reshares: number;
+    impressions: number;
+    membersReached: number;
+    points: number;
+  };
+  items: DashboardOwnPost[];
+}
+
+/** GET /dashboards/influence (dashboard users only). */
+export interface DashboardInfluence {
+  days: number;
+  asOf: string;
+  newUsers: number;
+  answered: number;
+  skipped: number;
+  namedColleague: number;
+  /** Every channel except SKIPPED, fixed order; `pct` is the share of `answered`. */
+  channels: { channel: Exclude<ReferralChannel, "SKIPPED">; count: number; pct: number }[];
+  /** Most named first, up to 10. `shares`: shares published by the people who named them. */
+  influencers: { employeeId: string; displayName: string; team?: string | null; namedBy: number; shares: number }[];
+}
+
 export interface DashboardGlance {
   asOf: string;
   month: string;
@@ -609,6 +727,8 @@ export interface OwnPost {
   photoCount?: number;
   /** LinkedIn refused it with its photo (the photo may have expired): post it again. */
   photoRefused?: boolean;
+  /** What it is about (a category code from GET /categories); null for one written before categories. */
+  categoryCode?: string | null;
 }
 
 /** The rules a new own post must meet, with how much of the weekly limit the caller has used. */
@@ -625,6 +745,8 @@ export interface OwnPostRules {
   requiredText?: string | null;
   /** Most photos one post may carry (`own_post.max_photos`); 0 = photos are off. */
   maxPhotos?: number;
+  /** Most people or pages one post or one repost's thoughts may tag (`mention.max_per_post`); absent = 5. */
+  maxMentions?: number;
   /** Largest photo, bytes. */
   photoMaxBytes?: number;
   /** Photo types accepted. */
@@ -666,10 +788,10 @@ export interface PointRule {
 }
 
 /**
- * Where a history row stands for Coins: HELD counts toward the next Coins, PAID became Coins, ACTION_REQUIRED waits
- * for the PO team.
+ * Where a history row stands for Coins: HELD counts toward its month's Coins, PAID became Coins, EXPIRED its month
+ * closed without it becoming Coins (never paid), ACTION_REQUIRED waits for the PO team.
  */
-export type LedgerSettlement = "HELD" | "PAID" | "ACTION_REQUIRED";
+export type LedgerSettlement = "HELD" | "PAID" | "EXPIRED" | "ACTION_REQUIRED";
 
 /** One points ledger row. A reversal row cancels the row named in `reversesReference`. */
 export interface LedgerEntry {
@@ -696,6 +818,11 @@ export interface LedgerEntry {
   reversedBy?: string | null;
   /** History rows only: where the row stands for Coins. */
   settlement?: LedgerSettlement;
+  /**
+   * History rows only, true on rows of the one-time catch-up (points earned before the monthly rule): they converted
+   * together (PAID) or closed under the target (EXPIRED).
+   */
+  earlierPoints?: boolean;
   /** Pre-coin verification: UNVERIFIABLE rows couldn't be checked on LinkedIn and wait for the PO team. */
   verification?: LedgerVerification | null;
   /** UNVERIFIABLE only: why the row couldn't be checked. */
@@ -706,6 +833,22 @@ export interface LedgerEntry {
   paidAt?: string | null;
   /** History rows only: the `CNV-` reference of the conversion that paid this row. */
   coinReference?: string | null;
+  /**
+   * History rows of a repost or an own post only: LinkedIn's latest counts on the employee's post, when they allowed
+   * Reach and it was measured. Counts only, they never change points. Absent or null otherwise.
+   */
+  shareMetrics?: PostEngagement | null;
+}
+
+/** LinkedIn's member post analytics for one of the employee's own LinkedIn posts (latest reading). */
+export interface PostEngagement {
+  impressions: number;
+  membersReached: number;
+  reactions: number;
+  comments: number;
+  reshares: number;
+  /** UTC day of the reading, `YYYY-MM-DD`. */
+  measuredOn: string;
 }
 
 /** Why the PO team removed an invalid activity. */
@@ -810,6 +953,8 @@ export interface CoinsStanding {
   schedule: CoinSchedule;
   /** Points not yet paid out as Coins. */
   heldPoints: number;
+  /** Points that became Coins (PAID rows less the carry; not points waiting for the PO team). Omitted when unavailable. */
+  convertedPoints?: number;
   /** What the last conversion carried over (a part block, or what a cap held back); counts toward the next block. */
   carryPoints: number;
   /** Points toward the next block (held plus carry), 0 to `blockPoints - 1`. */
@@ -818,6 +963,23 @@ export interface CoinsStanding {
   coinsReceived: number;
   /** The captured wallet (masked); null until POST /me/coins/wallet has found one. */
   wallet: CoinWallet | null;
+  /**
+   * The monthly rule (amplify-api V043): a month's points convert in full once they reach `thresholdPoints`, on
+   * `conversionDay` of the next month; nothing carries over. Absent from an older Backend (the block rule then).
+   */
+  rule?: "MONTHLY_THRESHOLD";
+  /** Points a month must reach for its points to become Coins. */
+  thresholdPoints?: number;
+  /** Points earned this UTC month, as the monthly leaderboard counts them. */
+  monthPoints?: number;
+  /** Points still needed this month (0 once reached). */
+  pointsToThreshold?: number;
+  /** Day of the next month (1-28) a month's Coins are sent. */
+  conversionDay?: number;
+  /** When this month's points convert, `YYYY-MM-DD`. */
+  nextConversionOn?: string;
+  /** Points of closed months that didn't become Coins. */
+  expiredPoints?: number;
 }
 
 /** GET /me/points: the caller's standing for one period, and their Coins. */
@@ -887,4 +1049,10 @@ export interface PastLeaderboard {
   generatedAt: string;
   people: number;
   entries: PastLeaderboardEntry[];
+}
+
+/** A department in the team picker: `key` is the GET /leaderboard/groups?by=TEAM key GET /leaderboard/team takes. */
+export interface Department {
+  key: string;
+  name: string;
 }

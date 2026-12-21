@@ -466,6 +466,7 @@ describe("useApproveClaim", () => {
     ],
     ["409 claim_withdrawn", () => approveRefusal(409, "claim_withdrawn")],
     ["409 state_conflict", () => approveRefusal(409, "state_conflict")],
+    ["409 claimant_left (the backend rejected it: the employee has left)", () => approveRefusal(409, "claimant_left")],
     [
       "404",
       () => new HttpError(APPROVE_URL, 404, JSON.stringify({ message: "The requested resource was not found!" })),
@@ -553,6 +554,8 @@ describe("useApproveClaim", () => {
     ["400", () => approveRefusal(400)],
     ["403 own_claim", () => approveRefusal(403, "own_claim")],
     ["409 with another code", () => approveRefusal(409, "limit_reached")],
+    ["409 claimant_not_found (HR has no record of the employee)", () => approveRefusal(409, "claimant_not_found")],
+    ["503 hr_unavailable (the backend's own, while HR is down)", () => approveRefusal(503, "hr_unavailable")],
     ["429", () => approveRefusal(429, "rate_limited")],
     ["500", () => approveRefusal(500)],
   ])("when it was refused for another reason (%s)", (_name, failure) => {

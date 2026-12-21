@@ -248,9 +248,10 @@ declare global {
       ONE_WSO2_NOVERA_URL?: string;
       // Features built but not yet released — see @config/previewFeatures.
       // Absent or false hides the feature, so a deployment that says nothing
-      // shows nothing. Typed loosely here and narrowed by `PreviewFeature` at
+      // shows nothing; "preview" shows a Sales feature to the Sales preview
+      // group only. Typed loosely here and narrowed by `PreviewFeature` at
       // the read, so this declaration does not have to be edited for each flag.
-      ONE_WSO2_PREVIEW_FEATURES?: Record<string, boolean | undefined>;
+      ONE_WSO2_PREVIEW_FEATURES?: Record<string, boolean | "preview" | undefined>;
     };
   }
 }

@@ -33,9 +33,10 @@ const SKIP_TIPS: Record<string, string> = {
 };
 
 export const WRITES_OFF_TIP = "Sending leads to Salesforce is switched off in this environment.";
+export const SF_SYNC_DENIED = "Sending to Salesforce is limited to the marketing team (a Marketing Ops group).";
 
-/** What the lead's Salesforce button offers, given its sync state. */
-export function syncAction(s: IsacLeadSyncState): SyncAction {
+/** What the lead's Salesforce button offers, given its sync state and whether the caller may send. */
+export function syncAction(s: IsacLeadSyncState, canSync: boolean | undefined): SyncAction {
   const failed = s.status === "failed"
     ? { text: `Sync failed${s.error ? `: ${s.error}` : ""}`, tone: "error" as const }
     : null;
@@ -82,6 +83,8 @@ export function syncAction(s: IsacLeadSyncState): SyncAction {
 
   if (result.action === "send" && s.writes_enabled === false) {
     result = { ...result, action: null, tip: WRITES_OFF_TIP };
+  } else if (result.action === "send" && !canSync) {
+    result = { ...result, action: null, tip: canSync === false ? SF_SYNC_DENIED : "" };
   }
   return result;
 }

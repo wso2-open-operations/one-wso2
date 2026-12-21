@@ -22,6 +22,15 @@ import type { FlightDeckRoute, FlightDeckSection } from "../api/flightDeckTypes"
 
 vi.setConfig({ testTimeout: 20_000 });
 
+/** Writes words into one of the rich text editors of the dialog, as the editor sees them typed. */
+async function writeIn(dialog: HTMLElement, name: RegExp, html: string) {
+  const box = within(dialog).getByRole("textbox", { name });
+  await act(async () => {
+    box.innerHTML = html;
+    await new Promise((r) => setTimeout(r, 40));
+  });
+}
+
 // Dragging can't run in the test browser (no layout), so a drop is made by calling the drag library's handler.
 const drag = vi.hoisted(() => ({ end: null as null | ((event: { active: { id: number }; over: { id: number } | null }) => void) }));
 vi.mock("@dnd-kit/core", async (original) => ({
@@ -175,7 +184,7 @@ describe("adding a section", () => {
     await user.click(screen.getByRole("button", { name: "Add section" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/on the page “Products”/i)).toBeInTheDocument();
-    await user.type(within(dialog).getByRole("textbox", { name: /^title/i }), "Playbooks");
+    await writeIn(dialog, /^title/i, "<p>Playbooks</p>");
     await user.click(within(dialog).getByRole("button", { name: "Add section" }));
     expect(mocks.create).toHaveBeenCalledWith({ routeId: 3, sectionType: "section", title: "Playbooks" });
     expect(onMessage).toHaveBeenCalledWith("Section added.", "success");
@@ -187,10 +196,35 @@ describe("adding a section", () => {
     await user.click(screen.getByRole("button", { name: "Add section" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("group", { name: "Description style" })).toBeInTheDocument();
-    await user.type(within(dialog).getByRole("textbox", { name: /^title/i }), "Playbooks");
+    await writeIn(dialog, /^title/i, "<p>Playbooks</p>");
     await user.click(within(dialog).getByRole("button", { name: "Bold Title style" }));
     await user.click(within(dialog).getByRole("button", { name: "Add section" }));
     expect(mocks.create).toHaveBeenCalledWith({ routeId: 3, sectionType: "section", title: "Playbooks", customSectionTheme: { title: { fontWeight: "bolder" } } });
+  });
+
+  it("sends words the admin formatted as rich text, with the plain words beside them", async () => {
+    const user = await openPage();
+    await user.click(screen.getByRole("button", { name: "Add section" }));
+    const dialog = screen.getByRole("dialog");
+    await writeIn(dialog, /^title/i, "<h2>Big</h2><p><strong>Playbooks</strong></p>");
+    await writeIn(dialog, /^description/i, '<p class="ql-align-center">Read <em>all</em> of it</p>');
+    await user.click(within(dialog).getByRole("button", { name: "Add section" }));
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    const sent = mocks.create.mock.calls[0][0] as { title: string; description: string; customSectionTheme: { title: { richText: boolean; htmlContent: string }; description: { richText: boolean; htmlContent: string } } };
+    expect(sent.title).toBe("Big Playbooks");
+    expect(sent.description).toBe("Read all of it");
+    expect(sent.customSectionTheme.title).toMatchObject({ richText: true, htmlContent: expect.stringContaining("<strong>Playbooks</strong>") });
+    expect(sent.customSectionTheme.description).toMatchObject({ richText: true, htmlContent: expect.stringContaining("ql-align-center") });
+  });
+
+  it("sends words typed plainly as plain words, with no rich text stored", async () => {
+    const user = await openPage();
+    await user.click(screen.getByRole("button", { name: "Add section" }));
+    const dialog = screen.getByRole("dialog");
+    await writeIn(dialog, /^title/i, "<p>Playbooks</p>");
+    await writeIn(dialog, /^description/i, "<p>Plain description</p>");
+    await user.click(within(dialog).getByRole("button", { name: "Add section" }));
+    expect(mocks.create).toHaveBeenCalledWith({ routeId: 3, sectionType: "section", title: "Playbooks", description: "Plain description" });
   });
 
   it("offers to crop a banner's picture once it has an image link", async () => {
@@ -223,7 +257,7 @@ describe("adding a section", () => {
     const user = await openPage();
     await user.click(screen.getByRole("button", { name: "Add section" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByRole("textbox", { name: /^title/i }), "abc");
+    await writeIn(dialog, /^title/i, "<p>abc</p>");
     await user.type(within(dialog).getByRole("textbox", { name: /link it leads to/i }), "http://x.com");
     await user.click(within(dialog).getByRole("button", { name: "Add section" }));
     expect(within(dialog).getByText(/at least 4 letters/)).toBeInTheDocument();
@@ -236,7 +270,7 @@ describe("adding a section", () => {
     const user = await openPage();
     await user.click(screen.getByRole("button", { name: "Add section" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByRole("textbox", { name: /^title/i }), "Playbooks");
+    await writeIn(dialog, /^title/i, "<p>Playbooks</p>");
     await user.click(within(dialog).getByRole("button", { name: "Add section" }));
     expect(await within(dialog).findByText("Bad link")).toBeInTheDocument();
   });
@@ -248,7 +282,7 @@ describe("a section that already exists", () => {
     const user = await openPage();
     await user.click(screen.getByRole("button", { name: "Add section" }));
     const dialog = screen.getByRole("dialog");
-    await user.type(within(dialog).getByRole("textbox", { name: /^title/i }), "Playbooks");
+    await writeIn(dialog, /^title/i, "<p>Playbooks</p>");
     await user.click(within(dialog).getByRole("button", { name: "Add section" }));
     return dialog;
   }
@@ -274,20 +308,43 @@ describe("editing a section", () => {
 
   it("shows the section, with nothing to save until something changes", async () => {
     const { dialog } = await openEdit();
-    expect(within(dialog).getByRole("textbox", { name: /^title/i })).toHaveValue("Decks");
-    expect(within(dialog).getByRole("textbox", { name: /description/i })).toHaveValue("Slide decks");
+    expect(within(dialog).getByRole("textbox", { name: /^title/i })).toHaveTextContent("Decks");
+    expect(within(dialog).getByRole("textbox", { name: /description/i })).toHaveTextContent("Slide decks");
     expect(within(dialog).getByText("Nothing has changed yet.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 
   it("saves only the title it changed", async () => {
     const { user, dialog } = await openEdit();
-    const title = within(dialog).getByRole("textbox", { name: /^title/i });
-    await user.clear(title);
-    await user.type(title, "Playbooks");
+    await writeIn(dialog, /^title/i, "<p>Playbooks</p>");
     await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
     expect(mocks.update).toHaveBeenCalledWith({ sectionId: 9, payload: { title: "Playbooks" } });
     expect(onMessage).toHaveBeenCalledWith("Changes saved.", "success");
+  });
+
+  it("opens a section written with rich text showing its formatting, and saves nothing until something changes", async () => {
+    mocks.sections = q({ data: [section(12, "Big news", { description: "Read on", customSectionTheme: { title: { richText: true, htmlContent: "<h2>Big</h2><p><strong>news</strong></p>" } } })] });
+    const { dialog } = await openEdit("Big news");
+    const title = within(dialog).getByRole("textbox", { name: /^title/i });
+    expect(title.querySelector("h2")?.textContent).toBe("Big");
+    expect(title.querySelector("strong")?.textContent).toBe("news");
+    expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
+  it("takes the formatting off a section when its words are written plainly again", async () => {
+    mocks.sections = q({ data: [section(12, "Big news", { customSectionTheme: { title: { fontSize: 30, richText: true, htmlContent: "<p><strong>Big</strong> news</p>" } } })] });
+    const { user, dialog } = await openEdit("Big news");
+    await writeIn(dialog, /^title/i, "<p>Big news</p>");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).toHaveBeenCalledWith({ sectionId: 12, payload: { customSectionTheme: { title: { fontSize: 30 } } } });
+  });
+
+  it("changes the formatting of a section that already has some, and keeps its other styling", async () => {
+    mocks.sections = q({ data: [section(12, "Big news", { customSectionTheme: { title: { fontSize: 30, richText: true, htmlContent: "<p><strong>Big</strong> news</p>" } } })] });
+    const { user, dialog } = await openEdit("Big news");
+    await writeIn(dialog, /^title/i, "<p><em>Big</em> news</p>");
+    await user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+    expect(mocks.update).toHaveBeenCalledWith({ sectionId: 12, payload: { customSectionTheme: { title: { fontSize: 30, richText: true, htmlContent: expect.stringContaining("<em>Big</em>") } } } });
   });
 
   it("shows a banner's picture and where it leads", async () => {

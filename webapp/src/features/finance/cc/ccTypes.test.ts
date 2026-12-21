@@ -122,6 +122,6 @@ describe("ccCardIsActive", () => {
 
 describe("ccBillsAddress", () => {
   it("adds the user's name to the inbox as a plus alias", () => {
-    expect(ccBillsAddress("jane@wso2.com")).toBe("card-invoices+jane@wso2.com");
+    expect(ccBillsAddress("jane@wso2.com")).toBe("card-invoices+jane@choreolabs.com");
   });
 });

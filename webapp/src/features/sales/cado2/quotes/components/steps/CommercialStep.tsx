@@ -17,7 +17,7 @@
 import type { JSX, ReactNode } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { Checkbox, FormControlLabel, Stack, TextField, Typography } from "@wso2/oxygen-ui";
-import { MapPinIcon, TruckIcon } from "@wso2/oxygen-ui-icons-react";
+import { MapPinIcon, SignatureIcon, TruckIcon } from "@wso2/oxygen-ui-icons-react";
 import SectionCard from "@features/sales/cado2/components/section-card/SectionCard";
 import { useOpportunityContacts } from "@features/sales/cado2/quotes/api/useQuoteApi";
 import type { DraftFormValues } from "@features/sales/cado2/quotes/form/draftForm";
@@ -50,9 +50,9 @@ function Section({ title, icon, hint, children }: { title: string; icon: ReactNo
  */
 export default function CommercialStep(): JSX.Element {
   const { control } = useFormContext<DraftFormValues>();
-  const [opportunityId, dealType, sameAsBillTo] = useWatch({
+  const [opportunityId, dealType, sameAsBillTo, signerIsBillTo, billToName] = useWatch({
     control,
-    name: ["opportunityId", "dealType", "shipToSameAsBillTo"],
+    name: ["opportunityId", "dealType", "shipToSameAsBillTo", "signatorySameAsBillTo", "billTo.companyName"],
   });
   const contacts = useOpportunityContacts(opportunityId || null);
   const partnerDeal = dealType === "PARTNER";
@@ -92,6 +92,40 @@ export default function CommercialStep(): JSX.Element {
           onRetry={() => void contacts.refetch()}
           helperText="Receives invoices"
         />
+      </Section>
+
+      {/* D205: section 07's signing company; the bill-to unless the AM names another. */}
+      <Section
+        title="Signing Party"
+        icon={<SignatureIcon size={18} />}
+        hint="The company that signs the order form. This is normally the bill-to company. Change it only if a different company will sign, for example on marketplace deals."
+      >
+        <Controller
+          name="signatorySameAsBillTo"
+          control={control}
+          render={({ field }) => (
+            <FormControlLabel
+              control={<Checkbox checked={field.value} onChange={(_, v) => field.onChange(v)} />}
+              label={billToName?.trim() ? `Same as bill to (${billToName.trim()})` : "Same as bill to"}
+            />
+          )}
+        />
+        {!signerIsBillTo ? (
+          <Controller
+            name="signatoryName"
+            control={control}
+            render={({ field }) => (
+              <TextField
+                {...field}
+                label="Signing party"
+                size="small"
+                sx={{ maxWidth: 480 }}
+                slotProps={{ htmlInput: { maxLength: 255 } }}
+                helperText="Enter the company's full legal name. If left blank, the bill-to company signs."
+              />
+            )}
+          />
+        ) : null}
       </Section>
 
       <Section title="Ship To" icon={<TruckIcon size={18} />} hint={partnerDeal ? "Partner deal: shipped to the end customer." : undefined}>

@@ -15,6 +15,7 @@
 // under the License.
 
 import type { SmartSearchSource } from "../api/smartSearchTypes";
+import { escapeRegExp } from "../../util/escapeRegExp";
 import { queryWords } from "./libraryHighlight";
 
 const GOOGLE_HOSTS: ReadonlySet<string> = new Set(["drive.google.com", "docs.google.com"]);
@@ -36,8 +37,6 @@ export function isHttpsUrl(url: string): boolean {
     return false;
   }
 }
-
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Adds a scroll-to-text fragment at the line holding most of the question's words; unsupported browsers just open the page.

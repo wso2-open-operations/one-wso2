@@ -26,7 +26,7 @@ export const MAX_RULE_POINTS = 10_000;
 /** The longest reason amplify-api accepts for a correction or a decline (`Reason.reason`). */
 export const REASON_MAX_LENGTH = 1000;
 
-/** Plain words for each action a rule or a ledger row can be for, in the order Amplify Admin lists them. */
+/** Plain words for each action a rule or a ledger row can be for, in the order the Amplify settings lists them. */
 export const POINT_ACTION_LABELS: Readonly<Record<PointAction, string>> = {
   REPOST: "Repost",
   REPOST_COMMENTARY: "Repost with your thoughts",
@@ -42,7 +42,7 @@ export const POINT_ACTION_LABELS: Readonly<Record<PointAction, string>> = {
 
 const ACTION_ORDER = Object.keys(POINT_ACTION_LABELS) as PointAction[];
 
-/** Where `action` sits in Amplify Admin's list; unknown actions go last. */
+/** Where `action` sits in the Amplify settings' list; unknown actions go last. */
 export function pointActionOrder(action: string): number {
   const i = ACTION_ORDER.indexOf(action as PointAction);
   return i === -1 ? ACTION_ORDER.length : i;
@@ -126,4 +126,9 @@ export function correctionNoteTooLong(reason: string, note: string): boolean {
 export function correctionReasonText(reason: string, note: string): string {
   const text = note.trim().slice(0, Math.max(0, correctionNoteMaxLength(reason))).trim();
   return text ? `${reason}${CORRECTION_SEPARATOR}${text}` : reason;
+}
+
+/** A signed change with its unit: "+1 point", "−2 points". */
+export function signedPointsText(points: number): string {
+  return `${signedPoints(points)} ${Math.abs(points) === 1 ? "point" : "points"}`;
 }

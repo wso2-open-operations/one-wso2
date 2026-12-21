@@ -102,6 +102,9 @@ export function productFormOf(product: SwagStoreAdminProduct): ProductForm {
   };
 }
 
+/** Whether an option is named like a colour, such as Colour, Color or Strap colour. Its values can have swatches. */
+export const isColourOption = (name: string): boolean => /colou?r/i.test(name);
+
 /** An option as the options editor holds it. An empty swatch means none. */
 export interface OptionDraft {
   readonly name: string;

@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import type { ActivitySummary } from "./adminTypes";
+import type { ActivitySummary, IndustryMapping } from "./adminTypes";
 
 /** ISAC's route tags, as the screens they belong to. */
 const FEATURES: Record<string, string> = {
@@ -85,3 +85,29 @@ export function skippedText(reasons?: Record<string, number>): string {
 
 /** The batch size ISAC accepts, from whatever was typed. */
 export const clampCount = (n: number, max: number) => Math.min(max, Math.max(1, Math.floor(n) || 0));
+
+export interface IndustryHit {
+  industry: string;
+  via: string;
+  /** False when Salesforce no longer has the value: ISAC then sends nothing, without trying a shorter code. */
+  active: boolean;
+}
+
+/**
+ * The mapping a NAICS code resolves to, as ISAC resolves it: the longest mapped prefix.
+ * NAICS sectors are two digits, so no prefix is shorter.
+ */
+export function resolveIndustry(data: IndustryMapping, code: string): IndustryHit | null {
+  const owner = new Map<string, { industry: string; active: boolean }>();
+  data.industries.forEach((i) => i.prefixes.forEach((p) => owner.set(p.prefix, { industry: i.name, active: i.active !== false })));
+  for (let n = Math.min(code.length, 6); n >= 2; n--) {
+    const hit = owner.get(code.slice(0, n));
+    if (hit) return { ...hit, via: code.slice(0, n) };
+  }
+  return null;
+}
+
+/** What a mapped code resolves to once it is removed: the longest shorter mapped code. */
+export function fallbackFor(data: IndustryMapping, code: string): IndustryHit | null {
+  return code.length > 2 ? resolveIndustry(data, code.slice(0, -1)) : null;
+}

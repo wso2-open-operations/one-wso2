@@ -25,6 +25,7 @@ import { SpotlightFrame, SpotlightRow } from "./CustomerSpotlight";
 import QuickLinks from "./QuickLinks";
 import TodayBriefing from "./TodayBriefing";
 import WingmanHero from "./WingmanHero";
+import HeroBanner from "./HeroBanner";
 
 const HOME_WIDTH = 1200;
 
@@ -82,7 +83,7 @@ export default function HomePreview({ layout, today }: { layout: HomeLayout; tod
       <Scaled>
         <Box sx={{ position: "relative", p: 3, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
           <BrandBar />
-          <WingmanHero onAsk={nothing} />
+          <WingmanHero onAsk={nothing} banner={layout.banner ? <HeroBanner banner={layout.banner} /> : undefined} />
           {layout.sections.filter((s) => s.visible).map((s) => <Box key={s.id} data-testid={`preview-${s.id}`}>{sections[s.id]}</Box>)}
         </Box>
       </Scaled>

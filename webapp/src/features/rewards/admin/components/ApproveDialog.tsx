@@ -31,8 +31,9 @@ interface ApproveDialogProps {
   /** Called, just before `onClose`, when the claim was approved: the hook has put the approved claim in the cache. */
   readonly onApproved: () => void;
   /**
-   * Called, just before `onClose`, when the claim was decided, withdrawn or changed first, or when it is not known
-   * whether the approval went through, with the words to keep on screen.
+   * Called, just before `onClose`, when the claim was decided, withdrawn or changed first, when the backend rejected it
+   * because the employee has left, or when it is not known whether the approval went through, with the words to keep
+   * on screen.
    */
   readonly onConflict: (message: string) => void;
 }
@@ -48,10 +49,11 @@ interface ApproveDialogProps {
  *
  * An approval that went through closes it, after `onApproved`: the hook has already put the approved claim in the
  * cache, so the drawer behind it shows it. So does a claim that is not what the approver opened (decided first,
- * withdrawn, changed, or no longer theirs), and an approval whose answer never came (the connection dropped, or a
+ * withdrawn, changed, no longer theirs, or rejected by the backend because the employee has left), and an approval whose answer never came (the connection dropped, or a
  * gateway gave up): the hook has already marked the claim stale and read it again, so the drawer shows what it is
  * now, and `onConflict` hands the drawer the words to keep on screen, which for the lost answer say that it could
- * not be told. Any other failure stays here, with Approve ready to try again.
+ * not be told. Any other failure stays here, with Approve ready to try again: HR down (503 `hr_unavailable`) and an
+ * employee HR has no record of (409 `claimant_not_found`) both stored nothing, and the claim still waits.
  */
 export default function ApproveDialog({ claim, onClose, onApproved, onConflict }: ApproveDialogProps): JSX.Element {
   const titleId = useId();

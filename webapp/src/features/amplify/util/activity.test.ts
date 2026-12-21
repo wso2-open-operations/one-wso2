@@ -24,7 +24,6 @@ import {
   conversionStatusText,
   conversionText,
   historyRows,
-  ledgerRowsOf,
   matchesActivityFilter,
   type ActivityFilter,
 } from "./activity";
@@ -113,9 +112,15 @@ describe("activityStatus", () => {
     expect(activityStatus(row("a", { settlement: "HELD" }))).toBe("HELD");
     expect(activityStatus(row("b", { settlement: "PAID" }))).toBe("PAID");
     expect(activityStatus(row("c", { settlement: "ACTION_REQUIRED" }))).toBe("ACTION_REQUIRED");
+    expect(activityStatus(row("d", { settlement: "EXPIRED" }))).toBe("EXPIRED");
+    expect(activityStatus(row("e", { settlement: "PAID", earlierPoints: true }))).toBe("EARLIER_PAID");
+    expect(activityStatus(row("f", { settlement: "EXPIRED", earlierPoints: true }))).toBe("EARLIER_EXPIRED");
     expect(ACTIVITY_STATUS_LABELS).toEqual({
       HELD: "Counts toward next Coins",
       PAID: "Coins sent",
+      EXPIRED: "Not converted: month closed",
+      EARLIER_PAID: "Converted: earlier points",
+      EARLIER_EXPIRED: "Not converted: earlier points under the target",
       ACTION_REQUIRED: "Waiting for the PO team",
       REVERSED: "Reversed",
       CORRECTED: "Corrected",
@@ -127,8 +132,14 @@ describe("activityStatus", () => {
     expect(activityStatus(row("b", { sourceType: "REVERSAL", settlement: "HELD" }))).toBe("REVERSED");
   });
 
-  it("is Corrected on an adjustment", () => {
-    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "HELD" }))).toBe("CORRECTED");
+  it("follows an adjustment's Coins status: counts toward the next Coins, then Coins sent once converted", () => {
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "HELD" }))).toBe("HELD");
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "PAID" }))).toBe("PAID");
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT", settlement: "ACTION_REQUIRED" }))).toBe("ACTION_REQUIRED");
+  });
+
+  it("is Corrected on an adjustment with no Coins status", () => {
+    expect(activityStatus(row("a", { sourceType: "ADJUSTMENT" }))).toBe("CORRECTED");
   });
 
   it("is nothing when the row has no status", () => {
@@ -168,9 +179,5 @@ describe("Coins conversions in the history", () => {
     expect(conversionText(conversion("CNV-1"))).toBe("800 points → 80 Coins");
     expect(conversionStatusText(conversion("CNV-1"))).toBe("80 Coins sent");
     expect(conversionStatusText(conversion("CNV-2", "IN_PROGRESS"))).toBe("Sending 80 Coins");
-  });
-
-  it("are left out of the ledger rows", () => {
-    expect(ledgerRowsOf([row("R-1"), conversion("CNV-1"), row("R-2")]).map((r) => r.reference)).toEqual(["R-1", "R-2"]);
   });
 });

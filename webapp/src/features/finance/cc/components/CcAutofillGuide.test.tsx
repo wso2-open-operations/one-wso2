@@ -78,7 +78,7 @@ describe("CcAutofillGuideDialog", () => {
       "Your rules fill in the details",
       "New suppliers get a rule to set up",
     ]);
-    expect(screen.getByText("card-invoices+jane@wso2.com")).toBeInTheDocument();
+    expect(screen.getByText("card-invoices+jane@choreolabs.com")).toBeInTheDocument();
   });
 
   it("says where autofilled transactions are marked", () => {
@@ -95,7 +95,7 @@ describe("CcAutofillGuideDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "Copy billing address" }));
 
-    expect(await navigator.clipboard.readText()).toBe("card-invoices+jane@wso2.com");
+    expect(await navigator.clipboard.readText()).toBe("card-invoices+jane@choreolabs.com");
     expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 });

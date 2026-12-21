@@ -65,6 +65,13 @@ describe("noteText", () => {
       detail: uncovered,
       who: "Only Deal Desk checks this",
     });
+    // D205: another company than the bill-to signs the order form.
+    const signer = "Acme Marketplace signs the order form, not the bill-to Acme Inc. Check it's the right company";
+    expect(noteText(note({ rule: "SIGNATORY", lineNumber: 0, roles: [], reasons: [signer] }), "DEAL_DESK")).toEqual({
+      title: "Signing party changed",
+      detail: signer,
+      who: "Only Deal Desk checks this",
+    });
     const legacy = "Line 2 · WSO2 Premium Support (2019): a support product that isn't on Admin → Support Plans (legacy support). Check it's still right for this customer.";
     expect(noteText(note({ rule: "LEGACY_SUPPORT", lineNumber: 2, roles: [], reasons: [legacy] }), "DEAL_DESK")).toEqual({
       title: "Legacy support",

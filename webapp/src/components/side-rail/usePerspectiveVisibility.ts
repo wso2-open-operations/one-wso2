@@ -57,7 +57,6 @@ import {
 } from "@features/engineering/api/engineeringAdminVisibility";
 import {
   amplifyVisibility,
-  useAmplifyAdminAccess,
   useAmplifyCanAdminAccess,
   useAmplifyDashboardAccess,
   useAmplifyEditorAccess,
@@ -308,11 +307,10 @@ export function usePerspectiveVisibility(): PerspectiveVisibility {
   const amplifyEditorGate = useAmplifyEditorAccess(active.key === "amplify");
   // Dashboarding → the five boards need the CAN_DASHBOARD grant.
   const amplifyDashboardGate = useAmplifyDashboardAccess(active.key === "amplify");
-  // The PO team's screens: Points & corrections and Amplify Admin, each on its
-  // own grant. The same /me answer, so no extra request.
+  // The PO team's Points & corrections, on its own grant. The same /me answer,
+  // so no extra request. (Amplify's settings moved to the Settings page.)
   const amplifyPoGates = {
     points: useAmplifyPointsAccess(active.key === "amplify"),
-    admin: useAmplifyAdminAccess(active.key === "amplify"),
   };
   // Past Leaderboards needs the CAN_ADMIN grant.
   const amplifyCanAdminGate = useAmplifyCanAdminAccess(active.key === "amplify");

@@ -268,6 +268,21 @@ export interface ApprovalSettings {
   readonly billingApproval: readonly BillingFrequency[];
   /** Approval roles whose steps only approvers in the account's region may act on (D13). */
   readonly regionalRoles: readonly string[];
+  /** Accounts whose contract allows longer payment terms without the CFO (D202). */
+  readonly paymentTermsExceptions?: readonly PaymentTermsException[];
+}
+
+/**
+ * One account's contractual payment terms (D202): up to maxDays, the account
+ * that pays Choreo Labs (the customer on a direct deal, the partner on a partner
+ * deal) needs Deal Desk, not the CFO, until validUntil (YYYY-MM-DD; null = no end).
+ */
+export interface PaymentTermsException {
+  readonly accountId: string;
+  readonly accountName: string;
+  readonly maxDays: number;
+  readonly validUntil: string | null;
+  readonly reference: string;
 }
 
 export interface ApprovalRoleInfo {

@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { canAddCard, CARD_LABEL, cardLive, CARDS_MAX, DEFAULT_HOME_LAYOUT, freshCardId, isCalendarDay, isPagePath, layoutPayload, layoutsEqual, localToday, materialHidden, moved, newCard, QUICK_EXTRA_MAX, readLayout, scheduleLabel, withCards, withQuickExtra, type HomeCard, type HomeLayout } from "./homeLayout";
+import { canAddCard, CARD_LABEL, cardLive, CARDS_MAX, DEFAULT_HOME_LAYOUT, freshCardId, isBannerAddress, isCalendarDay, isPagePath, layoutPayload, layoutsEqual, localToday, materialHidden, moved, newCard, QUICK_EXTRA_MAX, readLayout, scheduleLabel, withCards, withQuickExtra, type HomeCard, type HomeLayout } from "./homeLayout";
 
 const base = (over: Partial<HomeLayout> = {}): unknown => ({ ...DEFAULT_HOME_LAYOUT, ...over });
 const card = (over: Record<string, unknown> = {}) => ({ id: "c1", type: "featured", visible: true, size: "small", ...over });
@@ -267,4 +267,47 @@ describe("what the layout editor says about each kind of card", () => {
       expect(CARD_LABEL[type].hint.length).toBeGreaterThan(0);
     }
   });
+});
+
+describe("the hero banner", () => {
+  const raw = (banner: unknown) => ({ ...DEFAULT_HOME_LAYOUT, banner });
+  it("is read for each kind of link", () => {
+    expect(readLayout(raw({ visible: true, text: " Hi ", kind: "external", url: "https://example.com/a" })).banner).toEqual({ visible: true, text: "Hi", kind: "external", url: "https://example.com/a" });
+    expect(readLayout(raw({ visible: true, tag: "New", text: "Hi", kind: "page", pagePath: "/products" })).banner?.pagePath).toBe("/products");
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "material", material: { contentId: 3, title: "T", link: "https://example.com/y", type: "pdf" } })).banner?.material?.contentId).toBe(3);
+  });
+  it("is dropped when its link is not usable", () => {
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "external", url: "javascript:alert(1)" })).banner).toBeUndefined();
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "external", url: "http://example.com" })).banner).toBeUndefined();
+    expect(readLayout(raw({ visible: true, text: "", kind: "page", pagePath: "/products" })).banner).toBeUndefined();
+    expect(readLayout(raw({ visible: true, text: "Hi", kind: "page", pagePath: "//evil.com" })).banner).toBeUndefined();
+  });
+});
+
+describe("isBannerAddress", () => {
+  it.each([
+    "https://example.com",
+    "https://example.com/a/b?x=1#top",
+    "https://example.com?q=1",
+    "https://example.com:8443/x",
+    "https://example.com:65535",
+  ])("accepts %s", (url) => expect(isBannerAddress(url)).toBe(true));
+
+  it.each([
+    "http://example.com",
+    "example.com",
+    "javascript:alert(1)",
+    "https://user:pass@example.com",
+    "https://example.com/a b",
+    "https://example.com/<b>",
+    "https://example.com:65536",
+    "https://example.com:0",
+    "https://-example.com",
+    "https://example.com/\u202Eevil",
+    "https://999.999.999.999/news",
+    "HTTPS://example.com/news",
+    `https://example.com/${"a".repeat(500)}`,
+  ])("refuses %s", (url) => expect(isBannerAddress(url)).toBe(false));
+
+  it("refuses what is not text", () => expect(isBannerAddress(undefined)).toBe(false));
 });

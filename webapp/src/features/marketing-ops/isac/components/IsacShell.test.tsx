@@ -21,9 +21,9 @@ import userEvent from "@testing-library/user-event";
 import { HttpError } from "@api/http";
 import IsacShell from "./IsacShell";
 
-// ISAC's own rungs, inside the Marketing Ops shell (stubbed here; it has its own
-// tests). The pair that matters is "failed" vs. an answer: a gateway timeout must
-// offer Retry, never read as a refusal.
+// ISAC's own rungs, inside the Marketing Ops frame without its access check
+// (stubbed here; it has its own tests). The pair that matters is "failed" vs. an
+// answer: a gateway timeout must offer Retry, never read as a refusal.
 
 const configured = vi.hoisted(() => ({ value: true }));
 vi.mock("@config/apiConfig", async (importOriginal) => ({
@@ -32,8 +32,8 @@ vi.mock("@config/apiConfig", async (importOriginal) => ({
 }));
 
 vi.mock("../../components/MarketingOpsShell", () => ({
-  default: ({ title, children }: { title: string; children: ReactNode }) => (
-    <div>
+  default: ({ title, gated, children }: { title: string; gated?: boolean; children: ReactNode }) => (
+    <div data-gated={String(gated ?? true)}>
       <h1>{title}</h1>
       {children}
     </div>
@@ -78,6 +78,11 @@ describe("IsacShell", () => {
     renderShell();
     expect(screen.getByText("the real page")).toBeInTheDocument();
     expect(document.title).toBe("Leads · ISAC · One App");
+  });
+
+  it("is open to every employee: the Marketing Ops access check is skipped", () => {
+    const { container } = renderShell();
+    expect(container.querySelector("[data-gated]")).toHaveAttribute("data-gated", "false");
   });
 
   it("names the missing key and asks ISAC nothing when the backend isn't configured", () => {

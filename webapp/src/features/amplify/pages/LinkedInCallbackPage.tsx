@@ -18,21 +18,27 @@ import { useEffect, useRef, useState } from "react";
 import { Box, Button, CircularProgress, Typography } from "@wso2/oxygen-ui";
 import { useNavigate, useSearchParams } from "react-router";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
-import { AMPLIFY_ADMIN_PATH, AMPLIFY_CELEBRATE_PATH, AMPLIFY_MY_POINTS_PATH } from "@constants/perspectives";
+import { AMPLIFY_CELEBRATE_PATH, AMPLIFY_MY_POINTS_PATH, AMPLIFY_SETTINGS_PATH } from "@constants/perspectives";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import {
   useCompleteLinkedInConnect,
   useCompleteLinkedInPageConnect,
   useCompleteReachConnect,
 } from "../api/useAmplifyMutations";
+import { useReferralAnswer } from "../api/useReferral";
+import ReferralQuestionDialog from "../components/ReferralQuestionDialog";
 import { PAGE_CONNECTION_MESSAGES, REACH_MESSAGES, describeAmplifyError } from "../util/amplifyError";
+import { isAmplifyReferralEnabled } from "../util/phase3";
 import { forgetPageConnect, isPageConnectState, isReachState } from "../util/pageConnect";
 
-/** The toast on Amplify Admin after the company page is connected. */
+/** The toast on Settings' Amplify settings after the company page is connected. */
 export const PAGE_CONNECTED_MESSAGE = "Connected to the Choreo Labs page.";
 
 /** The toast on My points & Coins after the employee allows Reach. */
 export const REACH_ON_MESSAGE = "Reach is on. Your reposts' reach shows here once LinkedIn reports it.";
+
+/** Above the referral question when a newcomer has just linked LinkedIn. */
+export const LINKED_MESSAGE = "Your LinkedIn account is linked.";
 
 /** Which flow came back: an employee's own link, the company page, or an employee's Reach consent. */
 type Flow = "member" | "page" | "reach";
@@ -57,9 +63,9 @@ const COPY: Record<Flow, FlowCopy> = {
     working: "Linking your LinkedIn account…",
   },
   page: {
-    backTo: AMPLIFY_ADMIN_PATH,
-    backLabel: "Back to Amplify Admin",
-    denied: "The Choreo Labs page wasn't connected. You can try again from Amplify Admin.",
+    backTo: AMPLIFY_SETTINGS_PATH,
+    backLabel: "Back to Settings",
+    denied: "The Choreo Labs page wasn't connected. You can try again from Settings → Amplify settings.",
     unfinished: "The page connection didn't finish, try again.",
     working: "Connecting the Choreo Labs page…",
     messages: PAGE_CONNECTION_MESSAGES,
@@ -83,9 +89,10 @@ function safeReturnTo(value: string | null | undefined): string {
 /**
  * Where LinkedIn sends the browser after consent (no rail row), for the three flows that come back here:
  *  - an employee linking their own account: posts the code and state to amplify-api, then returns to where the
- *    Amplify click started, which reopens that post's share dialog;
- *  - an admin connecting the company page from Amplify Admin (the state this tab remembered when it started):
- *    completes the page connection, then returns to Amplify Admin;
+ *    Amplify click started, which reopens that post's share dialog. A newcomer who hasn't said how they heard about
+ *    Amplify (GET /me/referral `answered` false) is asked first, here; answering or skipping goes on;
+ *  - an admin connecting the company page from Settings' Amplify settings (the state this tab remembered when it started):
+ *    completes the page connection, then returns there;
  *  - an employee allowing Reach (a state that starts `reach-`): completes it, then returns to My points & Coins.
  *
  * Open item D4: confirm the Asgardeo SDK doesn't read `?code=&state=` on this
@@ -99,6 +106,14 @@ export default function LinkedInCallbackPage() {
   const { mutateAsync: completePageConnect } = useCompleteLinkedInPageConnect();
   const { mutateAsync: completeReachConnect } = useCompleteReachConnect();
   const [failure, setFailure] = useState<unknown>(null);
+  // Where a newcomer goes once they have answered the referral question; set while the question is open.
+  const [askThenGo, setAskThenGo] = useState<string | null>(null);
+  const referral = useReferralAnswer();
+  // The effect runs once per load, so it reads the latest refetch through a ref instead of depending on it.
+  const refetchReferral = useRef(referral.refetch);
+  useEffect(() => {
+    refetchReferral.current = referral.refetch;
+  }, [referral.refetch]);
   const code = params.get("code");
   const state = params.get("state");
   const denied = params.get("error");
@@ -130,13 +145,19 @@ export default function LinkedInCallbackPage() {
       completePageConnect({ code, state, redirectUri })
         .then(() => {
           showSuccess(PAGE_CONNECTED_MESSAGE);
-          navigate(AMPLIFY_ADMIN_PATH, { replace: true });
+          navigate(AMPLIFY_SETTINGS_PATH, { replace: true });
         })
         .catch(setFailure);
       return;
     }
     completeConnect({ code, state, redirectUri })
-      .then((conn) => navigate(safeReturnTo(conn?.returnTo), { replace: true }))
+      .then(async (conn) => {
+        const destination = safeReturnTo(conn?.returnTo);
+        // A failed check never holds anyone up: they go on, and are asked after their next Amplify instead.
+        const answer = isAmplifyReferralEnabled() ? await refetchReferral.current().catch(() => null) : null;
+        if (answer?.data?.answered === false) setAskThenGo(destination);
+        else navigate(destination, { replace: true });
+      })
       .catch(setFailure);
   }, [flow, page, code, state, denied, completeConnect, completePageConnect, completeReachConnect, navigate, showSuccess]);
 
@@ -168,6 +189,13 @@ export default function LinkedInCallbackPage() {
     <Box sx={{ p: 4, display: "flex", alignItems: "center", gap: 2 }}>
       <CircularProgress size={20} />
       <Typography>{copy.working}</Typography>
+      {askThenGo !== null && (
+        <ReferralQuestionDialog
+          open
+          onClose={() => navigate(askThenGo, { replace: true })}
+          queuedMessage={LINKED_MESSAGE}
+        />
+      )}
     </Box>
   );
 }

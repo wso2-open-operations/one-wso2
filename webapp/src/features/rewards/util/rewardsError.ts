@@ -34,7 +34,8 @@ export interface RewardsMessageValues {
 /**
  * Rewards' wording for a backend error code. A message that names a number returns undefined while any
  * number it needs is missing, so the caller falls back to the server's own message rather than showing a
- * blank. `event_already_claimed` has no entry on purpose: its server message names the earlier claim.
+ * blank. `event_already_claimed` and `waiting_limit_reached` have no entry on purpose: the server's message names
+ * the earlier claim, or how many claims may wait at once, which is the backend's setting.
  * None of it names a balance or a person.
  */
 const MESSAGES: Readonly<Record<string, (values: RewardsMessageValues) => string | undefined>> = {

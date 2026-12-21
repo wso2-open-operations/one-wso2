@@ -90,7 +90,7 @@ describe("checkReason", () => {
 });
 
 describe("isStaleDecision", () => {
-  it.each(["already_decided", "claim_withdrawn", "state_conflict"])("is true for a 409 %s", (code) => {
+  it.each(["already_decided", "claim_withdrawn", "state_conflict", "claimant_left"])("is true for a 409 %s", (code) => {
     expect(isStaleDecision(coded(409, code))).toBe(true);
   });
 
@@ -100,6 +100,7 @@ describe("isStaleDecision", () => {
 
   it("is false for a 409 with another code, or none", () => {
     expect(isStaleDecision(coded(409, "limit_reached"))).toBe(false);
+    expect(isStaleDecision(coded(409, "claimant_not_found"))).toBe(false);
     expect(isStaleDecision(failure(409, {}))).toBe(false);
   });
 
@@ -107,6 +108,7 @@ describe("isStaleDecision", () => {
     expect(isStaleDecision(coded(400, "reason_required"))).toBe(false);
     expect(isStaleDecision(coded(403, "own_claim"))).toBe(false);
     expect(isStaleDecision(failure(503, {}))).toBe(false);
+    expect(isStaleDecision(coded(503, "hr_unavailable"))).toBe(false);
     expect(isStaleDecision(new TypeError("Failed to fetch"))).toBe(false);
     expect(isStaleDecision(undefined)).toBe(false);
   });
@@ -136,6 +138,14 @@ describe("decisionMessageFor", () => {
     expect(decisionMessageFor(coded(409, "claim_withdrawn", "The employee withdrew this claim."))).toBe(
       "The employee withdrew this claim.",
     );
+  });
+
+  it.each([
+    ["claimant_left", 409, "This employee has left WSO2, so the claim was rejected and no coins will be paid."],
+    ["claimant_not_found", 409, "HR has no record of this employee, so the claim can't be approved now. It is still waiting; check with People Operations."],
+    ["hr_unavailable", 503, "The employee's HR record can't be read right now, so the claim can't be approved. Please try again later."],
+  ])("shows the server's words for %s, not the employee-facing wording", (code, status, message) => {
+    expect(decisionMessageFor(coded(status, code, message))).toBe(message);
   });
 
   it("shows the server's words for own_claim", () => {
@@ -200,6 +210,9 @@ describe("isLostAnswer", () => {
     ["a 400", failure(400, "")],
     ["a refusal of an own claim", coded(403, "own_claim")],
     ["a claim decided first", coded(409, "already_decided")],
+    ["a claim rejected because the employee has left", coded(409, "claimant_left")],
+    ["an employee HR has no record of", coded(409, "claimant_not_found")],
+    ["the backend's own refusal while HR is down", coded(503, "hr_unavailable")],
     ["a claim that is gone", failure(404, { message: "The requested resource was not found!" })],
     ["a rate limit", coded(429, "rate_limited")],
     ["the backend's own failure", failure(500, { message: "Something went wrong." })],

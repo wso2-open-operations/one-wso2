@@ -91,3 +91,12 @@ describe("the Event Platform gate ids", () => {
     expect(canSee("mops-event-platform-shop")).toBe(false);
   });
 });
+
+describe("ISAC", () => {
+  it("is open to every employee, members of no Marketing Ops group included", () => {
+    const outsider = canSeeFor({ ...caller([]), authorized: false });
+    expect(outsider("mops-isac-dashboard")).toBe(true);
+    expect(outsider("mops-isac-companies")).toBe(true);
+    expect(outsider("mops-marketing-calendar")).toBe(false);
+  });
+});

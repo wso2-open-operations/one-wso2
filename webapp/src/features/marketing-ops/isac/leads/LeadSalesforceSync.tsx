@@ -18,6 +18,7 @@ import { useState } from "react";
 import { Box, Button, CircularProgress, Tooltip, Typography } from "@wso2/oxygen-ui";
 import { CloudUpload, RefreshCw } from "@wso2/oxygen-ui-icons-react";
 import {
+  useIsacCanSyncSalesforce,
   useIsacLeadSyncState,
   useIsacSyncRun,
   useRefreshIsacLeadSync,
@@ -30,6 +31,7 @@ const TONE_COLOR = { success: "success.main", warning: "warning.main", error: "e
 
 export default function LeadSalesforceSync({ leadId }: { leadId: number }) {
   const state = useIsacLeadSyncState(leadId);
+  const canSync = useIsacCanSyncSalesforce();
   const send = useSendIsacLeadToSalesforce();
   const refresh = useRefreshIsacLeadSync();
   const [runId, setRunId] = useState<string | null>(null);
@@ -51,7 +53,7 @@ export default function LeadSalesforceSync({ leadId }: { leadId: number }) {
 
   const running = send.isPending || (runId !== null && !run.isError && (run.data?.status ?? "running") === "running");
   const busy = running || refresh.isPending;
-  const { label, action, tip, status } = syncAction(state.data);
+  const { label, action, tip, status } = syncAction(state.data, canSync);
 
   const counts = run.data?.counts ?? {};
   const outcome =

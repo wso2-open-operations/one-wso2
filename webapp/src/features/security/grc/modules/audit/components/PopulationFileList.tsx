@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { Alert, Box, Button, CircularProgress, IconButton, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Checkbox, Chip, CircularProgress, IconButton, Typography } from "@wso2/oxygen-ui";
 import { Download, ExternalLink, FileText, Trash2 } from "@wso2/oxygen-ui-icons-react";
 import { useState, type JSX } from "react";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
@@ -26,6 +26,13 @@ import { formatTimestamp } from "@features/security/grc/modules/audit/utils/form
 import { groupFilesIntoBatches } from "@features/security/grc/modules/audit/utils/evidenceBatches";
 import RoundStatusChip from "@features/security/grc/modules/audit/components/RoundStatusChip";
 
+// Rounded, outlined tick-box shared by the select-all bar and every file row.
+const checkboxSx = {
+  p: 0.25,
+  color: "divider",
+  "& .MuiSvgIcon-root": { fontSize: 20 },
+} as const;
+
 function sizeLabel(bytes: number | null): string {
   if (bytes === null) return "";
   if (bytes < 1024) return `${bytes} B`;
@@ -35,7 +42,7 @@ function sizeLabel(bytes: number | null): string {
 
 /**
  * List of population/sample files — view and download always; pass
- * `onDelete` (with `auditId`/`controlId`) to also show a per-file remove
+ * `canDelete` (with `auditId`/`controlId`) to also show a per-file remove
  * button, for the states where the caller is still editing the round
  * (resubmission, or the auditor updating a submitted sample).
  *
@@ -47,6 +54,15 @@ function sizeLabel(bytes: number | null): string {
  * `roundStatus` puts the round's status chip on every header, like the
  * evidence list — the status covers the whole round, so a later batch in a
  * round needs to show its verdict too.
+ *
+ * Files with a `readUrl` can be ticked; once two or more are downloadable, a
+ * "Select all" bar with a "Download selected" button appears. Ticked files
+ * download one at a time, and any that fail stay ticked and are named in an
+ * error. With a single downloadable file the tick-boxes are hidden, since the
+ * row's own download button already covers it. While a bulk download runs, the
+ * file actions are disabled so the list can't change under it; likewise, while a
+ * remove is in flight the selection is locked, and a removed file is unticked once
+ * the remove succeeds (the row lingers until the refetch lands).
  */
 export default function PopulationFileList({
   files,
@@ -69,13 +85,65 @@ export default function PopulationFileList({
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const deleteFile = useDeletePopulationFile();
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [downloadingSelected, setDownloadingSelected] = useState(false);
+
+  function toggleSelected(fileId: number): void {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
+  }
+
+  // Fetches a file through its read endpoint and saves it; throws on a non-OK response.
+  async function fetchAndDownload(readUrl: string, fileName: string): Promise<void> {
+    const res = await authFetch(`${BACKEND_BASE_URL}${readUrl}`);
+    if (!res.ok) throw new Error(`Download failed (${res.status})`);
+    downloadBlob(await res.blob(), fileName);
+  }
+
+  // Downloads each ticked file one after another through the single-file
+  // endpoint (browsers drop a burst of simultaneous downloads). A failure on
+  // one file doesn't stop the rest; the names that failed are reported.
+  async function handleDownloadSelected(): Promise<void> {
+    setDownloadError(null);
+    setDownloadingSelected(true);
+    const failed: { id: number; fileName: string }[] = [];
+    const picked = files.filter((x) => selected.has(x.id) && x.readUrl);
+    for (const [i, f] of picked.entries()) {
+      try {
+        await fetchAndDownload(f.readUrl as string, f.fileName);
+      } catch {
+        failed.push({ id: f.id, fileName: f.fileName });
+      }
+      // Space the downloads out, but don't make the user wait after the last one.
+      if (i < picked.length - 1) await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+    if (failed.length > 0) {
+      setDownloadError(`Failed to download: ${failed.map((f) => f.fileName).join(", ")}`);
+      setSelected(new Set(failed.map((f) => f.id)));
+    } else {
+      setSelected(new Set());
+    }
+    setDownloadingSelected(false);
+  }
 
   function handleDelete(fileId: number): void {
     if (auditId === undefined || controlId === undefined) return;
     setDeleteError(null);
     deleteFile.mutate(
       { auditId, controlId, fileId },
-      { onError: (err) => setDeleteError(err instanceof Error ? err.message : "Failed to remove file") },
+      {
+        // The row stays in `files` until the refetch lands; unticking keeps it out of a bulk download.
+        onSuccess: () => setSelected((prev) => {
+          const next = new Set(prev);
+          next.delete(fileId);
+          return next;
+        }),
+        onError: (err) => setDeleteError(err instanceof Error ? err.message : "Failed to remove file"),
+      },
     );
   }
 
@@ -94,10 +162,7 @@ export default function PopulationFileList({
   async function handleDownload(readUrl: string, fileName: string): Promise<void> {
     setDownloadError(null);
     try {
-      const res = await authFetch(`${BACKEND_BASE_URL}${readUrl}`);
-      if (!res.ok) throw new Error(`Download failed (${res.status})`);
-      const blob = await res.blob();
-      downloadBlob(blob, fileName);
+      await fetchAndDownload(readUrl, fileName);
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : "Failed to download file");
     }
@@ -107,12 +172,51 @@ export default function PopulationFileList({
     return emptyText ? <Typography variant="body2" color="text.secondary">{emptyText}</Typography> : <></>;
   }
 
+  // Only files with a readUrl can be downloaded, so only those are selectable.
+  const downloadableIds = files.filter((f) => f.readUrl).map((f) => f.id);
+  const allSelected = downloadableIds.length > 0 && downloadableIds.every((id) => selected.has(id));
+  const selectedCount = downloadableIds.filter((id) => selected.has(id)).length;
+  // The tick-boxes only make sense alongside the bar that holds "Download selected".
+  const showSelection = downloadableIds.length > 1;
+  // The list is about to change (bulk download running, or a remove in flight), so freeze the selection.
+  const selectionLocked = downloadingSelected || deleteFile.isPending;
+
   const canRemove = canDelete && auditId !== undefined && controlId !== undefined;
   // Oldest upload first, like the files inside an evidence round.
   const batches = groupFilesIntoBatches(files, files[0].populationId);
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
+      {showSelection && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 0.5 }}>
+          <Checkbox
+            checked={allSelected}
+            indeterminate={selectedCount > 0 && !allSelected}
+            disabled={selectionLocked}
+            onChange={() => setSelected(allSelected ? new Set() : new Set(downloadableIds))}
+            slotProps={{ input: { "aria-label": "Select all files" } }}
+            sx={checkboxSx}
+          />
+          <Typography variant="body1" sx={{ fontWeight: 500 }}>Select all</Typography>
+          <Chip
+            size="small"
+            label={selectedCount > 0 ? `${selectedCount} of ${downloadableIds.length} selected` : `(${downloadableIds.length} files)`}
+            sx={{ bgcolor: "action.selected", color: "text.secondary", fontWeight: 500 }}
+          />
+          <Box sx={{ flex: 1 }} />
+          <Button
+            variant="outlined"
+            color="inherit"
+            size="small"
+            disabled={selectedCount === 0 || selectionLocked}
+            onClick={() => { void handleDownloadSelected(); }}
+            startIcon={downloadingSelected ? <CircularProgress size={13} color="inherit" /> : <Download size={14} />}
+            sx={{ textTransform: "none", borderRadius: 1.5, borderColor: "divider", bgcolor: "background.paper", px: 1.25, py: 0.25, fontSize: "0.8rem" }}
+          >
+            Download selected
+          </Button>
+        </Box>
+      )}
       {(downloadError ?? deleteError) && (
         <Alert
           severity="error"
@@ -137,6 +241,15 @@ export default function PopulationFileList({
               key={f.id}
               sx={{ display: "flex", alignItems: "center", gap: 1, px: 1.25, py: 0.85, borderRadius: 1, border: "1px solid", borderColor: "divider", bgcolor: "action.hover" }}
             >
+              {showSelection && f.readUrl && (
+                <Checkbox
+                  checked={selected.has(f.id)}
+                  disabled={selectionLocked}
+                  onChange={() => toggleSelected(f.id)}
+                  slotProps={{ input: { "aria-label": `Select ${f.fileName}` } }}
+                  sx={checkboxSx}
+                />
+              )}
               <FileText size={15} />
               <Typography variant="body2" sx={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {f.fileName}
@@ -148,6 +261,7 @@ export default function PopulationFileList({
                 <>
                   <Button
                     size="small"
+                    disabled={downloadingSelected}
                     onClick={() => { void handleView(f.readUrl as string, f.fileName); }}
                     startIcon={<ExternalLink size={13} />}
                     sx={{ textTransform: "none", minWidth: 0 }}
@@ -157,6 +271,7 @@ export default function PopulationFileList({
                   <IconButton
                     size="small"
                     aria-label={`Download ${f.fileName}`}
+                    disabled={downloadingSelected}
                     onClick={() => { void handleDownload(f.readUrl as string, f.fileName); }}
                     sx={{ p: 0.5 }}
                   >
@@ -170,7 +285,7 @@ export default function PopulationFileList({
                 <IconButton
                   size="small"
                   aria-label={`Remove ${f.fileName}`}
-                  disabled={deleteFile.isPending}
+                  disabled={deleteFile.isPending || downloadingSelected}
                   onClick={() => handleDelete(f.id)}
                   sx={{ p: 0.5, color: "error.main", "&:hover": { bgcolor: "rgba(220,38,38,0.06)" } }}
                 >

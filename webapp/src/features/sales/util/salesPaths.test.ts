@@ -18,6 +18,14 @@ import { describe, expect, it } from "vitest";
 import { dealPath, meetingPath, startSecondOf } from "./salesPaths";
 
 describe("meetingPath", () => {
+  it("names the tracker only with the Trackers tab, and keeps the second", () => {
+    expect(meetingPath(42, { tab: "trackers", at: 75, tracker: 3 })).toBe(
+      "/sales/meetings/42?tab=trackers&t=75&tracker=3",
+    );
+    expect(meetingPath(42, { tab: "trackers", tracker: 3 })).toBe("/sales/meetings/42?tab=trackers&tracker=3");
+    expect(meetingPath(42, { tab: "transcript", tracker: 3 })).toBe("/sales/meetings/42?tab=transcript");
+  });
+
   it("opens on Summary by default, and on a tab, or a MEDDPICC Letter, when asked", () => {
     expect(meetingPath(42)).toBe("/sales/meetings/42");
     expect(meetingPath(42, { tab: "summary", letter: "E" })).toBe("/sales/meetings/42");

@@ -33,7 +33,7 @@ import {
   Typography,
   alpha,
 } from "@wso2/oxygen-ui";
-import { SearchIcon } from "@wso2/oxygen-ui-icons-react";
+import { ArrowLeftIcon, SearchIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDebouncedValue } from "@hooks/useDebouncedValue";
 import type { AmplifyPersonMatch, LedgerEntry } from "../api/amplifyTypes";
@@ -45,12 +45,13 @@ import {
 } from "../api/useAmplifyData";
 import { UNKNOWN_EMPLOYEE, usePersonLookup } from "../api/usePersonLookup";
 import ActionRequiredPanel from "../components/ActionRequiredPanel";
+import PointsLanding from "../components/PointsLanding";
 import AdjustPointsPanel from "../components/AdjustPointsPanel";
 import AmplifyShell from "../components/AmplifyShell";
 import { PlainStatus, SoftPill } from "../components/AmplifyTone";
 import RemoveActivityPanel from "../components/RemoveActivityPanel";
 import ReversePointsPanel from "../components/ReversePointsPanel";
-import { activityText, isCorrection, ledgerRowsOf } from "../util/activity";
+import { activityText, conversionStatusText, conversionText, isCoinConversion, isCorrection } from "../util/activity";
 import { initialsOf, num, shortDate } from "../util/dashboardFormat";
 import { canReverse, isReversed, signedPoints } from "../util/points";
 import { canRemove, removalRowText } from "../util/removal";
@@ -69,7 +70,7 @@ export const HISTORY_PAGE_SIZE = 25;
 export const OWN_POINTS_NOTE = "These are your own points. Another PO team member can correct them.";
 
 /** The line under the page. */
-export const POINT_VALUES_NOTE = "Point values are changed in Amplify Admin.";
+export const POINT_VALUES_NOTE = "Point values are changed in Settings → Amplify settings.";
 
 function matchLabel(p: AmplifyPersonMatch): string {
   return p.displayName?.trim() || p.email;
@@ -79,7 +80,8 @@ function matchLabel(p: AmplifyPersonMatch): string {
  * Points & corrections (CAN_ADJUST_POINTS, checked by AmplifyPointsRoute): find a person, see their points and every
  * activity, and reverse one or add or remove points in a panel beside it. Every correction carries a reason the
  * person sees; a LinkedIn engagement that shouldn't count can be removed as invalid with a reason code. Above the
- * search, the points waiting for the PO team (Action required), each with a Clear button.
+ * search, the points waiting for the PO team (Action required), each with a Clear button. Before a person is picked,
+ * the top amplifiers (one click to their points) and what can be fixed here; All people goes back to that.
  */
 export default function PointsCorrectionsPage() {
   const [selected, setSelected] = useState<AmplifyPersonMatch | null>(null);
@@ -93,7 +95,16 @@ export default function PointsCorrectionsPage() {
     >
       <ActionRequiredPanel />
       <PersonSearch value={selected} onChange={setSelected} />
-      {selected && <PersonPoints key={selected.employeeId} person={selected} />}
+      {selected ? (
+        <>
+          <Button size="small" startIcon={<ArrowLeftIcon size={16} />} onClick={() => setSelected(null)} sx={{ mb: 1.5 }}>
+            All people
+          </Button>
+          <PersonPoints key={selected.employeeId} person={selected} />
+        </>
+      ) : (
+        <PointsLanding onPick={setSelected} />
+      )}
       <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
         {POINT_VALUES_NOTE}
       </Typography>
@@ -177,7 +188,14 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
 /** A row's Coins status as drawn: "Not yet converted", a "Converted" pill, or "Reversed". */
 function RowStatus({ entry }: { entry: LedgerEntry }) {
   if (isReversed(entry)) return <PlainStatus muted>Reversed</PlainStatus>;
-  if (entry.settlement === "PAID") return <SoftPill>Converted</SoftPill>;
+  if (entry.settlement === "PAID") return <SoftPill>{entry.earlierPoints ? "Converted: earlier points" : "Converted"}</SoftPill>;
+  if (entry.settlement === "EXPIRED") {
+    return (
+      <PlainStatus muted>
+        {entry.earlierPoints ? "Not converted: earlier points under the target" : "Month closed, not converted"}
+      </PlainStatus>
+    );
+  }
   if (entry.settlement === "ACTION_REQUIRED") return <SoftPill>Waiting for the PO team</SoftPill>;
   if (entry.settlement === "HELD") return <PlainStatus>Not yet converted</PlainStatus>;
   return null;
@@ -212,8 +230,9 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
   const firstName = known ? (who.name.split(/\s+/)[0] ?? null) : null;
   const where = [who.team, who.location].filter(Boolean).join(" · ");
   const isSelf = me.data?.employee.employeeId === person.employeeId;
-  // Points & corrections lists the ledger rows; the Coins conversions show on the person's own My points & Coins.
-  const items = useMemo(() => ledgerRowsOf(history.data?.items ?? []), [history.data]);
+  // Every row of the server's page, Coins conversions included (read-only), so the count, "Show all" and the paging
+  // always match `total` and every ledger row stays reachable.
+  const items = useMemo(() => history.data?.items ?? [], [history.data]);
   const total = history.data?.totalPoints ?? null;
   const held = history.data?.heldPoints ?? null;
   const rowCount = history.data?.total ?? 0;
@@ -311,6 +330,29 @@ function PersonPoints({ person }: { person: AmplifyPersonMatch }) {
                 </TableHead>
                 <TableBody>
                   {items.map((e) => {
+                    if (isCoinConversion(e)) {
+                      return (
+                        <TableRow key={e.reference}>
+                          <TableCell sx={{ whiteSpace: "nowrap", color: "text.secondary" }}>{shortDate(e.createdAt)}</TableCell>
+                          <TableCell>
+                            Converted to Coins
+                            <Typography variant="body2" color="text.secondary">
+                              {conversionText(e)}
+                            </Typography>
+                          </TableCell>
+                          <TableCell>—</TableCell>
+                          <TableCell align="right" sx={{ whiteSpace: "nowrap", fontWeight: 700 }}>
+                            {signedPoints(-Math.abs(e.points))}
+                          </TableCell>
+                          <TableCell>
+                            <SoftPill tone={e.conversionStatus === "SENT" ? "warning" : "neutral"}>
+                              {conversionStatusText(e)}
+                            </SoftPill>
+                          </TableCell>
+                          <TableCell />
+                        </TableRow>
+                      );
+                    }
                     const active = reversing?.reference === e.reference;
                     const removingThis = removing?.reference === e.reference;
                     const what = activityText(e, { forPerson: true });

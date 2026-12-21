@@ -15,8 +15,8 @@
 // under the License.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, useLocation } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ShieldAlertIcon } from "@wso2/oxygen-ui-icons-react";
 
@@ -49,15 +49,30 @@ vi.mock("./usePerspectiveVisibility", () => ({
 
 import SideRail from "./SideRail";
 
-function renderSideRail() {
+function LocationProbe() {
+  return <div data-testid="location">{useLocation().pathname}</div>;
+}
+
+function renderSideRail(initialPath = "/") {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialPath]}>
         <SideRail collapsed={false} />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return queryClient;
+}
+
+// Resolves once the named queries have each reached the given status, so a
+// negative assertion afterwards is made after the answers arrived rather than
+// before they could.
+async function settled(queryClient: QueryClient, expected: Record<string, "success" | "error">) {
+  for (const [name, status] of Object.entries(expected)) {
+    await waitFor(() => expect(queryClient.getQueryState(["security", name])?.status).toBe(status));
+  }
 }
 
 function jsonOnce(body: unknown) {
@@ -76,7 +91,9 @@ describe("SideRail's User Guide row", () => {
   });
 
   it("shows once the backend resolves a configured URL, while on Security and Compliance", async () => {
-    authFetch.mockReturnValueOnce(jsonOnce({ url: "https://example.com/user-guide" }));
+    authFetch.mockImplementation((url: string) =>
+      url.includes("risk-procedure") ? jsonOnce({ url: "" }) : jsonOnce({ url: "https://example.com/user-guide" }),
+    );
     renderSideRail();
 
     const link = await screen.findByRole("link", { name: /User Guide/i });
@@ -84,12 +101,89 @@ describe("SideRail's User Guide row", () => {
     expect(link.getAttribute("target")).toBe("_blank");
   });
 
-  it("stays hidden when the backend has no URL configured", async () => {
-    authFetch.mockReturnValueOnce(jsonOnce({ url: "" }));
+  it("shows the Risk Procedure row next to it when that URL is configured", async () => {
+    authFetch.mockImplementation((url: string) =>
+      jsonOnce({
+        url: url.includes("risk-procedure") ? "https://example.com/risk-procedure" : "https://example.com/user-guide",
+      }),
+    );
     renderSideRail();
 
-    await waitFor(() => expect(authFetch).toHaveBeenCalled());
+    const link = await screen.findByRole("link", { name: /Risk Procedure/i });
+    expect(link.getAttribute("href")).toBe("https://example.com/risk-procedure");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(screen.getByRole("link", { name: /User Guide/i })).toBeTruthy();
+  });
+
+  it("shows the Calendar row on its own, for someone with no GRC link at all", async () => {
+    authFetch.mockImplementation((url: string) =>
+      jsonOnce({ url: url.includes("compliance-calendar") ? "https://example.com/calendar" : "" }),
+    );
+    renderSideRail();
+
+    const link = await screen.findByRole("link", { name: /^Calendar$/i });
+    expect(link.getAttribute("href")).toBe("https://example.com/calendar");
+    expect(link.getAttribute("target")).toBe("_blank");
     expect(screen.queryByText("User Guide")).toBeNull();
+  });
+
+  it("pins the Compliance Calendar beside the User Guide for someone with GRC access", async () => {
+    authFetch.mockImplementation((url: string) =>
+      jsonOnce({
+        url: url.includes("compliance-calendar") ? "https://example.com/calendar" : "https://example.com/doc",
+      }),
+    );
+    renderSideRail();
+
+    const calendar = await screen.findByRole("link", { name: /^Calendar$/i });
+    const guide = screen.getByRole("link", { name: /User Guide/i });
+    // Same list as the User Guide, drawn after it — not the lead row above the groups.
+    expect(calendar.closest("ul")).toBe(guide.closest("ul"));
+    expect(guide.compareDocumentPosition(calendar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("hides the Calendar row when the backend refuses the caller (external)", async () => {
+    authFetch.mockImplementation((url: string) =>
+      url.includes("compliance-calendar")
+        ? Promise.resolve({ ok: false, status: 403, text: () => Promise.resolve("") } as Response)
+        : jsonOnce({ url: "" }),
+    );
+    const queryClient = renderSideRail();
+
+    await settled(queryClient, {
+      "compliance-calendar-url": "error",
+      "user-guide-url": "success",
+      "risk-procedure-url": "success",
+    });
+    expect(screen.queryByText("Calendar")).toBeNull();
+  });
+
+  it.each(["User Guide", "Risk Procedure", "Calendar"])(
+    "clicking %s leaves the current route alone",
+    async (name) => {
+      authFetch.mockImplementation(() => jsonOnce({ url: "https://example.com/doc" }));
+      renderSideRail("/security/risk/add");
+
+      // The row's label, not its wrapping anchor: the select handler sits on
+      // the button inside the anchor, so a click on the anchor never reaches it.
+      fireEvent.click(await screen.findByText(name));
+
+      expect(screen.getByTestId("location").textContent).toBe("/security/risk/add");
+    },
+  );
+
+  it("stays hidden when the backend has no URL configured", async () => {
+    authFetch.mockImplementation(() => jsonOnce({ url: "" }));
+    const queryClient = renderSideRail();
+
+    await settled(queryClient, {
+      "user-guide-url": "success",
+      "risk-procedure-url": "success",
+      "compliance-calendar-url": "success",
+    });
+    expect(screen.queryByText("User Guide")).toBeNull();
+    expect(screen.queryByText("Risk Procedure")).toBeNull();
+    expect(screen.queryByText("Calendar")).toBeNull();
   });
 
   it("never fetches, and never shows the row, on a different perspective", async () => {

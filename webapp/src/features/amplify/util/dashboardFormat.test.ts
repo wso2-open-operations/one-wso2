@@ -17,6 +17,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ScorecardMeasure } from "../api/amplifyTypes";
 import {
   agoText,
+  rankLabel,
   compactNum,
   reachNote,
   announcementLabel,
@@ -29,7 +30,10 @@ import {
   deltaText,
   fraction,
   fullDate,
+  hasPostCounts,
   localShortDate,
+  postCountsLine,
+  utcDayShort,
   initialsOf,
   measureValue,
   num,
@@ -55,6 +59,11 @@ describe("dashboardFormat", () => {
     expect(num(1840)).toBe("1,840");
     expect(num(null)).toBe("0");
     expect(rate(0.667)).toBe("67%");
+    expect(rate(0.004)).toBe("<1%");
+    expect(rate(0)).toBe("0%");
+    expect(rate(null)).toBe("0%");
+    expect(rankLabel(2, 0)).toBe("–");
+    expect(rankLabel(2, 15)).toBe("2");
     expect(percentOf(150, 830)).toBe("18%");
     expect(percentOf(1, 0)).toBe("-");
     expect(percentOf(1, null)).toBe("-");
@@ -231,5 +240,26 @@ describe("compactNum and reachNote", () => {
     expect(reachNote(188)).toBe(
       "Reach is approximate: it counts only employees who allowed it in My points & Coins (188 this month).",
     );
+  });
+});
+
+describe("employees' post counts", () => {
+  it("writes the counts in one line, singular where one", () => {
+    expect(postCountsLine({ impressions: 1, membersReached: 1, reactions: 1, comments: 0, reshares: 1200, measuredOn: "2026-12-18" })).toBe(
+      "1 reaction · 0 comments · 1,200 reshares · 1 view",
+    );
+  });
+
+  it("shows a reading's UTC day without a timezone shift, and nothing for a bad day", () => {
+    expect(utcDayShort("2026-12-01")).toBe("Dec 1");
+    expect(utcDayShort("2026-12-01T00:00:00Z")).toBe("");
+    expect(utcDayShort(null)).toBe("");
+  });
+
+  it("tells whether a reach object carries the counts", () => {
+    const r = { impressions: 1, membersReached: 1, measuredReposts: 1, approximate: true as const };
+    expect(hasPostCounts(r)).toBe(false);
+    expect(hasPostCounts({ ...r, reshares: 0 })).toBe(true);
+    expect(hasPostCounts(undefined)).toBe(false);
   });
 });

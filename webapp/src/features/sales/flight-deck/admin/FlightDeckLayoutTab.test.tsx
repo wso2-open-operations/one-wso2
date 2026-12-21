@@ -873,3 +873,139 @@ describe("choosing the page of a page card", () => {
     expect((mocks.publish.mock.calls[0][0] as HomeLayout).today.at(-1)).toMatchObject({ type: "featured", pagePath: "/events" });
   });
 });
+
+describe("the hero banner", () => {
+  const sentLayout = () => mocks.publish.mock.calls[0][0] as HomeLayout;
+
+  it("is off until an admin adds one, then is a draft that shows in the preview and is sent when published", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(screen.getByText("No banner.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Tag"), "New");
+    await user.type(within(dialog).getByLabelText("Message"), "PQC is here");
+    await user.click(within(dialog).getByRole("combobox", { name: "The link opens" }));
+    await user.click(await screen.findByRole("option", { name: "A web address" }));
+    await user.type(within(dialog).getByLabelText("Web address"), "https://example.com/pqc");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(publishButton()).toBeEnabled();
+    expect(within(screen.getByTestId("home-preview")).getByText("PQC is here")).toBeInTheDocument();
+    await user.click(publishButton());
+    expect(sentLayout().banner).toEqual({ visible: true, tag: "New", text: "PQC is here", kind: "external", url: "https://example.com/pqc" });
+  });
+
+  it("won't take a message with nothing in it, nor a web address that isn't https", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: "The link opens" }));
+    await user.click(await screen.findByRole("option", { name: "A web address" }));
+    await user.type(within(dialog).getByLabelText("Web address"), "http://example.com");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(within(dialog).getByText("Write the message.")).toBeInTheDocument();
+    expect(within(dialog).getByText("Use a full address that starts with https://")).toBeInTheDocument();
+    expect(screen.getByText("No banner.")).toBeInTheDocument();
+  });
+
+  it.each(["http://example.com", "javascript:alert(1)"])("keeps the dialog open and adds nothing for a message with the address %s", async (address) => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Message"), "PQC is here");
+    await user.click(within(dialog).getByRole("combobox", { name: "The link opens" }));
+    await user.click(await screen.findByRole("option", { name: "A web address" }));
+    await user.type(within(dialog).getByLabelText("Web address"), address);
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(dialog).getByText("Use a full address that starts with https://")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText("No banner.")).toBeInTheDocument();
+    expect(publishButton()).toBeDisabled();
+  });
+
+  it("keeps the message on one line, whatever was typed or pasted", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Message"), "one{Enter}two");
+    expect(within(dialog).getByLabelText("Message")).toHaveValue("one two");
+  });
+
+  it.each([["U+200E", "\u200E"], ["U+200F", "\u200F"], ["U+061C", "\u061C"], ["U+202E", "\u202E"]])("drops the reading-direction character %s from a pasted tag, message and link words", async (_name, mark) => {
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(screen.getByRole("button", { name: "Add a banner" }));
+    const dialog = screen.getByRole("dialog");
+    for (const label of ["Tag", "Message", "Link words"]) {
+      await user.click(within(dialog).getByLabelText(label));
+      await user.paste(`New${mark}release`);
+      expect(within(dialog).getByLabelText(label)).toHaveValue("Newrelease");
+    }
+  });
+
+  it("can be switched off, and removed, as a draft", async () => {
+    const user = userEvent.setup();
+    mocks.published = published({ ...SIX_CARD_LAYOUT, banner: { visible: true, text: "Hello", kind: "page", pagePath: "/products" } });
+    renderTab();
+    await user.click(screen.getByLabelText("Show the banner"));
+    await user.click(publishButton());
+    expect(sentLayout().banner?.visible).toBe(false);
+    mocks.publish.mockClear();
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(publishButton());
+    expect(sentLayout().banner).toBeUndefined();
+  });
+
+  describe("editing a banner whose page is gone or hidden", () => {
+    const GONE = "What it opens is gone or hidden, so it isn't shown.";
+    const goneBanner = () => {
+      mocks.published = published({ ...SIX_CARD_LAYOUT, banner: { visible: true, text: "Hello", kind: "page", pagePath: "/products", available: false } });
+    };
+
+    it("keeps saying so when only the message is changed", async () => {
+      const user = userEvent.setup();
+      goneBanner();
+      renderTab();
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      const dialog = screen.getByRole("dialog");
+      await user.type(within(dialog).getByLabelText("Message"), " again");
+      await user.click(within(dialog).getByRole("button", { name: "Done" }));
+      expect(screen.getByText(GONE)).toBeInTheDocument();
+    });
+
+    it("keeps saying so when Done is pressed with nothing changed, and does not turn Publish on", async () => {
+      const user = userEvent.setup();
+      goneBanner();
+      renderTab();
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Done" }));
+      expect(screen.getByText(GONE)).toBeInTheDocument();
+      expect(publishButton()).toBeDisabled();
+    });
+
+    it("stops saying so once a different page is chosen", async () => {
+      const user = userEvent.setup();
+      goneBanner();
+      renderTab();
+      await user.click(screen.getByRole("button", { name: "Edit" }));
+      const dialog = screen.getByRole("dialog");
+      const box = within(dialog).getByRole("combobox", { name: "Page or folder" });
+      await user.clear(box);
+      await user.type(box, "events");
+      await user.click(await screen.findByRole("option", { name: "Events" }));
+      await user.click(within(dialog).getByRole("button", { name: "Done" }));
+      expect(screen.queryByText(GONE)).not.toBeInTheDocument();
+      expect(screen.getByText("Opens a page")).toBeInTheDocument();
+    });
+  });
+
+  it("says when what the banner opens is gone, so Home leaves it out", () => {
+    mocks.published = published({ ...SIX_CARD_LAYOUT, banner: { visible: true, text: "Hello", kind: "page", pagePath: "/gone", available: false } });
+    renderTab();
+    expect(screen.getByText("What it opens is gone or hidden, so it isn't shown.")).toBeInTheDocument();
+  });
+});

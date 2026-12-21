@@ -14,17 +14,21 @@
 // under the License.
 
 // The Integration Tests step lists the Compatible Initial product first, then
-// the other products in the order the update holds them.
+// the other products in the order the update holds them. A containerized
+// update gives each product its own Helm Chart Tag.
 
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { UmtUpdateProduct, UmtUpdateSummary } from "../../../api/umtUpdates";
+
+const save = vi.hoisted(() => vi.fn(async () => undefined));
 
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: vi.fn(), showError: vi.fn(), showWarning: vi.fn() }),
 }));
 vi.mock("../../../api/useUmtIntegrationTests", () => ({
-  useUmtSaveIntegrationTests: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useUmtSaveIntegrationTests: () => ({ isPending: false, mutateAsync: save }),
 }));
 
 const { default: UmtIntegrationTestsStep } = await import("./UmtIntegrationTestsStep");
@@ -67,5 +71,44 @@ describe("product order on the Integration Tests step", () => {
     ]);
 
     expect(cardHeadings()).toEqual(["wso2si - 1.1.0.69.full", "wso2is - 7.0.0.135.full"]);
+  });
+});
+
+describe("Helm Chart Tags of a containerized update", () => {
+  // The second product came in on the way into Staging, without a tag.
+  const products: UmtUpdateProduct[] = [
+    { ...product(1, "wso2am", "4.2.0.15.full", "CompatibleInitial"), helmChartTag: "4.2.0-15" },
+    { ...product(2, "wso2am", "4.3.0.8.full", "Compatible"), helmChartTag: "" },
+  ];
+  const renderContainerized = () =>
+    render(
+      <UmtIntegrationTestsStep id="42" update={{ id: 42, products, isContainerizedUpdate: true } as UmtUpdateSummary} />,
+    );
+
+  it("are asked for on each product, filled with that product's own tag", () => {
+    renderContainerized();
+
+    expect(screen.getAllByLabelText("Helm Chart Tag").map((field) => (field as HTMLInputElement).value)).toEqual([
+      "4.2.0-15",
+      "",
+    ]);
+  });
+
+  it("hold Save until every product has one, and save each product's own", async () => {
+    save.mockClear();
+    renderContainerized();
+    const [, missing] = screen.getAllByLabelText("Helm Chart Tag");
+    const saveButton = screen.getByRole("button", { name: "Save" });
+
+    await userEvent.type(missing, " ");
+    expect(saveButton).toBeDisabled();
+    await userEvent.clear(missing);
+    await userEvent.type(missing, "4.3.0-8");
+    await userEvent.click(saveButton);
+
+    expect(save).toHaveBeenCalledWith([
+      expect.objectContaining({ productId: 1, helmChartTag: "4.2.0-15", testPr: "" }),
+      expect.objectContaining({ productId: 2, helmChartTag: "4.3.0-8", testPr: "" }),
+    ]);
   });
 });

@@ -64,6 +64,16 @@ describe("a card's cover", () => {
     const { container } = show({ contentType: "youtube", contentLink: "https://youtu.be/abcdefghijk" });
     expect(container.querySelector("iframe")?.getAttribute("src")).toBe("https://www.youtube.com/embed/abcdefghijk");
   });
+
+  it("puts a video's play button in the middle, but in the corner over the Choreo Labs picture so its logo stays visible", () => {
+    const playBox = (c: HTMLElement) => getComputedStyle(c.querySelector("button svg")!.parentElement as Element);
+    const plain = show({ contentType: "external", contentSubtype: "video", contentLink: "https://example.com/v.mp4", thumbnail: "scene:cockpit" });
+    expect(playBox(plain.container).left).toBe("50%");
+    plain.unmount();
+    const choreo = show({ contentType: "external", contentSubtype: "video", contentLink: "https://example.com/v.mp4", thumbnail: "scene:choreo" });
+    expect(playBox(choreo.container).left).toBe("14px");
+    expect(playBox(choreo.container).bottom).toBe("14px");
+  });
 });
 
 describe("what else a card shows", () => {

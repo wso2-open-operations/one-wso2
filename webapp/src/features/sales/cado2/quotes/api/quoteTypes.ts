@@ -317,6 +317,8 @@ export interface LegalBlock {
   readonly kind: LegalBlockKind;
   readonly nonStandard: boolean;
   readonly text: string;
+  /** D204: on a non-standard block, the standard text it replaces (absent on older quotes). */
+  readonly standard?: string;
 }
 
 /** A notice that applies, with what added it ("" for every deal). */
@@ -360,6 +362,11 @@ export interface LegalView {
   readonly onPremTermsFromVersion?: number | null;
   readonly saasTermsFromVersion?: number | null;
   readonly specialTermsFromVersion?: number | null;
+  /** D204: Legal changed a block's wording after submission (standard ↔ their own). */
+  readonly onPremChangedByLegal?: boolean;
+  readonly saasChangedByLegal?: boolean;
+  /** D204: Legal added the special terms (the AM had none). */
+  readonly specialTermsAddedByLegal?: boolean;
 }
 
 /**
@@ -597,6 +604,8 @@ export interface DraftInput {
   };
   readonly poNumber?: string;
   readonly justification?: string;
+  /** D205: the company that signs the order form when not the bill-to; left out = the bill-to. */
+  readonly signatoryName?: string;
   readonly contacts: {
     readonly billing?: ContactInput;
     readonly security?: ContactInput;
@@ -774,6 +783,8 @@ export interface VersionView {
   };
   readonly poNumber: string | null;
   readonly justification: string | null;
+  /** D205: who signs the order form; null = the bill-to. */
+  readonly signatoryName?: string | null;
   readonly totals: Totals;
   readonly contacts: readonly ContactView[];
   readonly addresses: readonly AddressView[];

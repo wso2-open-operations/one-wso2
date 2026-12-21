@@ -26,6 +26,7 @@
 import { descriptionAfterName } from "@features/sales/cado2/utils/productDescription";
 import type {
   BillingFrequency,
+  LegalBlockKind,
   LegalConfig,
   LegalSections,
   DealType,
@@ -178,6 +179,8 @@ export interface QuoteSheet {
   /** null with shipToSameAsBillTo = the bill-to address. */
   readonly shipTo: SheetAddress | null;
   readonly shipToSameAsBillTo: boolean;
+  /** D205: the company that signs the order form when not the bill-to; null = the bill-to. */
+  readonly signatoryName: string | null;
   readonly justification: string | null;
 }
 
@@ -199,6 +202,9 @@ export interface SheetLegal {
   readonly deskSpecialTermsByEmail: string | null;
   readonly legalSpecialTermsByEmail: string | null;
   readonly frozen: boolean;
+  /** D204: what Legal changed during their approval, for the labels. */
+  readonly changedByLegal: Readonly<Record<LegalBlockKind, boolean>>;
+  readonly specialTermsAddedByLegal: boolean;
 }
 
 /** One contract year on the sheet. */
@@ -327,6 +333,8 @@ export function sheetFromVersion(res: DraftResponse): QuoteSheet {
           deskSpecialTermsByEmail: v.legal.deskSpecialTermsByEmail ?? null,
           legalSpecialTermsByEmail: v.legal.legalSpecialTermsByEmail ?? null,
           frozen: v.legal.frozen,
+          changedByLegal: { ONPREM: v.legal.onPremChangedByLegal ?? false, SAAS: v.legal.saasChangedByLegal ?? false },
+          specialTermsAddedByLegal: v.legal.specialTermsAddedByLegal ?? false,
         }
       : null,
     billTo: address("BILL_TO"),
@@ -336,6 +344,7 @@ export function sheetFromVersion(res: DraftResponse): QuoteSheet {
       shipToSameAsBillTo: v.addresses.some((a) => a.type === "SHIP_TO" && a.source === "SAME_AS_BILL_TO"),
       dealType: v.dealType,
     }),
+    signatoryName: blank(v.signatoryName ?? null),
     justification: blank(v.justification),
   };
 }
@@ -385,6 +394,8 @@ function formLegal(v: DraftFormValues, cfg: LegalConfig): SheetLegal {
     deskSpecialTermsByEmail: null,
     legalSpecialTermsByEmail: null,
     frozen: false,
+    changedByLegal: { ONPREM: false, SAAS: false },
+    specialTermsAddedByLegal: false,
   };
 }
 
@@ -478,6 +489,7 @@ export function sheetFromForm(
     billTo: formAddress(v.billTo),
     shipTo: v.shipToSameAsBillTo ? null : formAddress(v.shipTo),
     shipToSameAsBillTo: v.shipToSameAsBillTo,
+    signatoryName: v.signatorySameAsBillTo ? null : blank(v.signatoryName),
     justification: blank(v.justification),
   };
 }

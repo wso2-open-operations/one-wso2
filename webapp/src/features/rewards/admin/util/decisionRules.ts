@@ -50,13 +50,23 @@ export function checkReason(raw: string): string | undefined {
   return length > MAX_REASON ? REASON_COPY.reason_too_long : undefined;
 }
 
-/** The 409 codes of a decision that lost to another: decided first, withdrawn first, or changed since it was read. */
-const STALE_CONFLICTS: ReadonlySet<string> = new Set(["already_decided", "claim_withdrawn", "state_conflict"]);
+/**
+ * The 409 codes of a decision that left the claim other than the reader opened it: decided first, withdrawn first,
+ * changed since it was read, or rejected by the backend in place of the approval because HR no longer lists the
+ * employee as Active or Marked leaver (`claimant_left`).
+ */
+const STALE_CONFLICTS: ReadonlySet<string> = new Set([
+  "already_decided",
+  "claim_withdrawn",
+  "state_conflict",
+  "claimant_left",
+]);
 
 /**
  * Whether a refused decision means the claim is no longer what the reader opened: a 409 `already_decided`,
- * `claim_withdrawn` or `state_conflict`, or a 404 (it is no longer one the reader may decide). Then the claim and
- * the lists are read again. Any other refusal changes nothing.
+ * `claim_withdrawn`, `state_conflict` or `claimant_left` (the claim is now rejected), or a 404 (it is no longer one
+ * the reader may decide). Then the claim and the lists are read again. Any other refusal changes nothing: a 409
+ * `claimant_not_found` (HR has no record of the employee) stored nothing and the claim still waits.
  */
 export function isStaleDecision(err: unknown): boolean {
   if (!(err instanceof HttpError)) return false;
@@ -73,6 +83,12 @@ export const APPROVAL_UNCLEAR_COPY =
 
 /** The statuses a gateway answers with when it gave up on, or lost, a request the backend may still have done. */
 const GATEWAY_GAVE_UP: ReadonlySet<number> = new Set([408, 502, 503, 504]);
+
+/**
+ * The codes Rewards itself sends with one of those statuses, for a write it refused before storing anything: a 503
+ * `hr_unavailable` is an approval refused because HR could not be read. A gateway's answer carries no Rewards code.
+ */
+const REFUSED_BEFORE_STORING: ReadonlySet<string> = new Set(["hr_unavailable"]);
 
 /**
  * A failure before the request was sent: the access token could not be had, so nothing reached the backend and a
@@ -113,7 +129,8 @@ const isBrokenBody = (err: unknown): boolean => err instanceof TypeError && /net
  * Both answer at once, but the answer can still be lost after the request was sent: the connection drops or the
  * body breaks off, the request gives up or is aborted (none of these is an `HttpError`), a gateway gives up on the
  * backend (408, 502, 503 or 504; the backend's own failure is a 500), or a success arrives that cannot be read (an
- * `HttpError` with a 2xx status). The write may be done, so what it changed is read again and shown as it now is,
+ * `HttpError` with a 2xx status). The backend's own 503 `hr_unavailable` is no lost answer: it refused the approval
+ * before storing anything, so it is shown as the failure it is. The write may be done, so what it changed is read again and shown as it now is,
  * not as a plain failure that invites a second try on something that may be done. A refusal (4xx) stored nothing, and
  * the backend's own 500 says it failed: both are shown as the failures they are, where a second try is safe (an
  * approval already stored is refused as already decided, and a Retry already queued is answered as before).
@@ -122,7 +139,10 @@ const isBrokenBody = (err: unknown): boolean => err instanceof TypeError && /net
  * {@link RequestNotSentError}, a bug in the page) sent nothing, so it is the ordinary failure, with a second try safe.
  */
 export function isLostAnswer(err: unknown): boolean {
-  if (err instanceof HttpError) return err.status < 300 || GATEWAY_GAVE_UP.has(err.status);
+  if (err instanceof HttpError) {
+    if (err.status < 300) return true;
+    return GATEWAY_GAVE_UP.has(err.status) && !REFUSED_BEFORE_STORING.has(errorCodeOf(err) ?? "");
+  }
   if (err instanceof RequestNotSentError) return false;
   return err instanceof RequestTimeoutError || isAbort(err) || isNetworkFailure(err) || isBrokenBody(err);
 }

@@ -474,11 +474,14 @@ export function useCaptureCoinsWallet() {
   const sub = useAmplifySub();
   return useMutation<CoinWallet | null, Error, void>({
     mutationFn: async () => authedPost<CoinWallet>(amplifyServiceUrls.myCoinsWallet, await getAccessToken(), {}),
-    onSuccess: (wallet) => {
+    onSuccess: async (wallet) => {
       if (!wallet) return;
-      qc.setQueriesData<MyPoints>({ queryKey: amplifyKey("my-points", sub) }, (old) =>
-        old ? { ...old, coins: { ...old.coins, wallet } } : old,
-      );
+      const key = amplifyKey("my-points", sub);
+      // A points read started before the capture may still answer with no wallet: cancel it, show the wallet now,
+      // then read again (amplify-api has stored the wallet, so the fresh read carries it whichever finishes first).
+      await qc.cancelQueries({ queryKey: key });
+      qc.setQueriesData<MyPoints>({ queryKey: key }, (old) => (old ? { ...old, coins: { ...old.coins, wallet } } : old));
+      void qc.invalidateQueries({ queryKey: key });
     },
   });
 }

@@ -27,6 +27,7 @@ import { ccServiceUrls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { fileExtension, putBinaryFile } from "../util/financeReceipts";
+import { type CcRuleImportStep, ruleImportCounts } from "./ccTaggingRuleCsv";
 import type {
   CcAttachmentType,
   CcTaggingRule,
@@ -35,6 +36,7 @@ import type {
   CcTransaction,
   CcTransactionUploadGroup,
 } from "./ccTypes";
+import { describeRuleError } from "./ccUiText";
 
 function invalidate(qc: ReturnType<typeof useQueryClient>) {
   return Promise.all([
@@ -263,5 +265,112 @@ export function useCcDeleteTaggingRule() {
     mutationFn: async (id) => authedDelete(ccServiceUrls.taggingRule(id), await getAccessToken()),
     onSuccess: () =>
       Promise.all([invalidateRules(qc), qc.invalidateQueries({ queryKey: ["cc-transactions"] })]),
+  });
+}
+
+/** What an import did: rules added, changed and left alone, and each row whose request failed. */
+export interface CcRuleImportResult {
+  /** Rules added. */
+  created: number;
+  /** Rules changed. */
+  updated: number;
+  /** Rows that matched a rule exactly, so nothing was sent. */
+  skipped: number;
+  /** Each row whose request failed, and why, in the UI's words. */
+  failed: { rowNumber: number; message: string }[];
+  /** Set when the import was stopped before every row was sent. */
+  stopped?: {
+    /** How many rows were never sent. */
+    unsent: number;
+    /** The row whose request had no answer yet when the import stopped: it may or may not have been applied. */
+    pendingRow?: number;
+  };
+}
+
+/** The steps to import, and who to tell as they are sent. */
+export interface CcRuleImportVars {
+  /** The import steps, in row order. */
+  steps: CcRuleImportStep[];
+  /** Called after each request, with the requests sent so far and the total to send (skips excluded). */
+  onProgress?: (sent: number, total: number) => void;
+  /** Aborting it stops the import: no further row is sent, and the result doesn't wait for a request in flight. */
+  signal?: AbortSignal;
+}
+
+const STOPPED = Symbol("stopped");
+
+/** Resolves once `signal` aborts, and never without one. */
+function whenAborted(signal?: AbortSignal): Promise<typeof STOPPED> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) resolve(STOPPED);
+    signal?.addEventListener("abort", () => resolve(STOPPED), { once: true });
+  });
+}
+
+/**
+ * POST /tagging-rules and PATCH /tagging-rules/{id} — imports rules: sends each create and update one at a time
+ * and in order, and nothing for a skip. A row that fails is recorded and the rest are still sent. Aborting
+ * `signal` stops it: the rows left are not sent, and a request in flight is left to finish on its own. The
+ * rules are refreshed when the import ends, whether or not rows failed, and again when a request left in flight
+ * answers.
+ */
+export function useCcImportTaggingRules() {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<CcRuleImportResult, Error, CcRuleImportVars>({
+    mutationFn: async ({ steps, onProgress, signal }) => {
+      const result: CcRuleImportResult = { created: 0, updated: 0, skipped: 0, failed: [] };
+      const { create, update } = ruleImportCounts(steps);
+      const total = create + update;
+      const stop = whenAborted(signal);
+      let sent = 0;
+      let unsent = 0;
+      let pendingRow: number | undefined;
+      for (const step of steps) {
+        if (step.kind === "skip") {
+          result.skipped++;
+          continue;
+        }
+        if (signal?.aborted) {
+          unsent++;
+          continue;
+        }
+        let writeStarted = false;
+        const request = (async () => {
+          const token = await getAccessToken();
+          // Stopped while the token was fetched: the row is already reported as not sent.
+          if (signal?.aborted) return;
+          writeStarted = true;
+          if (step.kind === "create") await authedPost(ccServiceUrls.taggingRules, token, step.input);
+          else await authedPatch(ccServiceUrls.taggingRule(step.id), token, step.patch);
+        })();
+        const failure = request.then(
+          () => null,
+          (error: unknown) => ({ error }),
+        );
+        const outcome = await Promise.race([failure, stop]);
+        if (outcome === STOPPED) {
+          if (!writeStarted) {
+            unsent++;
+            continue;
+          }
+          pendingRow = step.rowNumber;
+          // The write isn't cancelled, so it can land after the refresh below: refresh again once it answers.
+          void failure.then(() => invalidateRules(qc));
+          continue;
+        }
+        if (outcome) result.failed.push({ rowNumber: step.rowNumber, message: describeRuleError(outcome.error) });
+        else if (step.kind === "create") result.created++;
+        else result.updated++;
+        sent++;
+        onProgress?.(sent, total);
+      }
+      if (unsent > 0 || pendingRow !== undefined) result.stopped = { unsent, pendingRow };
+      return result;
+    },
+    // Not awaited, so a slow refresh doesn't hold back the caller's result.
+    onSettled: () => {
+      void invalidateRules(qc);
+    },
   });
 }

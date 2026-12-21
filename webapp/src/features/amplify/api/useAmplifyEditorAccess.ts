@@ -16,7 +16,6 @@
 
 import { describeError } from "@api/errors";
 import {
-  AMPLIFY_ADMIN_ITEM_ID,
   AMPLIFY_CAN_ADMIN_ITEM_IDS,
   AMPLIFY_DASHBOARD_ITEM_IDS,
   AMPLIFY_EDITOR_ITEM_IDS,
@@ -87,12 +86,12 @@ export function useAmplifyPointsAccess(enabled = true): AmplifyAccess {
   return useAmplifyGrant("CAN_ADJUST_POINTS", enabled);
 }
 
-/** The grants that open Amplify Admin: the PO team's (`CAN_POINT_RULES`) and the admins' (`CAN_ADMIN`). */
+/** The grants that show Amplify's settings on Settings: the PO team's (`CAN_POINT_RULES`) and the admins' (`CAN_ADMIN`). */
 export const AMPLIFY_ADMIN_GRANTS: readonly AmplifyGrant[] = ["CAN_POINT_RULES", "CAN_ADMIN"];
 
 /**
- * Amplify Admin: `CAN_POINT_RULES` or `CAN_ADMIN`, the grants its sections need. Each section checks its own grant as
- * well.
+ * Amplify's settings on Settings: `CAN_POINT_RULES` or `CAN_ADMIN`, the grants its cards need. Each card checks its
+ * own grant as well.
  */
 export function useAmplifyAdminAccess(enabled = true): AmplifyAccess {
   return useAmplifyAnyGrant(AMPLIFY_ADMIN_GRANTS, enabled);
@@ -101,7 +100,6 @@ export function useAmplifyAdminAccess(enabled = true): AmplifyAccess {
 /** The PO team's screens, one gate each. */
 export interface AmplifyPoGates {
   points: AmplifyAccess;
-  admin: AmplifyAccess;
 }
 
 /** Past Leaderboards: `CAN_ADMIN`, the grant on GET /admin/leaderboard/months/{month}. */
@@ -138,13 +136,12 @@ export function amplifyVisibility(
   po: AmplifyPoGates,
   canAdmin: AmplifyAccess = NO_ACCESS,
 ): VisibilityAnswer {
-  const gates = [editor, dashboards, po.points, po.admin, canAdmin];
+  const gates = [editor, dashboards, po.points, canAdmin];
   return {
     canSee: (id) =>
       (AMPLIFY_EDITOR_ITEM_IDS.has(id) && allowed(editor)) ||
       (AMPLIFY_DASHBOARD_ITEM_IDS.has(id) && allowed(dashboards)) ||
       (id === AMPLIFY_POINTS_ITEM_ID && allowed(po.points)) ||
-      (id === AMPLIFY_ADMIN_ITEM_ID && allowed(po.admin)) ||
       (AMPLIFY_CAN_ADMIN_ITEM_IDS.has(id) && allowed(canAdmin)),
     resolving: gates.some((g) => g.isResolving),
     retry: editor.retry,

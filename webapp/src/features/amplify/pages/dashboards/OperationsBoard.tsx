@@ -75,7 +75,7 @@ function PointsTile({ kpis }: { kpis: DashboardOperations["kpis"] }) {
     <StatCard
       label="Points awarded"
       value={num(value)}
-      detail={`${num(kpis.peopleWithPoints)} people have points`}
+      detail={kpis.peopleWithPoints === 1 ? "1 person has points" : `${num(kpis.peopleWithPoints)} people have points`}
       action={
         <Box role="group" aria-label="Points period" sx={{ display: "flex", gap: 0.5 }}>
           {POINTS_PERIODS.map((p) => (

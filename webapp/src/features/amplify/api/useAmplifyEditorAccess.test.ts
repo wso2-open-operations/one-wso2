@@ -16,7 +16,6 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  AMPLIFY_ADMIN_ITEM_ID,
   AMPLIFY_PAST_LEADERBOARDS_ITEM_ID,
   AMPLIFY_CURRENT_POSTS_ITEM_ID,
   AMPLIFY_NEW_POST_ITEM_ID,
@@ -78,7 +77,7 @@ describe("amplifyVisibility", () => {
   const yes = { hasAccess: true, isResolving: false, retry };
   const no = { hasAccess: false, isResolving: false, retry };
   const resolving = { hasAccess: true, isResolving: true, retry };
-  const noPo = { points: no, admin: no };
+  const noPo = { points: no };
 
   it("shows the Dashboarding boards to a dashboard role and not New Post to an SLT", () => {
     const v = amplifyVisibility(no, yes, noPo);
@@ -103,32 +102,23 @@ describe("amplifyVisibility", () => {
     expect(v.resolving).toBe(true);
   });
 
-  it("shows each PO screen only to its own grant", () => {
-    const corrector = amplifyVisibility(no, no, { points: yes, admin: no });
-    expect(corrector.canSee(AMPLIFY_POINTS_ITEM_ID)).toBe(true);
-    expect(corrector.canSee(AMPLIFY_ADMIN_ITEM_ID)).toBe(false);
-
-    const admin = amplifyVisibility(no, no, { points: no, admin: yes });
-    expect(admin.canSee(AMPLIFY_ADMIN_ITEM_ID)).toBe(true);
-    expect(admin.canSee(AMPLIFY_POINTS_ITEM_ID)).toBe(false);
+  it("shows Points & corrections only to its own grant", () => {
+    expect(amplifyVisibility(no, no, { points: yes }).canSee(AMPLIFY_POINTS_ITEM_ID)).toBe(true);
+    expect(amplifyVisibility(no, no, noPo).canSee(AMPLIFY_POINTS_ITEM_ID)).toBe(false);
   });
 
-  it("hides every PO screen from a plain employee", () => {
-    const v = amplifyVisibility(no, no, noPo);
-    for (const id of [AMPLIFY_POINTS_ITEM_ID, AMPLIFY_ADMIN_ITEM_ID]) {
-      expect(v.canSee(id)).toBe(false);
-    }
+  it("no longer has an Amplify Admin row: its settings live on Settings", () => {
+    expect(amplifyVisibility(yes, yes, { points: yes }, yes).canSee("amplify-admin")).toBe(false);
   });
 
   it("holds the PO screens back, and reports resolving, while /me loads", () => {
-    const v = amplifyVisibility(no, no, { points: resolving, admin: resolving });
+    const v = amplifyVisibility(no, no, { points: resolving });
     expect(v.canSee(AMPLIFY_POINTS_ITEM_ID)).toBe(false);
-    expect(v.canSee(AMPLIFY_ADMIN_ITEM_ID)).toBe(false);
     expect(v.resolving).toBe(true);
   });
 
   it("doesn't let a PO grant open the editor or dashboard rows", () => {
-    const v = amplifyVisibility(no, no, { points: yes, admin: yes });
+    const v = amplifyVisibility(no, no, { points: yes });
     expect(v.canSee(AMPLIFY_NEW_POST_ITEM_ID)).toBe(false);
     for (const id of AMPLIFY_DASHBOARD_ITEM_IDS) expect(v.canSee(id)).toBe(false);
   });
@@ -137,8 +127,8 @@ describe("amplifyVisibility", () => {
 describe("amplifyVisibility, Past Leaderboards", () => {
   const none = { hasAccess: false, isResolving: false, retry };
   const yes = { hasAccess: true, isResolving: false, retry };
-  const nonePo = { points: none, admin: none };
-  const allPo = { points: yes, admin: yes };
+  const nonePo = { points: none };
+  const allPo = { points: yes };
 
   it("shows Past Leaderboards to a CAN_ADMIN holder only", () => {
     expect(amplifyVisibility(none, none, nonePo, yes).canSee(AMPLIFY_PAST_LEADERBOARDS_ITEM_ID)).toBe(true);
@@ -155,6 +145,6 @@ describe("amplifyVisibility, Past Leaderboards", () => {
   it("doesn't open the other Amplify rows to a CAN_ADMIN holder without those grants", () => {
     const v = amplifyVisibility(none, none, nonePo, yes);
     for (const id of AMPLIFY_DASHBOARD_ITEM_IDS) expect(v.canSee(id)).toBe(false);
-    expect(v.canSee(AMPLIFY_ADMIN_ITEM_ID)).toBe(false);
+    expect(v.canSee(AMPLIFY_POINTS_ITEM_ID)).toBe(false);
   });
 });

@@ -65,7 +65,7 @@ function RankedList({ rows }: { rows: { id: string; rank: number; name: string; 
       {rows.map((r) => (
         <Box component="li" key={r.id} sx={{ display: "flex", gap: 1.5 }}>
           <Box sx={{ flex: "0 0 40px" }}>
-            <MedalRank rank={r.rank} />
+            <MedalRank rank={r.rank} points={r.points} />
           </Box>
           <Box sx={{ flexGrow: 1, minWidth: 0 }}>{r.person ? <PersonLink person={r.person}>{r.name}</PersonLink> : r.name}</Box>
           <Box sx={{ fontWeight: 600 }}>{num(r.points)}</Box>

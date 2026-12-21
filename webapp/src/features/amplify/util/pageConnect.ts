@@ -18,7 +18,7 @@ import type { LinkedInPage } from "../api/amplifyTypes";
 import { shortDate } from "./dashboardFormat";
 
 /**
- * Amplify Admin's page connection and an employee's own LinkedIn link both come back to /amplify/connect/callback.
+ * the Amplify settings' page connection and an employee's own LinkedIn link both come back to /amplify/connect/callback.
  * The page flow's state is kept in this tab's session storage when it starts, so the callback page knows which of
  * the two to complete. Storage that can't be used (private mode, blocked site data) falls back to the employee flow.
  */

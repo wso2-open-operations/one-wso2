@@ -22,7 +22,7 @@ import { useReversePoints } from "../api/useAmplifyMutations";
 import { activityText } from "../util/activity";
 import { describeAmplifyError, SELF_CORRECTION_MESSAGE } from "../util/amplifyError";
 import { shortDate } from "../util/dashboardFormat";
-import { correctionNoteTooLong, correctionReasonText, signedPoints } from "../util/points";
+import { correctionNoteTooLong, correctionReasonText, signedPoints, signedPointsText } from "../util/points";
 import { CorrectionEffect, CorrectionPanel, ReasonFields } from "./CorrectionParts";
 import { AMPLIFY_INNER_RADIUS } from "../util/radius";
 
@@ -67,7 +67,7 @@ export default function ReversePointsPanel({
       { reference: entry.reference, employeeId: entry.employeeId, reason: correctionReasonText(reason, note) },
       {
         onSuccess: () => {
-          showSuccess(`Reversed: ${signedPoints(change)} points for ${personName}.`);
+          showSuccess(`Reversed: ${signedPointsText(change)} for ${personName}.`);
           onClose();
         },
         onError: (err) => showError(describeAmplifyError(err, { SELF_REVIEW: SELF_CORRECTION_MESSAGE })),

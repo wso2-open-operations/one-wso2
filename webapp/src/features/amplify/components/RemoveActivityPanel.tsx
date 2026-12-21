@@ -22,7 +22,7 @@ import { useRemoveActivity } from "../api/useAmplifyMutations";
 import { activityText } from "../util/activity";
 import { REMOVAL_MESSAGES, describeAmplifyError } from "../util/amplifyError";
 import { shortDate } from "../util/dashboardFormat";
-import { signedPoints } from "../util/points";
+import { signedPoints, signedPointsText } from "../util/points";
 import { REMOVAL_NOTE_MAX_LENGTH, REMOVAL_REASONS, REMOVED_AFTER_REVIEW, removalReady } from "../util/removal";
 import { CorrectionEffect, CorrectionPanel } from "./CorrectionParts";
 import { AMPLIFY_INNER_RADIUS } from "../util/radius";
@@ -74,7 +74,7 @@ export default function RemoveActivityPanel({
       { reference: entry.reference, employeeId: entry.employeeId, reasonCode: code, ...(text ? { note: text } : {}) },
       {
         onSuccess: () => {
-          showSuccess(`Removed: ${signedPoints(change)} points for ${personName}.`);
+          showSuccess(`Removed: ${signedPointsText(change)} for ${personName}.`);
           onClose();
         },
         onError: (err) => showError(describeAmplifyError(err, REMOVAL_MESSAGES)),

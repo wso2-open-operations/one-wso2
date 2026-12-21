@@ -321,7 +321,14 @@ export function ReviewDetail({ id, onBack }: { id: string; onBack: () => void })
   }
 
   if (submission.isError) {
-    return <Alert severity="error">Could not open that submission. {describeError(submission.error)}</Alert>;
+    // A list opened from a link has no queue behind it in history, so the way back is
+    // kept here too.
+    return (
+      <Box>
+        <WorkspaceHead title="Submission" onBack={onBack} backLabel="Queue" />
+        <Alert severity="error">Could not open that submission. {describeError(submission.error)}</Alert>
+      </Box>
+    );
   }
   if (!sub) return <EventsLoading messages={EVENTS_LOADING.list} />;
 

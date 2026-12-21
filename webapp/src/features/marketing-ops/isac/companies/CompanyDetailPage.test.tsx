@@ -39,6 +39,7 @@ const m = vi.hoisted(() => ({
   reveal: {} as Record<string, unknown>,
   promote: {} as Record<string, unknown>,
   syncRun: {} as Record<string, unknown>,
+  canSync: true as boolean | undefined,
 }));
 const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null, data: undefined as unknown });
 vi.mock("./useCompanyActions", () => ({
@@ -55,6 +56,7 @@ vi.mock("./useCompanyActions", () => ({
 vi.mock("../api/useIsac", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/useIsac")>()),
   useIsacSyncRun: (runId: string | null) => (runId ? m.syncRun : { data: undefined, isError: false }),
+  useIsacCanSyncSalesforce: () => m.canSync,
 }));
 vi.mock("../components/IsacShell", () => ({ default: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("../leads/LeadHistory", () => ({
@@ -118,6 +120,7 @@ const open = (path: string, tab: CompanyTab = "overview") =>
   );
 
 beforeEach(() => {
+  m.canSync = true;
   m.profile = { data: PROFILE, isPending: false, isError: false, isFetching: false };
   m.follow = { data: { company_id: 7, following: false, follower_count: 3 }, isError: false };
   m.setFollow = { mutate: vi.fn(), isPending: false, isError: false, error: null };
@@ -253,6 +256,23 @@ describe("company page", () => {
     await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Sync to Salesforce" }));
     expect(m.sync.mutate).toHaveBeenCalled();
     expect(screen.getByText("Queued to Salesforce: 1 record.")).toBeInTheDocument();
+  });
+
+  it("keeps Sync to Salesforce disabled, without the denial, until access is known", async () => {
+    m.canSync = undefined;
+    m.profile = { data: { ...PROFILE, enrichment_status: "enriched" }, isPending: false, isError: false, isFetching: false };
+    open("/marketing-ops/isac/companies/7");
+    const button = screen.getByRole("button", { name: "Sync to Salesforce" });
+    expect(button).toBeDisabled();
+    await userEvent.hover(button.parentElement!);
+    expect(screen.queryByText(/limited to the marketing team/)).not.toBeInTheDocument();
+  });
+
+  it("keeps Sync to Salesforce disabled for someone outside the marketing team", () => {
+    m.canSync = false;
+    m.profile = { data: { ...PROFILE, enrichment_status: "enriched" }, isPending: false, isError: false, isFetching: false };
+    open("/marketing-ops/isac/companies/7");
+    expect(screen.getByRole("button", { name: "Sync to Salesforce" })).toBeDisabled();
   });
 
   it("reveals only the contacts the estimate marks ready, for the credits it shows", async () => {

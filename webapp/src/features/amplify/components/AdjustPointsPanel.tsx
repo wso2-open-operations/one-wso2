@@ -20,7 +20,7 @@ import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useAdjustPoints } from "../api/useAmplifyMutations";
 import { describeAmplifyError, SELF_CORRECTION_MESSAGE } from "../util/amplifyError";
 import { num } from "../util/dashboardFormat";
-import { MAX_ADJUSTMENT_POINTS, correctionNoteTooLong, correctionReasonText, parseAdjustmentPoints, signedPoints } from "../util/points";
+import { MAX_ADJUSTMENT_POINTS, correctionNoteTooLong, correctionReasonText, parseAdjustmentPoints, signedPointsText } from "../util/points";
 import { CorrectionEffect, CorrectionPanel, ReasonFields } from "./CorrectionParts";
 
 const POINTS_HINT =
@@ -68,7 +68,7 @@ export default function AdjustPointsPanel({
       { employeeId, points, reason: correctionReasonText(reason, note) },
       {
         onSuccess: () => {
-          showSuccess(`Saved: ${signedPoints(points)} points for ${personName}.`);
+          showSuccess(`Saved: ${signedPointsText(points)} for ${personName}.`);
           onClose();
         },
         onError: (err) => showError(describeAmplifyError(err, { SELF_REVIEW: SELF_CORRECTION_MESSAGE })),

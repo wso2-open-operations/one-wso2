@@ -181,6 +181,15 @@ export function AddressesSection({ sheet }: { sheet: QuoteSheet }): JSX.Element 
           }
         />
       </Box>
+      {/* D205: who signs section 07; the bill-to unless the AM named another company. */}
+      <Box sx={{ mt: 2 }}>
+        <Fact
+          noteTarget="signatory"
+          label="Signing party"
+          value={sheet.signatoryName ?? sheet.billTo?.companyName ?? ""}
+          hint={sheet.signatoryName ? `Different from the bill-to company${sheet.billTo?.companyName ? ` (${sheet.billTo.companyName})` : ""}` : "Same as bill to"}
+        />
+      </Box>
     </SheetCard>
   );
 }

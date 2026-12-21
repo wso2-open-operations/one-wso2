@@ -16,7 +16,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { authedGet, authedPost, HttpError } from "@api/http";
+import { authedDelete, authedGet, authedPost, authedPut, HttpError } from "@api/http";
 import { httpRetry } from "@api/errors";
 import { isacServiceUrls as urls } from "@config/apiConfig";
 import { isacErrorMessage } from "../lib/isacError";
@@ -28,9 +28,11 @@ import type {
   EnrichBackfillRun,
   EnrichBackfillStart,
   EnrichEntity,
+  IndustryMapping,
   LeadBackfillRun,
   LeadSyncReport,
   LeadSyncRunRow,
+  NaicsCode,
   StageAlertsRun,
   StageAlertsStatus,
 } from "./adminTypes";
@@ -351,5 +353,45 @@ export function useUserActivity(userSub: string, dateFrom: string, page: number,
       ),
     placeholderData: keepPreviousData,
     retry: httpRetry,
+  });
+}
+
+// ---- NAICS → Salesforce Industry mapping ------------------------------------------
+
+const INDUSTRY = [...ROOT, "industry"] as const;
+
+export function useIndustryMapping() {
+  const { getAccessToken, ready } = useBase();
+  return useQuery<IndustryMapping>({
+    queryKey: [...INDUSTRY, "mapping"],
+    enabled: ready,
+    queryFn: async () => authedGet<IndustryMapping>(urls.industryMapping, await getAccessToken()),
+    retry: httpRetry,
+  });
+}
+
+export function useNaicsSearch(q: string) {
+  const { getAccessToken, ready } = useBase();
+  const term = q.trim();
+  return useQuery<NaicsCode[]>({
+    queryKey: [...INDUSTRY, "naics", term],
+    enabled: ready && term.length > 0,
+    queryFn: async () => (await authedGet<{ results: NaicsCode[] }>(urls.industryNaics(term), await getAccessToken())).results,
+    placeholderData: keepPreviousData,
+    retry: httpRetry,
+  });
+}
+
+/** Maps a prefix to an industry (`industry` set) or unmaps it (`industry` null). */
+export function useSaveIndustryPrefix() {
+  const { getAccessToken } = useBase();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ prefix, industry }: { prefix: string; industry: string | null }) => {
+      const token = await getAccessToken();
+      if (industry === null) await authedDelete(urls.industryPrefix(prefix), token);
+      else await authedPut(urls.industryPrefix(prefix), token, { industry });
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: INDUSTRY }),
   });
 }

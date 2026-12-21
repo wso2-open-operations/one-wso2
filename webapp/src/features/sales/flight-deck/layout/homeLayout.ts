@@ -54,12 +54,52 @@ export interface HomeCard {
   showUntil?: string;
 }
 
+export type BannerKind = "page" | "material" | "external";
+
+/** A short message above the hero text, with one link that opens in a new tab. */
+export interface HomeBanner {
+  visible: boolean;
+  tag?: string;
+  text: string;
+  linkLabel?: string;
+  /** What the link opens, and which one field below it needs: page → pagePath, material → material, external → url (https). */
+  kind: BannerKind;
+  pagePath?: string;
+  material?: CardMaterial;
+  url?: string;
+  /** False when what it opens is gone or hidden: Home leaves the banner out. Missing means no news. */
+  available?: false;
+}
+
 export interface HomeLayout {
   version: 1;
   sections: HomeSectionSetting[];
   /** Pages that get a quick-link tile besides My Board and Sales journeys, at most QUICK_EXTRA_MAX. */
   quick: { extra: string[] };
   today: HomeCard[];
+  banner?: HomeBanner;
+}
+
+/** The longest a banner's tag, message, link words and web address may be, in characters. */
+export const BANNER_TAG_MAX = 16;
+export const BANNER_TEXT_MAX = 160;
+export const BANNER_LABEL_MAX = 40;
+export const BANNER_URL_MAX = 500;
+
+/** Control characters and the ones that flip the reading direction: never kept in a banner. */
+export const HIDDEN_CHARACTERS = /[\p{Cc}\p{Bidi_Control}]/u;
+
+/** A web address a banner may open: https, a plain host (no user name), a usable port, no spaces or markup, and one a browser can read. The backend checks the same, bar that last part. */
+export function isBannerAddress(url: unknown): url is string {
+  if (typeof url !== "string" || url.length > BANNER_URL_MAX || HIDDEN_CHARACTERS.test(url) || !/^https:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?([/?#][^\s<>"'\\]*)?$/.test(url)) return false;
+  const port = /^https:\/\/[^/?#:]+:([0-9]{1,5})/.exec(url)?.[1];
+  if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) return false;
+  try {
+    new URL(url);
+    return true;
+  } catch {
+    return false; // such as https://999.999.999.999, which the pattern allows but no browser can open
+  }
 }
 
 export const QUICK_EXTRA_MAX = 4;
@@ -145,6 +185,31 @@ function readCard(raw: unknown): HomeCard | null {
   return card;
 }
 
+function readBanner(raw: unknown): HomeBanner | undefined {
+  if (!isRecord(raw) || !["page", "material", "external"].includes(raw.kind as string)) return undefined;
+  const body = text(raw.text, BANNER_TEXT_MAX);
+  if (!body) return undefined;
+  const banner: HomeBanner = { visible: raw.visible !== false, text: body, kind: raw.kind as BannerKind };
+  const tag = text(raw.tag, BANNER_TAG_MAX);
+  const linkLabel = text(raw.linkLabel, BANNER_LABEL_MAX);
+  if (tag) banner.tag = tag;
+  if (linkLabel) banner.linkLabel = linkLabel;
+  if (banner.kind === "page") {
+    if (!isPagePath(raw.pagePath)) return undefined;
+    banner.pagePath = raw.pagePath;
+  } else if (banner.kind === "material") {
+    const material = readMaterial(raw.material);
+    if (!material) return undefined;
+    banner.material = material;
+  } else {
+    const url = typeof raw.url === "string" ? raw.url.trim() : "";
+    if (!isBannerAddress(url)) return undefined;
+    banner.url = url;
+  }
+  if (raw.available === false) banner.available = false;
+  return banner;
+}
+
 /** The layout from what the backend sent, made safe to draw; anything unreadable becomes the default. */
 export function readLayout(raw: unknown): HomeLayout {
   if (!isRecord(raw) || raw.version !== 1 || !Array.isArray(raw.sections) || !Array.isArray(raw.today) || !isRecord(raw.quick) || !Array.isArray(raw.quick.extra)) {
@@ -162,7 +227,8 @@ export function readLayout(raw: unknown): HomeLayout {
     const card = readCard(c);
     if (card && !today.some((x) => x.id === card.id) && today.length < CARDS_MAX) today.push(card);
   }
-  return { version: 1, sections, quick: { extra }, today };
+  const banner = readBanner(raw.banner);
+  return banner ? { version: 1, sections, quick: { extra }, today, banner } : { version: 1, sections, quick: { extra }, today };
 }
 
 /** What is sent to the backend: no empty optional fields. */
@@ -182,6 +248,12 @@ export function moved<T>(list: readonly T[], from: number, by: number): T[] {
 
 export const withSections = (layout: HomeLayout, sections: HomeSectionSetting[]): HomeLayout => ({ ...layout, sections });
 export const withCards = (layout: HomeLayout, today: HomeCard[]): HomeLayout => ({ ...layout, today });
+/** The layout with this banner in place of any other; undefined takes the banner away. */
+export const withBanner = (layout: HomeLayout, banner: HomeBanner | undefined): HomeLayout => {
+  const next: HomeLayout = { ...layout };
+  delete next.banner;
+  return banner ? { ...next, banner } : next;
+};
 export const withQuickExtra = (layout: HomeLayout, extra: string[]): HomeLayout => ({ ...layout, quick: { extra: extra.filter(isPagePath).slice(0, QUICK_EXTRA_MAX) } });
 
 /** A card that fills itself in (recently viewed, must-reads, sales journey) can be on the briefing once. */

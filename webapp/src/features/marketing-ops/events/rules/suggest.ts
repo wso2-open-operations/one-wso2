@@ -34,7 +34,7 @@ import type { Issue } from './validate'
 /** Findings the server could plausibly answer: the value exists and there is a fixed
  *  set to choose from. A missing email or a hot lead with no notes is not a formatting
  *  problem and must never be sent. */
-function isAnswerable(issue: Issue): boolean {
+export function isAnswerable(issue: Issue): boolean {
   return !issue.suggestion && !!issue.options?.length && issue.bucket === 'fixable'
 }
 

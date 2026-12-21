@@ -23,15 +23,10 @@ interface UserGuideUrlResponse {
 }
 
 // The GRC Platform user guide link, served by GRC_USER_GUIDE_URL on the GRC
-// backend (GET /api/v1/meta/user-guide-url) rather than frontend config —
-// changing or unsetting it is then an env var edit on that backend, not a
-// webapp redeploy. `url` is "" when unset; SideRail hides the row then.
+// backend (GET /api/v1/meta/user-guide-url) rather than frontend config.
 //
-// `enabled` should be `active.key === "security"`, same as every other
-// perspective-scoped gate in usePerspectiveVisibility — fetched once the
-// Security and Compliance perspective opens, not on click, so the "User
-// Guide" row can open its tab synchronously within the click handler rather
-// than after an await (which browsers treat as an unsolicited popup and block).
+// `enabled` gates the fetch. The data is `{ url }`, where `url` is "" when the
+// backend has none configured.
 export function useUserGuideUrl(enabled: boolean) {
   const authFetch = useAuthApiClient();
 

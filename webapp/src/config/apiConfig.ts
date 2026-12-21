@@ -1831,6 +1831,12 @@ export const isacServiceUrls = {
   stageAlertsRun: `${isacBackendUrl}/admin/stage-alerts/run`,
   activitySummary: (params: URLSearchParams) => isacQuery("/activity-logs/summary", params),
   activityLogs: (params: URLSearchParams) => isacQuery("/activity-logs", params),
+  // GET — Salesforce Industry values with their NAICS prefixes.
+  industryMapping: `${isacBackendUrl}/admin/industry-mapping`,
+  // GET — NAICS 2022 codes by code prefix or title, with what each resolves to now.
+  industryNaics: (q: string) => isacQuery("/admin/industry-mapping/naics", new URLSearchParams({ q })),
+  // PUT maps a prefix to an industry (creating or moving it); DELETE unmaps it.
+  industryPrefix: (prefix: string) => `${isacBackendUrl}/admin/industry-mapping/prefixes/${encodeURIComponent(prefix)}`,
   upload: (endpoint: string) => `${isacBackendUrl}/upload/${endpoint}`,
   dataImport: (importId: number) => `${isacBackendUrl}/data-imports/${importId}`,
 };
@@ -2300,6 +2306,7 @@ export const amplifyServiceUrls = {
   leaderboard: `${amplifyBackendUrl}/leaderboard`,
   // Teams or BUs ranked against each other (open to every employee, ADR-035).
   leaderboardTop: `${amplifyBackendUrl}/leaderboard/top`,
+  leaderboardTeam: `${amplifyBackendUrl}/leaderboard/team`,
   leaderboardGroups: `${amplifyBackendUrl}/leaderboard/groups`,
   // A closed month's final company board (`YYYY-MM`), CAN_ADMIN only.
   leaderboardMonth: (month: string) => `${amplifyBackendUrl}/admin/leaderboard/months/${encodeURIComponent(month)}`,
@@ -2317,6 +2324,10 @@ export const amplifyServiceUrls = {
     `${amplifyBackendUrl}/admin/announcements/${encodeURIComponent(campaignId)}/send`,
   dashboardGlance: `${amplifyBackendUrl}/dashboards/glance`,
   dashboardScorecard: `${amplifyBackendUrl}/dashboards/scorecard`,
+  dashboardInfluence: `${amplifyBackendUrl}/dashboards/influence`,
+  dashboardInfluenceExport: `${amplifyBackendUrl}/dashboards/influence/export`,
+  dashboardOwnPosts: `${amplifyBackendUrl}/dashboards/own-posts`,
+  dashboardOwnPostsExport: `${amplifyBackendUrl}/dashboards/own-posts/export`,
   connectStart: `${amplifyBackendUrl}/connections/linkedin/start`,
   connectComplete: `${amplifyBackendUrl}/connections/linkedin/complete`,
   connectRemove: `${amplifyBackendUrl}/connections/linkedin`,
@@ -2368,6 +2379,8 @@ export const amplifyServiceUrls = {
   mentionConsent: `${amplifyBackendUrl}/me/mention-consent`,
   // GET ?q=: who the caller can tag (colleagues who allow it, the company page); names and teams only.
   mentions: `${amplifyBackendUrl}/mentions`,
+  referral: `${amplifyBackendUrl}/me/referral`,
+  referralColleagues: `${amplifyBackendUrl}/referral/colleagues`,
   // POST {reasonCode, note?}: removes an invalid engagement (reverses its points, never scored again).
   poPointsRemove: (reference: string) => `${amplifyBackendUrl}/po/points/${encodeURIComponent(reference)}/remove`,
   poPointsSettlement: (reference: string) => `${amplifyBackendUrl}/po/points/${encodeURIComponent(reference)}/settlement`,
@@ -2788,6 +2801,9 @@ export const cado2ServiceUrls = {
   approvalMatrix: `${cado2BackendUrl}/admin/approval-matrix`,
   approvalMatrixChanges: `${cado2BackendUrl}/admin/approval-matrix/changes`,
   approvalMatrixProducts: `${cado2BackendUrl}/admin/approval-matrix/products`,
+  // The account search, for a payment-terms exception (Admin, D202).
+  approvalMatrixAccounts: (nameContains: string): string =>
+    `${cado2BackendUrl}/admin/approval-matrix/accounts?nameContains=${encodeSegment(nameContains)}&limit=20`,
   adminApprovalSlas: `${cado2BackendUrl}/admin/approval-slas`,
   adminApprovalSlaChanges: `${cado2BackendUrl}/admin/approval-slas/changes`,
   productClassifications: `${cado2BackendUrl}/admin/product-classifications`,
@@ -3081,19 +3097,22 @@ export const flightDeckServiceUrls = {
   mustReads: (limit: number, offset: number): string => `${smartSearchBackendUrl}/must-reads?limit=${limit}&offset=${offset}`,
   smartSearchUnindexed: (): string => `${smartSearchBackendUrl}/smart-search/unindexed`,
   smartSearchRetry: (contentId: number): string => `${smartSearchBackendUrl}/smart-search/documents/${contentId}/retry-index`,
-  smartSearchStatus: (query: { contentType?: string; contentSubtype?: string; status?: string; page: number; count: number }): string => {
+  smartSearchStatus: (query: { contentType?: string; contentSubtype?: string; status?: string; visibility?: string; sort?: string; page: number; count: number }): string => {
     const params = new URLSearchParams({ page: String(query.page), count: String(query.count) });
     if (query.contentType) params.set("contentType", query.contentType);
     if (query.contentSubtype) params.set("contentSubtype", query.contentSubtype);
     if (query.status) params.set("status", query.status);
+    if (query.visibility) params.set("visibility", query.visibility);
+    if (query.sort) params.set("sort", query.sort);
     return `${smartSearchBackendUrl}/smart-search/backfill-status?${params.toString()}`;
   },
-  smartSearchIndexAll: (query: { contentType?: string; contentSubtype?: string; maxCount?: number; retryFailed?: boolean }): string => {
+  smartSearchIndexAll: (query: { contentType?: string; contentSubtype?: string; maxCount?: number; retryFailed?: boolean; visibility?: string }): string => {
     const params = new URLSearchParams();
     if (query.contentType) params.set("contentType", query.contentType);
     if (query.contentSubtype) params.set("contentSubtype", query.contentSubtype);
     if (query.maxCount) params.set("maxCount", String(query.maxCount));
     if (query.retryFailed) params.set("retryFailed", "true");
+    if (query.visibility) params.set("visibility", query.visibility);
     const text = params.toString();
     return `${smartSearchBackendUrl}/smart-search/backfill-index-all${text ? `?${text}` : ""}`;
   },
@@ -3306,6 +3325,16 @@ export const echoServiceUrls = {
   // Ask AI: a question about the opportunity, answered from it and the Library passages sent.
   ask: (opportunityId: string): string =>
     `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/ask`,
+  // Next Steps: one opportunity's fields, with what its calls suggest for each.
+  nextSteps: (opportunityId: string): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps`,
+  // Approve all: the call suggestions chosen, written to Salesforce in one go.
+  nextStepsApprove: (opportunityId: string): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/approve`,
+  nextStepSuggestionReject: (opportunityId: string, suggestionId: number): string =>
+    `${echoBackendUrl}/deals/${encodeURIComponent(opportunityId)}/next-steps/suggestions/${suggestionId}/reject`,
+  // POST, but a READ: the Next Steps of up to 200 opportunities in brief, for the list.
+  nextStepsSearch: `${echoBackendUrl}/next-steps/search`,
   // Echo stats, for Sales admins only (anyone else gets 403): usage, calls, deal progress,
   // quiet deals, AM decisions, Salesforce completeness and Claude usage over the last `days`
   // (7, 30 or 90).
@@ -3319,6 +3348,21 @@ export const echoServiceUrls = {
   // offered (the top matches by name), for the search-as-you-type picker.
   callFilters: (q: string): string =>
     `${echoBackendUrl}/calls/filters${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ""}`,
+  // Smart Trackers: the trackers that came up in one call, with each mention.
+  callTrackers: (meetingId: number): string => `${echoBackendUrl}/calls/${meetingId}/trackers`,
+  // The trackers; POST makes one.
+  trackers: `${echoBackendUrl}/trackers`,
+  // PATCH changes, DELETE removes.
+  tracker: (trackerId: number): string => `${echoBackendUrl}/trackers/${trackerId}`,
+  // The past calls where one tracker's keywords came up, paged and filtered like the calls list.
+  trackerCalls: (trackerId: number, params: { page: number; pageSize: number; owners: string[]; regions: string[] }): string => {
+    const qs = new URLSearchParams({ page: String(params.page), pageSize: String(params.pageSize) });
+    for (const owner of params.owners) qs.append("owner", owner);
+    for (const region of params.regions) qs.append("region", region);
+    return `${echoBackendUrl}/trackers/${trackerId}/calls?${qs.toString()}`;
+  },
+  // POST, no body: the user opened or copied a Flight Deck item from the tracker's tab.
+  trackerOpened: (trackerId: number): string => `${echoBackendUrl}/trackers/${trackerId}/opened`,
 };
 
 /**

@@ -21,7 +21,7 @@
  * tagging (ADR-052).
  */
 
-/** Most tags in one post or one repost's thoughts (amplify-api `MENTION_MAX_COUNT`). */
+/** Most tags in one post or one repost's thoughts while `GET /me/own-posts` `rules.maxMentions` loads (the default). */
 export const MENTION_MAX = 5;
 /** The line under an editor that takes tags. */
 export const MENTION_NOTICE = "People you tag are notified on LinkedIn.";

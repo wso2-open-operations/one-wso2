@@ -36,6 +36,7 @@ import {
   readLayout,
   scheduleLabel,
   SECTION_LABEL,
+  withBanner,
   withCards,
   withQuickExtra,
   withSections,
@@ -45,6 +46,7 @@ import {
 } from "../layout/homeLayout";
 import { formatFlightDeckDate } from "../util/contentLook";
 import { findRoute, flattenRoutes } from "../util/routeTree";
+import BannerEditorDialog from "./BannerEditorDialog";
 import CardEditorDialog from "./CardEditorDialog";
 import { matchLabels, pageChoices } from "./pageAdmin";
 import { HttpError } from "@api/http";
@@ -106,6 +108,7 @@ function Preview({ layout, today }: { layout: HomeLayout; today: string }) {
 function LayoutEditor({ published, onMessage, reload }: { published: PublishedHomeLayout; onMessage: Notify; reload: () => Promise<PublishedHomeLayout | undefined> }) {
   const [draft, setDraft] = useState<HomeLayout>(published.layout);
   const [editing, setEditing] = useState<{ card: HomeCard; isNew: boolean } | null>(null);
+  const [editingBanner, setEditingBanner] = useState(false);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const today = useLocalToday();
   const routes = useRoutes();
@@ -167,6 +170,25 @@ function LayoutEditor({ published, onMessage, reload }: { published: PublishedHo
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 0.8fr) minmax(0, 1.2fr)" }, gap: 3, alignItems: "stretch", height: { lg: "calc(100vh - 220px)" }, minHeight: { lg: 520 } }}>
         {/* The settings and the preview each scroll on their own, and both end on the same line. The rest of the page scrolls from anywhere else. */}
         <Box sx={{ minHeight: 0, overflowY: { lg: "auto" }, overscrollBehavior: "contain", pr: { lg: 0.5 }, "& > :last-child": { mb: 0 } }}>
+          <Panel title="Hero banner" sub="A short message above the Ask Wingman text, with one link that opens in a new tab.">
+            {draft.banner ? (
+              <Box sx={{ ...rowSx, flexWrap: "wrap" }}>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 600 }}>{draft.banner.tag ? `${draft.banner.tag} · ` : ""}{draft.banner.text}</Typography>
+                  <Typography variant="caption" color="text.secondary">{draft.banner.available === false ? "What it opens is gone or hidden, so it isn't shown." : draft.banner.kind === "page" ? "Opens a page" : draft.banner.kind === "material" ? "Opens a piece of content" : "Opens a web address"}</Typography>
+                </Box>
+                <Switch checked={draft.banner.visible} onChange={(e) => setDraft((d) => (d.banner ? withBanner(d, { ...d.banner, visible: e.target.checked }) : d))} slotProps={{ input: { "aria-label": "Show the banner" } }} />
+                <Button size="small" onClick={() => setEditingBanner(true)}>Edit</Button>
+                <Button size="small" color="error" onClick={() => setDraft((d) => withBanner(d, undefined))}>Remove</Button>
+              </Box>
+            ) : (
+              <Box sx={rowSx}>
+                <Box sx={{ flex: 1 }}><Typography variant="body2" color="text.secondary">No banner.</Typography></Box>
+                <Button size="small" variant="outlined" onClick={() => setEditingBanner(true)}>Add a banner</Button>
+              </Box>
+            )}
+          </Panel>
+
           <Panel title="Home sections" sub="The Ask bar stays at the top. Then these, in this order.">
             {draft.sections.map((s, i) => (
               <Box key={s.id} sx={rowSx}>
@@ -268,6 +290,7 @@ function LayoutEditor({ published, onMessage, reload }: { published: PublishedHo
         <Preview layout={draft} today={today} />
       </Box>
 
+      {editingBanner && <BannerEditorDialog banner={draft.banner} onClose={() => setEditingBanner(false)} onSave={(banner) => setDraft((d) => withBanner(d, banner))} />}
       {editing && (
         <CardEditorDialog
           key={editing.card.id}

@@ -21,6 +21,7 @@ import { trailQueryKey } from "@features/security/grc/modules/audit/api/useGetTr
 import { controlsQueryKey } from "@features/security/grc/modules/audit/api/useGetControls";
 import { auditQueryKey } from "@features/security/grc/modules/audit/api/useGetAudit";
 import { evidenceQueryKey } from "@features/security/grc/modules/audit/api/useGetEvidence";
+import { commentsQueryKey } from "@features/security/grc/modules/audit/api/useComments";
 import { extractErrorMessage } from "@features/security/grc/modules/audit/api/apiError";
 
 interface DecisionPayload {
@@ -59,6 +60,8 @@ export function useValidateEvidence() {
       void queryClient.invalidateQueries({ queryKey: trailQueryKey(auditId, controlId) });
       void queryClient.invalidateQueries({ queryKey: auditQueryKey(auditId) });
       void queryClient.invalidateQueries({ queryKey: evidenceQueryKey(auditId, controlId) });
+      // A rejection also posts its reason into the comment thread.
+      void queryClient.invalidateQueries({ queryKey: commentsQueryKey(auditId, controlId) });
     },
   });
 }

@@ -143,3 +143,50 @@ describe("sectionLabels", () => {
     expect(sectionLabels([]).size).toBe(0);
   });
 });
+
+describe("a section's rich title and description", () => {
+  const BOLD = "<p><strong>Big</strong> news</p>";
+  const richSection = { sectionId: 1, title: "Big news", description: "Read on", sectionType: "section", sectionOrder: 1, customSectionTheme: { title: { fontSize: 30, richText: true, htmlContent: BOLD }, description: { richText: true, htmlContent: "<h3>Read</h3><p>on</p>" } } };
+
+  it("is read into the form as rich text, and a plain section as none", () => {
+    const form = formFromSection(richSection);
+    expect(form.titleHtml).toBe(BOLD);
+    expect(form.descriptionHtml).toBe("<h3>Read</h3><p>on</p>");
+    expect(form.title).toBe("Big news");
+    const plain = formFromSection({ sectionId: 2, title: "Plain", sectionType: "section", sectionOrder: 2 });
+    expect(plain.titleHtml).toBe("");
+    expect(plain.descriptionHtml).toBe("");
+    expect(formFromSection({ ...richSection, customSectionTheme: { title: { richText: true, htmlContent: "<p><br></p>" } } }).titleHtml).toBe("");
+  });
+
+  it("is sent with a new section, with the plain words beside it", () => {
+    const payload = createSectionPayload({ ...BLANK_SECTION_FORM, title: "Big news", titleHtml: BOLD, description: "Read on", descriptionHtml: "<h3>Read</h3><p>on</p>" }, 3);
+    expect(payload).toMatchObject({ title: "Big news", description: "Read on", customSectionTheme: { title: { richText: true, htmlContent: BOLD }, description: { richText: true, htmlContent: "<h3>Read</h3><p>on</p>" } } });
+  });
+
+  it("is cleaned before it is sent, and nothing is sent for rich text that is empty", () => {
+    const payload = createSectionPayload({ ...BLANK_SECTION_FORM, title: "Big news", titleHtml: BOLD + "<script>alert(1)</script>", descriptionHtml: "<p><br></p>" }, 3);
+    expect(JSON.stringify(payload)).not.toMatch(/script/);
+    expect((payload.customSectionTheme as { description?: unknown }).description).toBeUndefined();
+    expect(createSectionPayload({ ...BLANK_SECTION_FORM, title: "Plain words" }, 3)).not.toHaveProperty("customSectionTheme");
+  });
+
+  it("is sent on an edit when it changed, keeping the rest of the section's style", () => {
+    const original = formFromSection(richSection);
+    const payload = updateSectionPayload(original, { ...original, titleHtml: "<p><em>Big</em> news</p>" });
+    expect(payload).toEqual({ customSectionTheme: { title: { fontSize: 30, richText: true, htmlContent: "<p><em>Big</em> news</p>" }, description: { richText: true, htmlContent: "<h3>Read</h3><p>on</p>" } } });
+  });
+
+  it("is taken away when the formatting is taken off, along with nothing else", () => {
+    const original = formFromSection(richSection);
+    const payload = updateSectionPayload(original, { ...original, titleHtml: "", descriptionHtml: "" });
+    expect(payload).toEqual({ customSectionTheme: { title: { fontSize: 30 } } });
+  });
+
+  it("sends nothing when nothing changed, and nothing about rich text when only the title's words changed plainly", () => {
+    const original = formFromSection(richSection);
+    expect(updateSectionPayload(original, { ...original })).toBeNull();
+    const plain = formFromSection({ sectionId: 2, title: "Plain", sectionType: "section", sectionOrder: 2 });
+    expect(updateSectionPayload(plain, { ...plain, title: "Plain words" })).toEqual({ title: "Plain words" });
+  });
+});

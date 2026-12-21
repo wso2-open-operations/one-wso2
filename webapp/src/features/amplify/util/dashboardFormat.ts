@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { DashboardAnnouncement, DashboardCampaignDetail, DashboardCampaignMember, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
+import type { DashboardAnnouncement, DashboardReach, PostEngagement, DashboardCampaignDetail, DashboardCampaignMember, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
 
 /** A whole number with thousands separators. */
 export function num(n: number | null | undefined): string {
@@ -33,9 +33,15 @@ export function reachNote(consenting: number | null | undefined, when = "this mo
   return `Reach is approximate: it counts only employees who allowed it in My points & Coins (${num(consenting)} ${when}).`;
 }
 
-/** A 0..1 rate as a whole percent, e.g. 0.667 -> "67%". */
+/** A 0..1 rate as a whole percent, e.g. 0.667 -> "67%"; "<1%" when some but under half a percent, as `percentOf`. */
 export function rate(r: number | null | undefined): string {
-  return `${Math.round((r ?? 0) * 100)}%`;
+  const p = Math.round((r ?? 0) * 100);
+  return p === 0 && (r ?? 0) > 0 ? "<1%" : `${p}%`;
+}
+
+/** The rank cell of a leaderboard row: "–" for someone with no points yet, who isn't really ranked. */
+export function rankLabel(rank: number, points: number): string {
+  return points > 0 ? String(rank) : "–";
 }
 
 /** part / whole as a whole percent, "-" when there is no whole, "<1%" when some but under half a percent. */
@@ -64,6 +70,31 @@ export function shortDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** Whether a reach object carries the counts on employees' own LinkedIn posts (absent from an older API). */
+export function hasPostCounts(r: DashboardReach | null | undefined): r is DashboardReach {
+  return !!r && (r.reactions !== undefined || r.comments !== undefined || r.reshares !== undefined);
+}
+
+/** A `YYYY-MM-DD` UTC day as "Dec 18" (no timezone shift), or "" when it isn't one. */
+export function utcDayShort(day: string | null | undefined): string {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
+
+/** An employee's post counts in one line: "12 reactions · 3 comments · 2 reshares · 840 views". */
+export function postCountsLine(p: PostEngagement): string {
+  return [
+    plural(p.reactions, "reaction", "reactions"),
+    plural(p.comments, "comment", "comments"),
+    plural(p.reshares, "reshare", "reshares"),
+    plural(p.impressions, "view", "views"),
+  ].join(" · ");
 }
 
 /** An ISO timestamp as "Oct 21" in the reader's timezone, or "" when it isn't a date. */

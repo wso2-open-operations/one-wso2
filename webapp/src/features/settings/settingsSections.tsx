@@ -18,6 +18,14 @@ import type { ReactNode } from "react";
 import { isPreviewEnabled } from "@config/previewFeatures";
 import { isAmplifyBackendConfigured } from "@config/apiConfig";
 import MyConnectionsSection from "@features/amplify/components/MyConnectionsSection";
+import AmplifySettingsSection, {
+  AMPLIFY_SETTINGS_SECTION_ID,
+  useAmplifySettingsVisible,
+} from "@features/amplify/components/AmplifySettingsSection";
+import { isAmplifyPhase3Enabled } from "@features/amplify/util/phase3";
+
+/** Which column of Settings a section sits in: the person's own settings, or an app's settings for its admins. */
+export type SettingsColumn = "personal" | "app";
 
 /** A block a feature adds to the Settings page. */
 export interface SettingsSection {
@@ -26,6 +34,14 @@ export interface SettingsSection {
   title: string;
   /** Hidden when false (feature flag off, backend not configured). */
   isAvailable: () => boolean;
+  /** Where it sits; "personal" when left out. "app" sections fill the right-hand column on wide screens. */
+  column?: SettingsColumn;
+  /**
+   * A hook that says whether this person may see it, e.g. from their grants. Called once per render of the section,
+   * so it may use other hooks. Left out: everyone who has the feature sees it. Presentation only; the backend still
+   * checks every call.
+   */
+  useVisible?: () => boolean;
   render: () => ReactNode;
 }
 
@@ -40,8 +56,19 @@ export const settingsSections: readonly SettingsSection[] = [
     isAvailable: () => isPreviewEnabled("amplify") && isAmplifyBackendConfigured(),
     render: () => <MyConnectionsSection />,
   },
+  {
+    id: AMPLIFY_SETTINGS_SECTION_ID,
+    title: "Amplify settings",
+    isAvailable: () => isAmplifyPhase3Enabled() && isAmplifyBackendConfigured(),
+    column: "app",
+    useVisible: useAmplifySettingsVisible,
+    render: () => <AmplifySettingsSection />,
+  },
 ];
 
-/** The sections to show right now. */
+/** The column a section sits in. */
+export const columnOf = (s: SettingsSection): SettingsColumn => s.column ?? "personal";
+
+/** The sections to show right now (before each one's own `useVisible`). */
 export const availableSettingsSections = (all: readonly SettingsSection[] = settingsSections): SettingsSection[] =>
   all.filter((s) => s.isAvailable());

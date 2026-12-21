@@ -72,7 +72,15 @@ function emptyStateMessage(lifecycleState: UmtLifecycleState | undefined): { sev
   }
 }
 
-export default function UmtTestingStep({ id, update }: { id: string; update: UmtUpdateSummary }) {
+export default function UmtTestingStep({
+  id,
+  update,
+  onDirtyChange,
+}: {
+  id: string;
+  update: UmtUpdateSummary;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const { showSuccess, showError } = useNotifications();
   const lifecycleState = umtLifecycleState(update.lifecycleState);
   const stagingTestResults = useUmtStagingTestResults(id, lifecycleState);
@@ -93,6 +101,12 @@ export default function UmtTestingStep({ id, update }: { id: string; update: Umt
     const timer = setTimeout(() => setNow(Date.now()), Math.min(...ends) - Date.now());
     return () => clearTimeout(timer);
   }, [retriggeredAt, now]);
+
+  const isDirty = Object.keys(drafts).length > 0;
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   if (stagingTestResults.isPending) {
     return (

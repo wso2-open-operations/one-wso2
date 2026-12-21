@@ -24,12 +24,9 @@ import MarketingOpsShell from "../../components/MarketingOpsShell";
 import { useIsacMe } from "../api/useIsac";
 import { isacErrorMessage } from "../lib/isacError";
 
-// The frame of every ISAC screen. Two gates, one inside the other:
-//
-//   1. MarketingOpsShell — the perspective's own ladder against the Marketing Ops
-//      backend. ISAC sits in that perspective, so someone Marketing Ops doesn't
-//      authorize is sent back to its landing like on any other Marketing Ops page.
-//   2. ISAC's own ladder against ISAC's backend, below:
+// The frame of every ISAC screen. ISAC is open to every employee, so it uses the
+// Marketing Ops frame without its access check, and only ISAC's own ladder
+// against ISAC's backend applies:
 //        backend URL not set → say which key is missing, make no requests
 //        /users/me in flight → spinner, never a premature answer
 //        /users/me failed    → an error with Retry, never "no access"
@@ -61,6 +58,7 @@ export default function IsacShell({
       subtitle={subtitle}
       hideHeader={hideHeader}
       wideSubtitle={wideSubtitle}
+      gated={false}
     >
       <IsacGate>{children}</IsacGate>
     </MarketingOpsShell>

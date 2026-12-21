@@ -50,8 +50,8 @@ interface DecisionOptions {
  * My Approvals and All Waiting and into Decided by Me. (An answer with no claim in it cannot seed anything, so then
  * the detail is invalidated too and the mutation waits for its refetch.)
  *
- * A refusal that means the claim is not what the drawer shows (409 `already_decided`, `claim_withdrawn` or
- * `state_conflict`, or a 404: it is no longer the reader's) has nothing to put in its place, and nor has a failure
+ * A refusal that means the claim is not what the drawer shows (409 `already_decided`, `claim_withdrawn`,
+ * `state_conflict` or `claimant_left`, or a 404: it is no longer the reader's) has nothing to put in its place, and nor has a failure
  * `isUnclear` calls possibly stored: the detail and the lists are marked stale, and the mutation settles once the
  * claim's own refetch has, so the drawer never shows a stale button after the dialog has closed. Any other failure,
  * including a refused reason and a failure to get the access token (nothing was sent, see `tokenBeforeSend`),

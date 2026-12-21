@@ -20,7 +20,7 @@ import { describe, expect, it, vi } from "vitest";
 import ControlHistoryTimeline from "./ControlHistoryTimeline";
 
 const { state } = vi.hoisted(() => ({
-  state: { trail: [] as unknown[] },
+  state: { trail: [] as unknown[], comments: [] as unknown[] },
 }));
 vi.mock("@features/security/grc/shim/useAuthApiClient", () => ({ useAuthApiClient: () => vi.fn() }));
 vi.mock("@features/security/grc/modules/audit/api/useGetTrail", () => ({
@@ -33,7 +33,7 @@ vi.mock("@features/security/grc/modules/audit/api/useGetPopulation", () => ({
   useGetPopulation: () => ({ data: undefined, isLoading: false, isError: false }),
 }));
 vi.mock("@features/security/grc/modules/audit/api/useComments", () => ({
-  useGetComments: () => ({ data: [], isLoading: false, isError: false }),
+  useGetComments: () => ({ data: state.comments, isLoading: false, isError: false }),
 }));
 
 function entry(details: object) {
@@ -79,5 +79,26 @@ describe("ControlHistoryTimeline DELETED entries", () => {
   it("treats an entry with no via as a control delete", () => {
     renderTimeline({ forced: true });
     expect(screen.getByText("Control deletion attempted")).toBeInTheDocument();
+  });
+});
+
+describe("ControlHistoryTimeline rejection reasons", () => {
+  it("shows a rejection reason once, keeping another author's identical comment", () => {
+    state.trail = [{
+      id: 5, action: "REJECTED", evidenceId: null, details: { comment: "Wrong file", to: "EVIDENCE_REJECTED" },
+      createdAt: "2026-01-01T10:00:00Z", createdBy: "bob", createdByName: "Bob",
+    }];
+    const c = (id: number, by: string, name: string, at: string) => ({
+      id, controlId: 2, parentCommentId: null, content: "Wrong file", isInternal: false,
+      createdBy: by, createdByName: name, createdAt: at,
+    });
+    state.comments = [c(1, "alice", "Alice", "2026-01-01T09:59:50Z"), c(2, "bob", "Bob", "2026-01-01T10:00:01Z")];
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ControlHistoryTimeline auditId={1} controlId={2} currentStatus="EVIDENCE_PENDING" requirementType="DESIGN" />
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByText("Wrong file")).toHaveLength(2); // Alice's comment + the rejection
+    state.comments = [];
   });
 });
