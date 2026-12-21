@@ -20,6 +20,7 @@ import { HttpError } from "@api/http";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Link, MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CcSupplierMapping, CcSupplierMappingInput, CcSupplierMappingPatch } from "./ccTypes";
 import { CC_SUPPLIER_WARNING } from "./ccUiText";
@@ -184,12 +185,21 @@ const { NotificationsProvider } = await import("@context/notifications/Notificat
 const { CcSupplierMappings } = await import("./CcSupplierMappings");
 
 let client = new QueryClient();
+/** The current path, to see whether a link click left the page. */
+function UrlProbe() {
+  return <div data-testid="url">{useLocation().pathname}</div>;
+}
+
 const tree = () => (
-  <QueryClientProvider client={client}>
-    <NotificationsProvider>
-      <CcSupplierMappings />
-    </NotificationsProvider>
-  </QueryClientProvider>
+  <MemoryRouter initialEntries={["/finance/cc/admin/supplier-names"]}>
+    <QueryClientProvider client={client}>
+      <NotificationsProvider>
+        <CcSupplierMappings />
+        <Link to="/finance/cc/admin/statement-upload">Statement Upload</Link>
+        <UrlProbe />
+      </NotificationsProvider>
+    </QueryClientProvider>
+  </MemoryRouter>
 );
 const show = () => render(tree());
 
@@ -278,6 +288,48 @@ describe("typing in a row", () => {
     expect(renders.supplierName).toBeLessThanOrEqual(3);
     expect(renders.activeSwitch).toBe(0);
     expect(renders.sorts).toBe(0);
+  });
+});
+
+describe("leaving with drafts", () => {
+  const elsewhere = () => screen.getByRole("link", { name: "Statement Upload" });
+
+  it("asks before leaving, and Keep Editing keeps the drafts", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(elsewhere());
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Discard Changes" })).getByRole("button", {
+      name: "Keep Editing",
+    }));
+
+    expect(screen.getByTestId("url")).toHaveTextContent("/finance/cc/admin/supplier-names");
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("Tailspin");
+  });
+
+  it("leaves once Discard is chosen", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(elsewhere());
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Discard" }));
+    expect(screen.getByTestId("url")).toHaveTextContent("/finance/cc/admin/statement-upload");
+  });
+
+  it("asks for a draft left by a failed save too", async () => {
+    server.failIds = [4];
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("0 saved, 1 failed")).toBeInTheDocument();
+    await userEvent.click(elsewhere());
+    expect(screen.getByRole("dialog", { name: "Discard Changes" })).toBeInTheDocument();
+  });
+
+  it("leaves without asking when there are no drafts", async () => {
+    show();
+    await userEvent.click(elsewhere());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("url")).toHaveTextContent("/finance/cc/admin/statement-upload");
   });
 });
 

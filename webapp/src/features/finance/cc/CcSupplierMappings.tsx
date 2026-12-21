@@ -18,6 +18,7 @@
 
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useNotifications } from "@context/notifications/NotificationsContext";
+import { useUnsavedGuard } from "@hooks/useUnsavedGuard";
 import { useIsMutating } from "@tanstack/react-query";
 import {
   Autocomplete,
@@ -126,6 +127,7 @@ export function CcSupplierMappings() {
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   const [drafts, setDrafts] = useState<CcSupplierDraft[]>([]);
+  const guard = useUnsavedGuard(drafts.length > 0);
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [confirmingSave, setConfirmingSave] = useState(false);
@@ -311,6 +313,7 @@ export function CcSupplierMappings() {
 
   return (
     <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      {guard.prompt}
       <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 2 }}>
         <TextField
           size="small"
