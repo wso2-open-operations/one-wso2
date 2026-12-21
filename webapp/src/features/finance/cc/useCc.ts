@@ -204,6 +204,8 @@ export function useCcSupplierMappings(enabled = true) {
         CC_SUPPLIER_MAPPING_REQUEST,
       ),
     staleTime: 30 * 1000,
+    // Fails offline instead of pausing, so a refresh never waits for the connection to return.
+    networkMode: "always",
     // Statement uploads add unconfigured mappings; the page picks them up without a reload.
     refetchOnMount: true,
     refetchOnWindowFocus: true,

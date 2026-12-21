@@ -386,6 +386,8 @@ export function useCcImportTaggingRules() {
 }
 
 // ---- supplier mappings -----------------------------------------------------
+//
+// These writes fail offline instead of pausing, so a save never waits for the connection to return.
 
 /** Refreshes the supplier mappings. */
 function invalidateMappings(qc: ReturnType<typeof useQueryClient>) {
@@ -421,6 +423,7 @@ export function useCcCreateSupplierMapping({ refresh = true }: SupplierMappingWr
   const qc = useQueryClient();
   return useMutation<CcSupplierMapping | null, Error, CcSupplierMappingInput>({
     mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
+    networkMode: "always",
     mutationFn: async (input) =>
       authedPost<CcSupplierMapping>(
         ccServiceUrls.supplierMappings,
@@ -442,6 +445,7 @@ export function useCcUpdateSupplierMapping({ refresh = true }: SupplierMappingWr
   const qc = useQueryClient();
   return useMutation<CcSupplierMapping | null, Error, { id: number; patch: CcSupplierMappingPatch }>({
     mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
+    networkMode: "always",
     mutationFn: async ({ id, patch }) =>
       authedPatch<CcSupplierMapping>(
         ccServiceUrls.supplierMapping(id),
@@ -460,8 +464,13 @@ export function useCcDeleteSupplierMapping() {
   const qc = useQueryClient();
   return useMutation<void, Error, number>({
     mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
+    networkMode: "always",
     mutationFn: async (id) =>
       authedDelete(ccServiceUrls.supplierMapping(id), await getAccessToken(), undefined, CC_SUPPLIER_MAPPING_REQUEST),
     onSuccess: () => invalidateMappings(qc),
+    // A delete that timed out may still have happened. Not awaited, so the error shows at once.
+    onError: () => {
+      void invalidateMappings(qc);
+    },
   });
 }

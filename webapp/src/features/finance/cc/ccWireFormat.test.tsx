@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { localIsoDateOffset } from "@utils/localDate";
 import type { ReactNode } from "react";
@@ -102,7 +102,8 @@ vi.mock("@api/http", () => ({
   authedDelete: (url: string, _token: string, _headers: unknown, options: Options) => {
     requests.push({ method: "DELETE", url });
     timeouts.set(`DELETE ${url}`, options?.timeoutMs);
-    return Promise.resolve(undefined);
+    const failure = responses.writeFailures.shift();
+    return failure ? Promise.reject(failure) : Promise.resolve(undefined);
   },
   fetchWithReauth: vi.fn(),
   HttpError: MockHttpError,
@@ -794,6 +795,31 @@ describe("the supplier mapping changes", () => {
     expect(invalidated()).toEqual([]);
     await act(() => result.current.refresh());
     expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  it("refreshes the mappings after a delete fails, since it may have happened", async () => {
+    responses.writeFailures = [new Error("The server did not answer within 10 seconds. Try again.")];
+    const { result, invalidated } = withClient(() => useCcDeleteSupplierMapping());
+    await act(() => result.current.mutateAsync(3).catch(() => undefined));
+    expect(invalidated()).toEqual(["mappings"]);
+  });
+
+  it("sends supplier mapping requests while offline instead of pausing them", async () => {
+    onlineManager.setOnline(false);
+    try {
+      const { result } = withClient(() => ({
+        mappings: useCcSupplierMappings(),
+        create: useCcCreateSupplierMapping(),
+        update: useCcUpdateSupplierMapping(),
+        remove: useCcDeleteSupplierMapping(),
+      }));
+      await act(() => result.current.create.mutateAsync(input));
+      await act(() => result.current.update.mutateAsync({ id: 3, patch: { active: false } }));
+      await act(() => result.current.remove.mutateAsync(3));
+      await waitFor(() => expect(result.current.mappings.isSuccess).toBe(true));
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it("refreshes only the mappings after deleting a mapping", async () => {
