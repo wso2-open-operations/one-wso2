@@ -50,7 +50,7 @@ const draft = (key: string, matchValue: string, supplierName: string, id?: numbe
 
 describe("tidySupplierText", () => {
   it("trims the text and collapses each run of whitespace into one space", () => {
-    expect(tidySupplierText("  UBER   *TRIP \t")).toBe("UBER *TRIP");
+    expect(tidySupplierText("  CONTOSO   *TRIP \t")).toBe("CONTOSO *TRIP");
   });
 });
 
@@ -58,7 +58,7 @@ describe("supplierDraftErrors", () => {
   const ok = { matchValue: null, supplierName: null };
 
   it("passes a filled-in draft", () => {
-    expect(supplierDraftErrors(draft("n1", "UBER", "Uber"), [], [])).toEqual(ok);
+    expect(supplierDraftErrors(draft("n1", "CONTOSO", "Contoso"), [], [])).toEqual(ok);
   });
 
   it("asks for a match value and a supplier name", () => {
@@ -78,87 +78,90 @@ describe("supplierDraftErrors", () => {
   });
 
   it("refuses another row's match value, ignoring case and extra spaces", () => {
-    const rows = [configured(1, "Apple.com", "Apple")];
-    expect(supplierDraftErrors(draft("n1", " APPLE.COM ", "Apple"), rows, []).matchValue).toBe(
+    const rows = [configured(1, "Fabrikam.com", "Fabrikam")];
+    expect(supplierDraftErrors(draft("n1", " FABRIKAM.COM ", "Fabrikam"), rows, []).matchValue).toBe(
       "Another row has this match value",
     );
   });
 
   it("refuses another draft's match value", () => {
-    const other = draft("n2", "zilliz,  inc.", "Zilliz");
-    expect(supplierDraftErrors(draft("n1", "ZILLIZ, INC.", "Zilliz"), [], [other]).matchValue).toBe(
+    const other = draft("n2", "northwind,  inc.", "Northwind");
+    expect(supplierDraftErrors(draft("n1", "NORTHWIND, INC.", "Northwind"), [], [other]).matchValue).toBe(
       "Another row has this match value",
     );
   });
 
   it("does not count the row a draft edits, or the draft itself", () => {
-    const rows = [unconfigured(4, "AMZN MKTP")];
-    const own = draft("4", "amzn mktp", "Amazon", 4);
+    const rows = [unconfigured(4, "TAILSPIN MKTP")];
+    const own = draft("4", "tailspin mktp", "Tailspin", 4);
     expect(supplierDraftErrors(own, rows, [own])).toEqual(ok);
   });
 
   it("compares with an edited row's new match value, not its stored one", () => {
-    const rows = [unconfigured(4, "AMZN")];
-    const edit = draft("4", "AMZN MKTP", "Amazon", 4);
-    expect(supplierDraftErrors(draft("n1", "AMZN", "Amazon"), rows, [edit])).toEqual(ok);
-    expect(supplierDraftErrors(draft("n1", "amzn mktp", "Amazon"), rows, [edit]).matchValue).toBe(
+    const rows = [unconfigured(4, "TAILSPIN")];
+    const edit = draft("4", "TAILSPIN MKTP", "Tailspin", 4);
+    expect(supplierDraftErrors(draft("n1", "TAILSPIN", "Tailspin"), rows, [edit])).toEqual(ok);
+    expect(supplierDraftErrors(draft("n1", "tailspin mktp", "Tailspin"), rows, [edit]).matchValue).toBe(
       "Another row has this match value",
     );
   });
 });
 
 describe("planSupplierSave", () => {
-  const rows = [unconfigured(4, "AMZN MKTP"), unconfigured(5, "ZILLIZ, INC.")];
+  const rows = [unconfigured(4, "TAILSPIN MKTP"), unconfigured(5, "NORTHWIND, INC.")];
 
   it("puts configurations before adds", () => {
-    const drafts = [draft("n1", "UBER", "Uber"), draft("4", "AMZN MKTP", "Amazon", 4)];
+    const drafts = [draft("n1", "CONTOSO", "Contoso"), draft("4", "TAILSPIN MKTP", "Tailspin", 4)];
     expect(planSupplierSave(rows, drafts).map((op) => op.kind)).toEqual(["configure", "add"]);
   });
 
   it("leaves out an untouched draft", () => {
-    expect(planSupplierSave(rows, [draft("5", "ZILLIZ, INC.", "", 5)])).toEqual([]);
+    expect(planSupplierSave(rows, [draft("5", "NORTHWIND, INC.", "", 5)])).toEqual([]);
   });
 
   it("sends the match value only when it changed", () => {
-    const ops = planSupplierSave(rows, [draft("4", "AMZN MKTP", "Amazon", 4), draft("5", "ZILLIZ", "Zilliz", 5)]);
+    const ops = planSupplierSave(rows, [
+      draft("4", "TAILSPIN MKTP", "Tailspin", 4),
+      draft("5", "NORTHWIND", "Northwind", 5),
+    ]);
     expect(ops).toEqual([
-      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon" } },
-      { kind: "configure", key: "5", id: 5, patch: { matchValue: "ZILLIZ", supplierName: "Zilliz" } },
+      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Tailspin" } },
+      { kind: "configure", key: "5", id: 5, patch: { matchValue: "NORTHWIND", supplierName: "Northwind" } },
     ]);
   });
 
   // The backend's not-found message then shows under the row, as for any failed row.
   it("still sends a draft whose row has gone, with both fields", () => {
-    expect(planSupplierSave(rows, [draft("9", "LYFT", "Lyft", 9)])).toEqual([
-      { kind: "configure", key: "9", id: 9, patch: { matchValue: "LYFT", supplierName: "Lyft" } },
+    expect(planSupplierSave(rows, [draft("9", "WINGTIP", "Wingtip", 9)])).toEqual([
+      { kind: "configure", key: "9", id: 9, patch: { matchValue: "WINGTIP", supplierName: "Wingtip" } },
     ]);
   });
 
   // The backend's locked message then shows under the row.
   it("still sends a draft whose row was configured elsewhere, even with the same name", () => {
-    const now = [configured(4, "AMZN MKTP", "Amazon")];
-    expect(planSupplierSave(now, [draft("4", "AMZN MKTP", "Amazon", 4)])).toEqual([
-      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon" } },
+    const now = [configured(4, "TAILSPIN MKTP", "Tailspin")];
+    expect(planSupplierSave(now, [draft("4", "TAILSPIN MKTP", "Tailspin", 4)])).toEqual([
+      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Tailspin" } },
     ]);
   });
 
   it("tidies the texts it sends", () => {
     const ops = planSupplierSave(rows, [
-      draft("4", " AMZN   MKTP ", "  Amazon  Marketplace ", 4),
-      draft("n1", "  UBER  *TRIP ", " Uber "),
+      draft("4", " TAILSPIN   MKTP ", "  Tailspin  Toys ", 4),
+      draft("n1", "  CONTOSO  *TRIP ", " Contoso "),
     ]);
     expect(ops).toEqual([
-      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon Marketplace" } },
-      { kind: "add", key: "n1", body: { matchValue: "UBER *TRIP", supplierName: "Uber" } },
+      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Tailspin Toys" } },
+      { kind: "add", key: "n1", body: { matchValue: "CONTOSO *TRIP", supplierName: "Contoso" } },
     ]);
   });
 });
 
 describe("runSupplierSave", () => {
   const ops: CcSupplierSaveOp[] = [
-    { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon" } },
-    { kind: "add", key: "n1", body: { matchValue: "UBER", supplierName: "Uber" } },
-    { kind: "add", key: "n2", body: { matchValue: "LYFT", supplierName: "Lyft" } },
+    { kind: "configure", key: "4", id: 4, patch: { supplierName: "Tailspin" } },
+    { kind: "add", key: "n1", body: { matchValue: "CONTOSO", supplierName: "Contoso" } },
+    { kind: "add", key: "n2", body: { matchValue: "WINGTIP", supplierName: "Wingtip" } },
   ];
 
   it("runs every op one at a time, past a failure, and reports each outcome", async () => {
@@ -182,10 +185,10 @@ describe("runSupplierSave", () => {
 
 describe("groupSupplierMappings", () => {
   const rows = [
-    configured(1, "UBER", "Uber"),
-    unconfigured(2, "zilliz, inc."),
-    configured(3, "apple.com", "Apple", false),
-    unconfigured(4, "AMZN MKTP"),
+    configured(1, "WINGTIP", "Wingtip"),
+    unconfigured(2, "TAILSPIN MKTP"),
+    configured(3, "fabrikam.com", "Fabrikam", false),
+    unconfigured(4, "northwind, inc."),
   ];
   const ids = (list: CcSupplierMapping[]) => list.map((r) => r.id);
 
@@ -198,14 +201,14 @@ describe("groupSupplierMappings", () => {
   });
 
   it("keeps the rows whose match value or supplier name holds the search, ignoring case", () => {
-    expect(ids(groupSupplierMappings(rows, { ...all, search: " Zilliz " }).unconfigured)).toEqual([2]);
-    const byName = groupSupplierMappings(rows, { ...all, search: "apple" });
+    expect(ids(groupSupplierMappings(rows, { ...all, search: " Northwind " }).unconfigured)).toEqual([4]);
+    const byName = groupSupplierMappings(rows, { ...all, search: "fabrikam" });
     expect(ids(byName.configured)).toEqual([3]);
     expect(byName.unconfigured).toEqual([]);
   });
 
   it("keeps the rows it is told to keep, whatever the search", () => {
-    const groups = groupSupplierMappings(rows, { ...all, search: "apple", keep: new Set([4]) });
+    const groups = groupSupplierMappings(rows, { ...all, search: "fabrikam", keep: new Set([4]) });
     expect(ids(groups.unconfigured)).toEqual([4]);
     expect(ids(groups.configured)).toEqual([3]);
   });

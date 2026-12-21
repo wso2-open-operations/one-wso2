@@ -664,7 +664,7 @@ describe("the autofill rule changes", () => {
 
 describe("the supplier mapping data", () => {
   it("asks for the supplier mappings, and returns them", async () => {
-    responses.mappings = [{ id: 3, matchValue: "UBER", supplierName: "Uber", active: true }];
+    responses.mappings = [{ id: 3, matchValue: "CONTOSO", supplierName: "Contoso", active: true }];
     const { result } = renderHook(() => useCcSupplierMappings(), { wrapper });
     await waitFor(() => expect(result.current.data).toEqual(responses.mappings));
     expect(requests).toEqual([{ method: "GET", url: "https://cc.test/supplier-mappings" }]);
@@ -678,7 +678,7 @@ describe("the supplier mapping data", () => {
 });
 
 describe("the supplier mapping changes", () => {
-  const input = { matchValue: "UBER", supplierName: "Uber" };
+  const input = { matchValue: "CONTOSO", supplierName: "Contoso" };
   const saved = { ...input, id: 3, active: true };
 
   // The keys the queries in useCc.ts use, for user `sub-1`.
@@ -717,9 +717,9 @@ describe("the supplier mapping changes", () => {
 
   it("configures a mapping with exactly the patch given, and resolves to it", async () => {
     const { result } = withClient(() => useCcUpdateSupplierMapping());
-    const mapping = await act(() => result.current.mutateAsync({ id: 3, patch: { supplierName: "Uber" } }));
+    const mapping = await act(() => result.current.mutateAsync({ id: 3, patch: { supplierName: "Contoso" } }));
     expect(requests).toEqual([
-      { method: "PATCH", url: "https://cc.test/supplier-mappings/3", body: { supplierName: "Uber" } },
+      { method: "PATCH", url: "https://cc.test/supplier-mappings/3", body: { supplierName: "Contoso" } },
     ]);
     expect(mapping).toEqual(saved);
   });
@@ -758,7 +758,7 @@ describe("the supplier mapping changes", () => {
       refresh: useCcRefreshSupplierMappings(),
     }));
     await act(() => result.current.create.mutateAsync(input));
-    await act(() => result.current.update.mutateAsync({ id: 3, patch: { supplierName: "Uber" } }));
+    await act(() => result.current.update.mutateAsync({ id: 3, patch: { supplierName: "Contoso" } }));
     expect(invalidated()).toEqual([]);
     await act(() => result.current.refresh());
     expect(invalidated()).toEqual(["mappings", "transactions"]);
