@@ -46,8 +46,8 @@ const state = {
   refreshes: 0,
   /** Whether a refresh brings in what the saves sent, as the backend would. Off, it only counts. */
   refreshApplies: false,
-  /** Whether a refresh never answers, as a stalled request wouldn't. */
-  refreshHangs: false,
+  /** Whether a refresh waits for `releaseRefresh`. */
+  refreshHeld: false,
   /** Whether the last refetch failed while the rows loaded earlier are still held. */
   refetchFails: false,
 };
@@ -59,6 +59,9 @@ const server = {
   hang: false,
   deleteFail: null as Error | null,
 };
+
+/** Answers a held refresh. */
+let releaseRefresh = () => {};
 
 const sent = {
   created: [] as CcSupplierMappingInput[],
@@ -72,7 +75,7 @@ const sent = {
  */
 function refreshMappings() {
   state.refreshes += 1;
-  if (state.refreshHangs) return new Promise<void>(() => {});
+  if (state.refreshHeld) return new Promise<void>((done) => (releaseRefresh = done));
   if (state.refreshApplies) {
     state.rows = state.rows.map((row) => {
       const next = { ...row };
@@ -227,7 +230,7 @@ beforeEach(() => {
   state.refetches = 0;
   state.refreshes = 0;
   state.refreshApplies = false;
-  state.refreshHangs = false;
+  state.refreshHeld = false;
   state.refetchFails = false;
   client = new QueryClient();
   server.failIds = [];
@@ -386,6 +389,68 @@ describe("the list's states", () => {
     expect(screen.getByText(/Couldn.t refresh the supplier mappings/)).toBeInTheDocument();
     await userEvent.click(button("Retry"));
     expect(state.refetches).toBe(1);
+  });
+
+  it("locks the rows until a refresh succeeds, but still lets the drafts be discarded", async () => {
+    const { rerender } = show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    state.refetchFails = true;
+    rerender(tree());
+
+    expect(nameField("TAILSPIN MKTP")).toBeDisabled();
+    expect(activeSwitch("CONTOSO.COM")).toBeDisabled();
+    expect(button("Delete mapping for NORTHWIND, INC.")).toBeDisabled();
+    expect(button("Add mapping")).toBeDisabled();
+    expect(button("Save")).toBeDisabled();
+    expect(button("Discard")).toBeEnabled();
+
+    state.refetchFails = false;
+    rerender(tree());
+    expect(nameField("TAILSPIN MKTP")).toBeEnabled();
+    expect(button("Save")).toBeEnabled();
+  });
+
+  it("closes the Save dialog when a refresh fails while it's open", async () => {
+    const { rerender } = show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Save"));
+    state.refetchFails = true;
+    rerender(tree());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent.updated).toEqual([]);
+  });
+
+  it("closes the delete dialog when a refresh fails while it's open", async () => {
+    const { rerender } = show();
+    await userEvent.click(button("Delete mapping for NORTHWIND, INC."));
+    state.refetchFails = true;
+    rerender(tree());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent.deleted).toEqual([]);
+  });
+
+  it("keeps the delete dialog open when a refresh fails while its delete runs", async () => {
+    server.hang = true;
+    const { rerender } = show();
+    await userEvent.click(button("Delete mapping for NORTHWIND, INC."));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    state.refetchFails = true;
+    rerender(tree());
+
+    expect(screen.getByRole("dialog", { name: "Delete mapping?" })).toBeInTheDocument();
+  });
+
+  it("closes the enable dialog when a refresh fails while it's open", async () => {
+    const { rerender } = show();
+    await turnOnShowInactive();
+    await userEvent.click(activeSwitch("fabrikam.com"));
+    state.refetchFails = true;
+    rerender(tree());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent.updated).toEqual([]);
   });
 
   it("offers Retry when the list fails to load", async () => {
@@ -556,23 +621,21 @@ describe("saving", () => {
     expect(nameField("TAILSPIN MKTP")).toHaveValue("");
   });
 
-  it("shows the result without waiting long for a refresh that doesn't answer", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      state.refreshHangs = true;
-      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-      show();
-      await user.type(nameField("TAILSPIN MKTP"), "Tailspin");
-      await user.click(button("Save"));
-      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
-      await act(() => vi.advanceTimersByTimeAsync(3000));
+  it("shows the result once the list has refreshed, so saved rows don't show their old values", async () => {
+    state.refreshHeld = true;
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Save"));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "Save" });
+    await userEvent.click(confirm);
 
-      expect(await screen.findByText("Supplier names saved")).toBeInTheDocument();
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(nameField("TAILSPIN MKTP")).toHaveValue("");
-    } finally {
-      vi.useRealTimers();
-    }
+    await waitFor(() => expect(state.refreshes).toBe(1));
+    expect(confirm).toBeDisabled();
+    expect(screen.queryByText("Supplier names saved")).not.toBeInTheDocument();
+    act(() => releaseRefresh());
+    expect(await screen.findByText("Supplier names saved")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("");
   });
 
   it("refreshes the list once, after the last row, whether the rows saved or failed", async () => {

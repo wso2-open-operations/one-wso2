@@ -27,6 +27,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // fired, returned 200 and was discarded passed 42 of them.
 
 const requests: { method: string; url: string; body?: unknown }[] = [];
+/** The `timeoutMs` each request was sent with, by method and URL. */
+const timeouts = new Map<string, number | undefined>();
+type Options = { timeoutMs?: number } | undefined;
 const responses = {
   cards: [] as unknown[],
   userInfo: {} as unknown,
@@ -61,8 +64,9 @@ const { MockHttpError } = vi.hoisted(() => ({
 }));
 
 vi.mock("@api/http", () => ({
-  authedGet: (url: string) => {
+  authedGet: (url: string, _token: string, _headers: unknown, options: Options) => {
     requests.push({ method: "GET", url });
+    timeouts.set(`GET ${url}`, options?.timeoutMs);
     if (url.endsWith("/user-info")) return Promise.resolve(responses.userInfo);
     if (url.endsWith("/tagging-rules")) return Promise.resolve(responses.rules);
     if (url.includes("/tagging-rules/")) return Promise.resolve(responses.rule);
@@ -72,8 +76,9 @@ vi.mock("@api/http", () => ({
     if (responses.cardsFail) return Promise.reject(new MockHttpError(403));
     return Promise.resolve(responses.cards);
   },
-  authedPost: (url: string, _token: string, body: unknown) => {
+  authedPost: (url: string, _token: string, body: unknown, _headers: unknown, options: Options) => {
     requests.push({ method: "POST", url, body });
+    timeouts.set(`POST ${url}`, options?.timeoutMs);
     if (url.includes("/supplier-mappings")) return Promise.resolve(responses.mapping);
     if (responses.writesAnswered-- <= 0) {
       return new Promise((resolve) => {
@@ -83,8 +88,9 @@ vi.mock("@api/http", () => ({
     const failure = responses.writeFailures.shift();
     return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
   },
-  authedPatch: (url: string, _token: string, body: unknown) => {
+  authedPatch: (url: string, _token: string, body: unknown, _headers: unknown, options: Options) => {
     requests.push({ method: "PATCH", url, body });
+    timeouts.set(`PATCH ${url}`, options?.timeoutMs);
     if (url.includes("/supplier-mappings")) return Promise.resolve(responses.mapping);
     const failure = responses.writeFailures.shift();
     return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
@@ -93,8 +99,9 @@ vi.mock("@api/http", () => ({
     requests.push({ method: "POST", url, body });
     return Promise.resolve("");
   },
-  authedDelete: (url: string) => {
+  authedDelete: (url: string, _token: string, _headers: unknown, options: Options) => {
     requests.push({ method: "DELETE", url });
+    timeouts.set(`DELETE ${url}`, options?.timeoutMs);
     return Promise.resolve(undefined);
   },
   fetchWithReauth: vi.fn(),
@@ -159,6 +166,7 @@ const closed = { id: 2, ccNumber: "2222", label: "Old", status: "Inactive" };
 
 beforeEach(() => {
   requests.length = 0;
+  timeouts.clear();
   responses.cards = [active, closed];
   responses.userInfo = {};
   responses.cardsFail = false;
@@ -741,6 +749,25 @@ describe("the supplier mapping changes", () => {
     const { result } = withClient(() => useCcDeleteSupplierMapping());
     await act(() => result.current.mutateAsync(3));
     expect(requests).toEqual([{ method: "DELETE", url: "https://cc.test/supplier-mappings/3" }]);
+  });
+
+  it("gives up on every supplier mapping request after 10 seconds", async () => {
+    const { result } = withClient(() => ({
+      mappings: useCcSupplierMappings(),
+      create: useCcCreateSupplierMapping(),
+      update: useCcUpdateSupplierMapping(),
+      remove: useCcDeleteSupplierMapping(),
+    }));
+    await act(() => result.current.create.mutateAsync(input));
+    await act(() => result.current.update.mutateAsync({ id: 3, patch: { active: false } }));
+    await act(() => result.current.remove.mutateAsync(3));
+    await waitFor(() => expect(timeouts.has("GET https://cc.test/supplier-mappings")).toBe(true));
+    expect(Object.fromEntries(timeouts)).toEqual({
+      "GET https://cc.test/supplier-mappings": 10_000,
+      "POST https://cc.test/supplier-mappings": 10_000,
+      "PATCH https://cc.test/supplier-mappings/3": 10_000,
+      "DELETE https://cc.test/supplier-mappings/3": 10_000,
+    });
   });
 
   // Adding or configuring a mapping renames the supplier on matching new transactions.

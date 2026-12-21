@@ -41,6 +41,7 @@ import type {
   CcTransactionUploadGroup,
 } from "./ccTypes";
 import { describeRuleError } from "./ccUiText";
+import { CC_SUPPLIER_MAPPING_REQUEST } from "./useCc";
 
 function invalidate(qc: ReturnType<typeof useQueryClient>) {
   return Promise.all([
@@ -421,7 +422,13 @@ export function useCcCreateSupplierMapping({ refresh = true }: SupplierMappingWr
   return useMutation<CcSupplierMapping | null, Error, CcSupplierMappingInput>({
     mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
     mutationFn: async (input) =>
-      authedPost<CcSupplierMapping>(ccServiceUrls.supplierMappings, await getAccessToken(), input),
+      authedPost<CcSupplierMapping>(
+        ccServiceUrls.supplierMappings,
+        await getAccessToken(),
+        input,
+        undefined,
+        CC_SUPPLIER_MAPPING_REQUEST,
+      ),
     onSuccess: refresh ? () => invalidateMappingsAndTransactions(qc) : undefined,
   });
 }
@@ -436,7 +443,13 @@ export function useCcUpdateSupplierMapping({ refresh = true }: SupplierMappingWr
   return useMutation<CcSupplierMapping | null, Error, { id: number; patch: CcSupplierMappingPatch }>({
     mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
     mutationFn: async ({ id, patch }) =>
-      authedPatch<CcSupplierMapping>(ccServiceUrls.supplierMapping(id), await getAccessToken(), patch),
+      authedPatch<CcSupplierMapping>(
+        ccServiceUrls.supplierMapping(id),
+        await getAccessToken(),
+        patch,
+        undefined,
+        CC_SUPPLIER_MAPPING_REQUEST,
+      ),
     onSuccess: refresh ? () => invalidateMappingsAndTransactions(qc) : undefined,
   });
 }
@@ -447,7 +460,8 @@ export function useCcDeleteSupplierMapping() {
   const qc = useQueryClient();
   return useMutation<void, Error, number>({
     mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
-    mutationFn: async (id) => authedDelete(ccServiceUrls.supplierMapping(id), await getAccessToken()),
+    mutationFn: async (id) =>
+      authedDelete(ccServiceUrls.supplierMapping(id), await getAccessToken(), undefined, CC_SUPPLIER_MAPPING_REQUEST),
     onSuccess: () => invalidateMappings(qc),
   });
 }

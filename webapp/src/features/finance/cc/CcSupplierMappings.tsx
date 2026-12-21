@@ -106,9 +106,6 @@ type SupplierField = "matchValue" | "supplierName";
 /** The list before the mappings load. Shared, so the rows keep their identity between renders. */
 const NO_MAPPINGS: CcSupplierMapping[] = [];
 
-/** The longest a save waits for the list to refresh before it shows its result. */
-const SAVE_REFRESH_WAIT_MS = 3000;
-
 /** The draft key of an unconfigured mapping's row. */
 const rowKey = (id: number) => `row-${id}`;
 
@@ -176,9 +173,13 @@ export function CcSupplierMappings() {
     const errors = errorsOf(d);
     return errors.matchValue !== null || errors.supplierName !== null;
   });
-  // A refresh while the Save dialog is open can make a draft invalid. The dialog then closes, so the field's problem
-  // is in view.
-  if (confirmingSave && hasErrors && !saving) setConfirmingSave(false);
+  // A failed refresh leaves rows that may be out of date, so nothing is sent from them until a refresh succeeds.
+  const refreshFailed = mappings.isError && Boolean(mappings.data);
+  const rowsLocked = saving || refreshFailed;
+  // A refresh while a dialog is open can make a draft invalid, or fail: the dialog closes so the problem is in view.
+  if (confirmingSave && (hasErrors || refreshFailed) && !saving) setConfirmingSave(false);
+  if (enabling && refreshFailed && !pendingIds.has(enabling.id)) setEnabling(null);
+  if (deleting && refreshFailed && !writing) setDeleting(null);
   const unconfiguredCount = newDrafts.length + orphanDrafts.length + groups.unconfigured.length;
   const nothingListed = unconfiguredCount === 0 && groups.configured.length === 0;
   // Whether the list is empty only because the mappings that match are turned off.
@@ -186,7 +187,7 @@ export function CcSupplierMappings() {
     nothingListed &&
     !showInactive &&
     groupSupplierMappings(sortedRows, { search, showInactive: true }).configured.length > 0;
-  const isPending = (id: number) => saving || pendingIds.has(id);
+  const isRowLocked = (id: number) => rowsLocked || pendingIds.has(id);
 
   const forgetFailure = (key: string) =>
     setFailed((f) => {
@@ -254,7 +255,7 @@ export function CcSupplierMappings() {
     matchValueError: shownError(draft, "matchValue"),
     supplierNameError: shownError(draft, "supplierName"),
     failure: failed[draft.key],
-    fieldsDisabled: saving,
+    fieldsDisabled: rowsLocked,
     savedSupplierNames,
     onEdit: editField,
     onLeave: touch,
@@ -263,16 +264,16 @@ export function CcSupplierMappings() {
   });
 
   const save = async () => {
-    // A refresh while the dialog is open can make a draft invalid, so it's checked again here.
-    if (savingRef.current || hasErrors) return;
+    // A refresh while the dialog is open can make a draft invalid, or fail, so both are checked again here.
+    if (savingRef.current || hasErrors || refreshFailed) return;
     savingRef.current = true;
     setSaving(true);
     // Promise chains, not try/finally: React Compiler skips a component with try/finally.
     const result = await runSupplierSave(planSupplierSave(rows, drafts), (op) =>
       op.kind === "add" ? create.mutateAsync(op.body) : configure.mutateAsync({ id: op.id, patch: op.patch }),
     )
-      // Waits for the list so saved rows don't flash their old values, but not for a refresh that doesn't answer.
-      .finally(() => Promise.race([refreshMappings(), new Promise((done) => setTimeout(done, SAVE_REFRESH_WAIT_MS))]))
+      // Waits for the list, so saved rows don't flash their old values.
+      .finally(refreshMappings)
       .finally(() => {
         savingRef.current = false;
         setSaving(false);
@@ -364,7 +365,7 @@ export function CcSupplierMappings() {
           size="small"
           startIcon={<PlusIcon size={14} />}
           onClick={addNew}
-          disabled={!mappings.data || saving}
+          disabled={!mappings.data || rowsLocked}
         >
           Add mapping
         </Button>
@@ -381,7 +382,7 @@ export function CcSupplierMappings() {
           variant="contained"
           size="small"
           onClick={() => setConfirmingSave(true)}
-          disabled={drafts.length === 0 || hasErrors || saving || writing}
+          disabled={drafts.length === 0 || hasErrors || rowsLocked || writing}
         >
           Save
         </Button>
@@ -488,7 +489,7 @@ export function CcSupplierMappings() {
                           statusColor="warning"
                           actionLabel={`Delete mapping for ${row.matchValue}`}
                           {...draftRowProps(draftOfRow(row))}
-                          actionDisabled={isPending(row.id)}
+                          actionDisabled={isRowLocked(row.id)}
                         />
                       ))}
                     </>
@@ -509,7 +510,7 @@ export function CcSupplierMappings() {
                       <ConfiguredRow
                         key={row.id}
                         row={row}
-                        pending={isPending(row.id)}
+                        switchDisabled={isRowLocked(row.id)}
                         onActiveChange={changeActive}
                       />
                     ))}
@@ -601,9 +602,7 @@ function DraftRow({
   supplierNameError: string | null;
   /** Why the row's last save failed. */
   failure: string | undefined;
-  /** Whether the fields are disabled, as they are while a save runs. */
   fieldsDisabled: boolean;
-  /** Whether the action is disabled: while a save runs, or while a request for the stored row runs. */
   actionDisabled: boolean;
   savedSupplierNames: string[];
   onEdit: (key: string, field: SupplierField, value: string, row?: CcSupplierMapping) => void;
@@ -670,12 +669,11 @@ function DraftRow({
 /** A configured mapping's read-only row, with its Active switch. */
 function ConfiguredRow({
   row,
-  pending,
+  switchDisabled,
   onActiveChange,
 }: {
   row: CcSupplierMapping;
-  /** Whether a request for this row is running. */
-  pending: boolean;
+  switchDisabled: boolean;
   onActiveChange: (row: CcSupplierMapping) => void;
 }) {
   return (
@@ -688,7 +686,7 @@ function ConfiguredRow({
             <Switch
               size="small"
               checked={row.active}
-              disabled={pending}
+              disabled={switchDisabled}
               onChange={() => onActiveChange(row)}
               slotProps={{ input: { "aria-label": `Active: ${row.matchValue}` } }}
             />
