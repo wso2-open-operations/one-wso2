@@ -37,6 +37,7 @@ import type {
   CcLeadTeamUnsubmittedSummary,
   CcProductAndBusinessUnitList,
   CcSubRegionList,
+  CcSupplierMapping,
   CcTaggingRule,
   CcTransaction,
   CcTransactionSummary,
@@ -172,6 +173,31 @@ export function useCcTaggingRule(id: number, enabled = true) {
     enabled: enabled && isSignedIn && configured && Boolean(userSub),
     queryFn: async () => authedGet<CcTaggingRule>(ccServiceUrls.taggingRule(id), await getAccessToken()),
     staleTime: 30 * 1000,
+    retry: financeRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+/**
+ * GET /supplier-mappings — every supplier mapping, in ID order. Finance only. Asked again, once stale, when a
+ * page using them opens or the tab regains focus.
+ *
+ * @param enabled - Whether to fetch. Off makes no request.
+ */
+export function useCcSupplierMappings(enabled = true) {
+  const { isSignedIn } = useAsgardeo();
+  const getAccessToken = useAccessToken();
+  const { state: subState, retry: retryIdentity } = useAsgardeoSub();
+  const userSub = subState.status === "ready" ? subState.sub : undefined;
+  const configured = isCcBackendConfigured();
+  const query = useQuery<CcSupplierMapping[]>({
+    queryKey: ["cc-supplier-mappings", userSub],
+    enabled: enabled && isSignedIn && configured && Boolean(userSub),
+    queryFn: async () => authedGet<CcSupplierMapping[]>(ccServiceUrls.supplierMappings, await getAccessToken()),
+    staleTime: 30 * 1000,
+    // Statement uploads add unconfigured mappings; the page picks them up without a reload.
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
     retry: financeRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);

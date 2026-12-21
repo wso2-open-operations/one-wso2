@@ -30,6 +30,9 @@ import { fileExtension, putBinaryFile } from "../util/financeReceipts";
 import { type CcRuleImportStep, ruleImportCounts } from "./ccTaggingRuleCsv";
 import type {
   CcAttachmentType,
+  CcSupplierMapping,
+  CcSupplierMappingInput,
+  CcSupplierMappingPatch,
   CcTaggingRule,
   CcTaggingRuleInput,
   CcTaggingRulePatch,
@@ -216,7 +219,8 @@ export function useCcUploadTransactions() {
       const accessToken = await getAccessToken();
       await authedPostText(ccServiceUrls.uploadTransactions(bankCode, fileName), accessToken, group);
     },
-    onSuccess: () => invalidate(qc),
+    // The backend adds an unconfigured supplier mapping for each new supplier.
+    onSuccess: () => Promise.all([invalidate(qc), invalidateMappings(qc)]),
   });
 }
 
@@ -372,5 +376,47 @@ export function useCcImportTaggingRules() {
     onSettled: () => {
       void invalidateRules(qc);
     },
+  });
+}
+
+/** Refreshes the supplier mappings. */
+function invalidateMappings(qc: ReturnType<typeof useQueryClient>) {
+  return qc.invalidateQueries({ queryKey: ["cc-supplier-mappings"] });
+}
+
+/** POST /supplier-mappings — adds an active mapping, and resolves to it. Renames matching new transactions. */
+export function useCcCreateSupplierMapping() {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<CcSupplierMapping | null, Error, CcSupplierMappingInput>({
+    mutationFn: async (input) =>
+      authedPost<CcSupplierMapping>(ccServiceUrls.supplierMappings, await getAccessToken(), input),
+    onSuccess: () =>
+      Promise.all([invalidateMappings(qc), qc.invalidateQueries({ queryKey: ["cc-transactions"] })]),
+  });
+}
+
+/**
+ * PATCH /supplier-mappings/{id} — configures an unconfigured mapping, or enables or disables a configured one, and
+ * resolves to the mapping. Configuring or enabling renames matching new transactions.
+ */
+export function useCcUpdateSupplierMapping() {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<CcSupplierMapping | null, Error, { id: number; patch: CcSupplierMappingPatch }>({
+    mutationFn: async ({ id, patch }) =>
+      authedPatch<CcSupplierMapping>(ccServiceUrls.supplierMapping(id), await getAccessToken(), patch),
+    onSuccess: () =>
+      Promise.all([invalidateMappings(qc), qc.invalidateQueries({ queryKey: ["cc-transactions"] })]),
+  });
+}
+
+/** DELETE /supplier-mappings/{id} — deletes an unconfigured mapping. */
+export function useCcDeleteSupplierMapping() {
+  const getAccessToken = useAccessToken();
+  const qc = useQueryClient();
+  return useMutation<void, Error, number>({
+    mutationFn: async (id) => authedDelete(ccServiceUrls.supplierMapping(id), await getAccessToken()),
+    onSuccess: () => invalidateMappings(qc),
   });
 }

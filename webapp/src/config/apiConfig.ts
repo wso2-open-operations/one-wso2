@@ -661,6 +661,9 @@ export const ccServiceUrls = {
   // Autofill rules: GET the caller's / POST one, and GET / PATCH / DELETE one.
   taggingRules: `${ccBackendUrl}/tagging-rules`,
   taggingRule: (id: number) => `${ccBackendUrl}/tagging-rules/${id}`,
+  // Supplier mappings: GET all / POST one, and PATCH / DELETE one.
+  supplierMappings: `${ccBackendUrl}/supplier-mappings`,
+  supplierMapping: (id: number) => `${ccBackendUrl}/supplier-mappings/${id}`,
   // GET base64 attachment / DELETE it.
   attachment: (id: number, attachmentType: string) =>
     `${ccBackendUrl}/transactions/${id}/attachments?attachmentType=${encodeURIComponent(attachmentType)}`,

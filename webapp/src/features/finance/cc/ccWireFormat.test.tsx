@@ -41,6 +41,8 @@ const responses = {
   answerHeldWrite: () => {},
   /** The access token a request is sent with. */
   token: () => Promise.resolve("token"),
+  mappings: [] as unknown[],
+  mapping: {} as unknown,
 };
 
 // A 4xx, which `financeRetry` doesn't retry, so a failure shows at once.
@@ -62,11 +64,13 @@ vi.mock("@api/http", () => ({
     if (url.endsWith("/user-info")) return Promise.resolve(responses.userInfo);
     if (url.endsWith("/tagging-rules")) return Promise.resolve(responses.rules);
     if (url.includes("/tagging-rules/")) return Promise.resolve(responses.rule);
+    if (url.endsWith("/supplier-mappings")) return Promise.resolve(responses.mappings);
     if (responses.cardsFail) return Promise.reject(new MockHttpError(403));
     return Promise.resolve(responses.cards);
   },
   authedPost: (url: string, _token: string, body: unknown) => {
     requests.push({ method: "POST", url, body });
+    if (url.includes("/supplier-mappings")) return Promise.resolve(responses.mapping);
     if (responses.writesAnswered-- <= 0) {
       return new Promise((resolve) => {
         responses.answerHeldWrite = () => resolve(responses.rule);
@@ -77,8 +81,13 @@ vi.mock("@api/http", () => ({
   },
   authedPatch: (url: string, _token: string, body: unknown) => {
     requests.push({ method: "PATCH", url, body });
+    if (url.includes("/supplier-mappings")) return Promise.resolve(responses.mapping);
     const failure = responses.writeFailures.shift();
     return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
+  },
+  authedPostText: (url: string, _token: string, body: unknown) => {
+    requests.push({ method: "POST", url, body });
+    return Promise.resolve("");
   },
   authedDelete: (url: string) => {
     requests.push({ method: "DELETE", url });
@@ -104,6 +113,9 @@ vi.mock("@config/apiConfig", () => ({
     jobNumberDetails: (j: string) => `https://cc.test/travels/${encodeURIComponent(j)}`,
     taggingRules: "https://cc.test/tagging-rules",
     taggingRule: (id: number) => `https://cc.test/tagging-rules/${id}`,
+    supplierMappings: "https://cc.test/supplier-mappings",
+    supplierMapping: (id: number) => `https://cc.test/supplier-mappings/${id}`,
+    uploadTransactions: (bank: string, file: string) => `https://cc.test/transactions/upload/${bank}/${file}`,
     transactionSummary: "https://cc.test/transactions/new-transaction-summary",
     submittedByCategory: "https://cc.test/transactions/submitted-transaction-summary",
     cardHolderCompliance: "https://cc.test/transactions/card-holder-compliance-summary",
@@ -119,9 +131,18 @@ const {
   useCcOwnCards,
   useCcTaggingRules,
   useCcTaggingRule,
+  useCcSupplierMappings,
 } = await import("./useCc");
-const { useCcCreateTaggingRule, useCcUpdateTaggingRule, useCcDeleteTaggingRule, useCcImportTaggingRules } =
-  await import("./useCcMutations");
+const {
+  useCcCreateTaggingRule,
+  useCcUpdateTaggingRule,
+  useCcDeleteTaggingRule,
+  useCcImportTaggingRules,
+  useCcCreateSupplierMapping,
+  useCcUpdateSupplierMapping,
+  useCcDeleteSupplierMapping,
+  useCcUploadTransactions,
+} = await import("./useCcMutations");
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -141,6 +162,8 @@ beforeEach(() => {
   responses.writeFailures = [];
   responses.writesAnswered = Number.POSITIVE_INFINITY;
   responses.token = () => Promise.resolve("token");
+  responses.mappings = [];
+  responses.mapping = {};
 });
 
 // creditCard.ts:57-62 keeps only active cards unless asked otherwise. The flag
@@ -635,5 +658,109 @@ describe("the autofill rule changes", () => {
       [2, 3],
       [3, 3],
     ]);
+  });
+});
+
+describe("the supplier mapping data", () => {
+  it("asks for the supplier mappings, and returns them", async () => {
+    responses.mappings = [{ id: 3, matchValue: "UBER", supplierName: "Uber", active: true }];
+    const { result } = renderHook(() => useCcSupplierMappings(), { wrapper });
+    await waitFor(() => expect(result.current.data).toEqual(responses.mappings));
+    expect(requests).toEqual([{ method: "GET", url: "https://cc.test/supplier-mappings" }]);
+  });
+
+  it("does not ask for them while disabled", async () => {
+    renderHook(() => useCcSupplierMappings(false), { wrapper });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(0);
+  });
+});
+
+describe("the supplier mapping changes", () => {
+  const input = { matchValue: "UBER", supplierName: "Uber" };
+  const saved = { ...input, id: 3, active: true };
+
+  // The keys the queries in useCc.ts use, for user `sub-1`.
+  const cached = {
+    mappings: ["cc-supplier-mappings", "sub-1"],
+    transactions: ["cc-transactions", "sub-1", "2026-01-01", "2026-01-08", false],
+    rules: ["cc-tagging-rules", "sub-1"],
+  };
+
+  /** Renders a hook against a client holding every cached query, and reports which were invalidated. */
+  function withClient<T>(hook: () => T) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    for (const key of Object.values(cached)) client.setQueryData(key, {});
+    const { result } = renderHook(hook, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    const invalidated = () =>
+      Object.entries(cached)
+        .filter(([, key]) => client.getQueryState(key)?.isInvalidated)
+        .map(([name]) => name);
+    return { result, invalidated };
+  }
+
+  beforeEach(() => {
+    responses.mapping = saved;
+  });
+
+  it("adds a mapping with the body given, and resolves to it", async () => {
+    const { result } = withClient(() => useCcCreateSupplierMapping());
+    const mapping = await act(() => result.current.mutateAsync(input));
+    expect(requests).toEqual([{ method: "POST", url: "https://cc.test/supplier-mappings", body: input }]);
+    expect(mapping).toEqual(saved);
+  });
+
+  it("configures a mapping with exactly the patch given, and resolves to it", async () => {
+    const { result } = withClient(() => useCcUpdateSupplierMapping());
+    const mapping = await act(() => result.current.mutateAsync({ id: 3, patch: { supplierName: "Uber" } }));
+    expect(requests).toEqual([
+      { method: "PATCH", url: "https://cc.test/supplier-mappings/3", body: { supplierName: "Uber" } },
+    ]);
+    expect(mapping).toEqual(saved);
+  });
+
+  it("enables or disables a mapping with exactly the patch given", async () => {
+    const { result } = withClient(() => useCcUpdateSupplierMapping());
+    await act(() => result.current.mutateAsync({ id: 3, patch: { active: false } }));
+    expect(requests).toEqual([
+      { method: "PATCH", url: "https://cc.test/supplier-mappings/3", body: { active: false } },
+    ]);
+  });
+
+  it("deletes a mapping by its ID", async () => {
+    const { result } = withClient(() => useCcDeleteSupplierMapping());
+    await act(() => result.current.mutateAsync(3));
+    expect(requests).toEqual([{ method: "DELETE", url: "https://cc.test/supplier-mappings/3" }]);
+  });
+
+  // Adding or configuring a mapping renames the supplier on matching new transactions.
+  it("refreshes the mappings and transactions after adding a mapping", async () => {
+    const { result, invalidated } = withClient(() => useCcCreateSupplierMapping());
+    await act(() => result.current.mutateAsync(input));
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  it("refreshes the mappings and transactions after changing a mapping", async () => {
+    const { result, invalidated } = withClient(() => useCcUpdateSupplierMapping());
+    await act(() => result.current.mutateAsync({ id: 3, patch: { active: true } }));
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  it("refreshes only the mappings after deleting a mapping", async () => {
+    const { result, invalidated } = withClient(() => useCcDeleteSupplierMapping());
+    await act(() => result.current.mutateAsync(3));
+    expect(invalidated()).toEqual(["mappings"]);
+  });
+
+  // Saving a statement adds an unconfigured mapping for each new supplier.
+  it("refreshes the mappings after a statement is saved", async () => {
+    const { result, invalidated } = withClient(() => useCcUploadTransactions());
+    const group = { newItems: [], duplicateItems: [], invalidItems: [] };
+    await act(() => result.current.mutateAsync({ bankCode: "amex", fileName: "statement.csv", group }));
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
   });
 });

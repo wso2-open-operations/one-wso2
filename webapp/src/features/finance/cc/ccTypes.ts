@@ -181,6 +181,33 @@ export type CcTaggingRuleInput = Pick<
 /** The body that changes a rule: only the fields that changed, with `null` clearing one. */
 export type CcTaggingRulePatch = Partial<CcTaggingRuleInput>;
 
+// ---- supplier mappings -----------------------------------------------------
+
+/** Maps statement supplier text that contains `matchValue` to a standard supplier name. */
+export interface CcSupplierMapping {
+  /** The mapping's ID. */
+  id: number;
+  /** The text a statement's supplier must contain, ignoring case. */
+  matchValue: string;
+  /** The standard supplier name. `null` until Finance configures the mapping. */
+  supplierName: string | null;
+  /** Whether the mapping is applied. Only a mapping with a supplier name can be. */
+  active: boolean;
+}
+
+/** The body that adds a mapping. The backend adds it as active. */
+export interface CcSupplierMappingInput {
+  /** The text a statement's supplier must contain, ignoring case. */
+  matchValue: string;
+  /** The standard supplier name. */
+  supplierName: string;
+}
+
+/** The body that configures an unconfigured mapping, or enables or disables a configured one. */
+export type CcSupplierMappingPatch =
+  | { matchValue?: string; supplierName: string; active?: never }
+  | { active: boolean; matchValue?: never; supplierName?: never };
+
 // ---- menu / configuration data --------------------------------------------
 
 export interface CcExpenseTypeList {
