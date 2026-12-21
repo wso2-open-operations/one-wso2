@@ -220,8 +220,12 @@ export function useCcUploadTransactions() {
       const accessToken = await getAccessToken();
       await authedPostText(ccServiceUrls.uploadTransactions(bankCode, fileName), accessToken, group);
     },
-    // The backend adds an unconfigured supplier mapping for each new supplier.
-    onSuccess: () => Promise.all([invalidate(qc), invalidateMappings(qc)]),
+    // The backend adds an unconfigured supplier mapping for each new supplier. That refresh isn't awaited, so a slow
+    // mapping read doesn't hold back the statement's own result.
+    onSuccess: () => {
+      void invalidateMappings(qc);
+      return invalidate(qc);
+    },
   });
 }
 

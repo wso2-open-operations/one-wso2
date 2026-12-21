@@ -19,8 +19,8 @@
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { isCcBackendConfigured } from "@config/apiConfig";
 import { FINANCE_EYEBROW } from "@constants/financeApps";
+import FinanceShell from "@features/finance/components/FinanceShell";
 import { Alert, Skeleton } from "@wso2/oxygen-ui";
-import FinanceShell from "../../components/FinanceShell";
 import CcAdminTabs from "../CcAdminTabs";
 import { CcSupplierMappings } from "../CcSupplierMappings";
 import { ccHasAccess } from "../ccTypes";

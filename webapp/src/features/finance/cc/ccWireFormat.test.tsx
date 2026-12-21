@@ -43,6 +43,8 @@ const responses = {
   token: () => Promise.resolve("token"),
   mappings: [] as unknown[],
   mapping: {} as unknown,
+  /** Set to leave every GET of the supplier mappings unanswered. */
+  holdMappings: false,
 };
 
 // A 4xx, which `financeRetry` doesn't retry, so a failure shows at once.
@@ -64,7 +66,9 @@ vi.mock("@api/http", () => ({
     if (url.endsWith("/user-info")) return Promise.resolve(responses.userInfo);
     if (url.endsWith("/tagging-rules")) return Promise.resolve(responses.rules);
     if (url.includes("/tagging-rules/")) return Promise.resolve(responses.rule);
-    if (url.endsWith("/supplier-mappings")) return Promise.resolve(responses.mappings);
+    if (url.endsWith("/supplier-mappings")) {
+      return responses.holdMappings ? new Promise(() => {}) : Promise.resolve(responses.mappings);
+    }
     if (responses.cardsFail) return Promise.reject(new MockHttpError(403));
     return Promise.resolve(responses.cards);
   },
@@ -165,6 +169,7 @@ beforeEach(() => {
   responses.token = () => Promise.resolve("token");
   responses.mappings = [];
   responses.mapping = {};
+  responses.holdMappings = false;
 });
 
 // creditCard.ts:57-62 keeps only active cards unless asked otherwise. The flag
@@ -776,5 +781,14 @@ describe("the supplier mapping changes", () => {
     const group = { newItems: [], duplicateItems: [], invalidItems: [] };
     await act(() => result.current.mutateAsync({ bankCode: "amex", fileName: "statement.csv", group }));
     expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  // The Admin tabs keep the mappings query active, so the refresh refetches it.
+  it("answers a saved statement without waiting for the mappings to load again", async () => {
+    const { result } = withClient(() => ({ mappings: useCcSupplierMappings(), upload: useCcUploadTransactions() }));
+    responses.holdMappings = true;
+    const group = { newItems: [], duplicateItems: [], invalidItems: [] };
+    await act(() => result.current.upload.mutateAsync({ bankCode: "amex", fileName: "statement.csv", group }));
+    expect(requests.filter((r) => r.url.endsWith("/supplier-mappings"))).not.toEqual([]);
   });
 });

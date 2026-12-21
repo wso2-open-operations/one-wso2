@@ -42,7 +42,7 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { PlusIcon, SearchIcon, TrashIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
-import { Fragment, type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { ClaimGroupHeading, useCollapsedGroups } from "../approvals/ClaimGroupHeading";
 import { StatusChip } from "../components/FinanceChips";
 import { describeError } from "../util/financeError";
@@ -150,7 +150,8 @@ export function CcSupplierMappings() {
   // shows why, and so they can be removed.
   const unconfiguredIds = new Set(rows.filter(isMappingUnconfigured).map((r) => r.id));
   const orphanDrafts = drafts.filter((d) => d.id !== undefined && !unconfiguredIds.has(d.id));
-  const savedSupplierNames = supplierNameOptions(rows);
+  // Every draft row gets this list, so it's built once per list rather than with each keystroke's state.
+  const savedSupplierNames = useMemo(() => supplierNameOptions(rows), [rows]);
   const draftsByKey = new Map(drafts.map((d) => [d.key, d]));
   /** An unconfigured row's draft, or its stored values while it has none. */
   const draftOfRow = (row: CcSupplierMapping): CcSupplierDraft =>
@@ -170,6 +171,9 @@ export function CcSupplierMappings() {
     const errors = errorsOf(d);
     return errors.matchValue !== null || errors.supplierName !== null;
   });
+  // A refresh while the Save dialog is open can make a draft invalid. The dialog then closes, so the field's problem
+  // is in view.
+  if (confirmingSave && hasErrors && !saving) setConfirmingSave(false);
   const unconfiguredCount = newDrafts.length + orphanDrafts.length + groups.unconfigured.length;
   const nothingListed = unconfiguredCount === 0 && groups.configured.length === 0;
   // Whether the list is empty only because the mappings that match are turned off.
@@ -234,8 +238,28 @@ export function CcSupplierMappings() {
     return error && (draft[field].trim() !== "" || touched.has(`${draft.key}:${field}`)) ? error : null;
   };
 
+  /** Edits a field of any draft row: through its stored row when it has one, so an unchanged row drops its draft. */
+  const editField = (key: string, field: SupplierField, value: string, row?: CcSupplierMapping) =>
+    row ? editRow(row, field, value) : editDraft(key, field, value);
+
+  /** The values, problems and handlers every draft row gets, whatever kind it is. */
+  const draftRowProps = (draft: CcSupplierDraft) => ({
+    matchValue: draft.matchValue,
+    supplierName: draft.supplierName,
+    matchValueError: shownError(draft, "matchValue"),
+    supplierNameError: shownError(draft, "supplierName"),
+    failure: failed[draft.key],
+    fieldsDisabled: saving,
+    savedSupplierNames,
+    onEdit: editField,
+    onLeave: touch,
+    onDelete: setDeleting,
+    onRemove: removeDraft,
+  });
+
   const save = async () => {
-    if (savingRef.current) return;
+    // A refresh while the dialog is open can make a draft invalid, so it's checked again here.
+    if (savingRef.current || hasErrors) return;
     savingRef.current = true;
     setSaving(true);
     // Promise chains, not try/finally: React Compiler skips a component with try/finally.
@@ -274,7 +298,11 @@ export function CcSupplierMappings() {
       toggleActive({ id: row.id, patch: { active } })
         .then(
           () => showSuccess(active ? CC_SUPPLIER_SNACK.enabled : CC_SUPPLIER_SNACK.disabled),
-          (error) => showError(describeError(error)),
+          (error) => {
+            showError(describeError(error));
+            // The change may have landed even though no answer came back.
+            void refreshMappings();
+          },
         )
         .finally(() => {
           if (active) setEnabling(null);
@@ -406,109 +434,45 @@ export function CcSupplierMappings() {
                   {!isCollapsed("unconfigured") && (
                     <>
                       {newDrafts.map((d) => (
-                        <Fragment key={d.key}>
-                          <TableRow sx={WARNING_ACCENT}>
-                            <TableCell sx={DRAFT_CELL}>
-                              <DraftField
-                                label="New match value"
-                                value={d.matchValue}
-                                error={shownError(d, "matchValue")}
-                                disabled={saving}
-                                onChange={(v) => editDraft(d.key, "matchValue", v)}
-                                onBlur={() => touch(d.key, "matchValue")}
-                              />
-                            </TableCell>
-                            <TableCell sx={DRAFT_CELL}>
-                              <SupplierNameField
-                                options={savedSupplierNames}
-                                label="New supplier name"
-                                value={d.supplierName}
-                                error={shownError(d, "supplierName")}
-                                disabled={saving}
-                                onChange={(v) => editDraft(d.key, "supplierName", v)}
-                                onBlur={() => touch(d.key, "supplierName")}
-                              />
-                            </TableCell>
-                            <TableCell sx={DRAFT_CELL}>
-                              <BesideField>
-                                <StatusChip label="New" color="info" />
-                              </BesideField>
-                            </TableCell>
-                            <TableCell sx={DRAFT_CELL} align="right">
-                              <RowAction
-                                title="Remove"
-                                label="Remove new mapping"
-                                disabled={saving}
-                                onClick={() => removeDraft(d.key)}
-                                icon={<XIcon size={16} />}
-                              />
-                            </TableCell>
-                          </TableRow>
-                          <FailureRow message={failed[d.key]} />
-                        </Fragment>
+                        <DraftRow
+                          key={d.key}
+                          draftKey={d.key}
+                          matchValueLabel="New match value"
+                          supplierNameLabel="New supplier name"
+                          statusLabel="New"
+                          statusColor="info"
+                          actionLabel="Remove new mapping"
+                          {...draftRowProps(d)}
+                          actionDisabled={saving}
+                        />
                       ))}
                       {orphanDrafts.map((d) => (
-                        <Fragment key={d.key}>
-                          <TableRow sx={WARNING_ACCENT}>
-                            <TableCell sx={DRAFT_CELL}>
-                              <DraftField
-                                label={`Match value for mapping ${d.id}`}
-                                value={d.matchValue}
-                                error={shownError(d, "matchValue")}
-                                disabled={saving}
-                                onChange={(v) => editDraft(d.key, "matchValue", v)}
-                                onBlur={() => touch(d.key, "matchValue")}
-                              />
-                            </TableCell>
-                            <TableCell sx={DRAFT_CELL}>
-                              <SupplierNameField
-                                options={savedSupplierNames}
-                                label={`Supplier name for mapping ${d.id}`}
-                                value={d.supplierName}
-                                error={shownError(d, "supplierName")}
-                                disabled={saving}
-                                onChange={(v) => editDraft(d.key, "supplierName", v)}
-                                onBlur={() => touch(d.key, "supplierName")}
-                              />
-                            </TableCell>
-                            <TableCell sx={DRAFT_CELL}>
-                              <BesideField>
-                                <StatusChip label="Changed elsewhere" color="warning" />
-                              </BesideField>
-                            </TableCell>
-                            <TableCell sx={DRAFT_CELL} align="right">
-                              <RowAction
-                                title="Remove"
-                                label={`Remove draft for mapping ${d.id}`}
-                                disabled={saving}
-                                onClick={() => removeDraft(d.key)}
-                                icon={<XIcon size={16} />}
-                              />
-                            </TableCell>
-                          </TableRow>
-                          <FailureRow message={failed[d.key]} />
-                        </Fragment>
+                        <DraftRow
+                          key={d.key}
+                          draftKey={d.key}
+                          matchValueLabel={`Match value for mapping ${d.id}`}
+                          supplierNameLabel={`Supplier name for mapping ${d.id}`}
+                          statusLabel="Changed elsewhere"
+                          statusColor="warning"
+                          actionLabel={`Remove draft for mapping ${d.id}`}
+                          {...draftRowProps(d)}
+                          actionDisabled={saving}
+                        />
                       ))}
-                      {groups.unconfigured.map((row) => {
-                        const draft = draftOfRow(row);
-                        return (
-                          <UnconfiguredRow
-                            key={row.id}
-                            row={row}
-                            matchValue={draft.matchValue}
-                            supplierName={draft.supplierName}
-                            matchValueError={shownError(draft, "matchValue")}
-                            supplierNameError={shownError(draft, "supplierName")}
-                            failure={failed[draft.key]}
-                            fieldsDisabled={saving}
-                            deleteDisabled={isPending(row.id)}
-                            savedSupplierNames={savedSupplierNames}
-                            onEdit={editRow}
-                            onLeave={touch}
-                            onDelete={setDeleting}
-                          />
-                        );
-                      })}
+                      {groups.unconfigured.map((row) => (
+                        <DraftRow
+                          key={row.id}
+                          draftKey={rowKey(row.id)}
+                          row={row}
+                          matchValueLabel={`Match value for ${row.matchValue}`}
+                          supplierNameLabel={`Supplier name for ${row.matchValue}`}
+                          statusLabel="No name"
+                          statusColor="warning"
+                          actionLabel={`Delete mapping for ${row.matchValue}`}
+                          {...draftRowProps(draftOfRow(row))}
+                          actionDisabled={isPending(row.id)}
+                        />
+                      ))}
                     </>
                   )}
                 </>
@@ -570,24 +534,45 @@ export function CcSupplierMappings() {
 }
 
 /**
- * An unconfigured mapping's editable row, with its failure under it. Its props are values and stable callbacks, so
- * typing in one row doesn't re-render the others.
+ * A draft row, with its failure under it: an unconfigured mapping (`row` set, deleted through its action), a new
+ * mapping, or a draft whose row changed elsewhere (both removed through their action). Its props are values and stable
+ * callbacks, so typing in one row doesn't re-render the others.
  */
-function UnconfiguredRow({
+function DraftRow({
+  draftKey,
   row,
+  matchValueLabel,
+  supplierNameLabel,
+  statusLabel,
+  statusColor,
+  actionLabel,
   matchValue,
   supplierName,
   matchValueError,
   supplierNameError,
   failure,
   fieldsDisabled,
-  deleteDisabled,
+  actionDisabled,
   savedSupplierNames,
   onEdit,
   onLeave,
   onDelete,
+  onRemove,
 }: {
-  row: CcSupplierMapping;
+  /** The draft's key, which the handlers are called with. */
+  draftKey: string;
+  /** The unconfigured mapping the row edits. Unset for a new mapping, or a draft whose row changed elsewhere. */
+  row?: CcSupplierMapping;
+  /** The match value field's accessible name. */
+  matchValueLabel: string;
+  /** The supplier name field's accessible name. */
+  supplierNameLabel: string;
+  /** The status chip's text. */
+  statusLabel: string;
+  /** The status chip's colour. */
+  statusColor: "info" | "warning";
+  /** The action button's accessible name. */
+  actionLabel: string;
   /** The draft's match value, or the stored one while there's no draft. */
   matchValue: string;
   /** The draft's supplier name, or blank while there's no draft. */
@@ -598,52 +583,65 @@ function UnconfiguredRow({
   supplierNameError: string | null;
   /** Why the row's last save failed. */
   failure: string | undefined;
+  /** Whether the fields are disabled, as they are while a save runs. */
   fieldsDisabled: boolean;
-  deleteDisabled: boolean;
+  /** Whether the action is disabled: while a save runs, or while a request for the stored row runs. */
+  actionDisabled: boolean;
   savedSupplierNames: string[];
-  onEdit: (row: CcSupplierMapping, field: SupplierField, value: string) => void;
+  onEdit: (key: string, field: SupplierField, value: string, row?: CcSupplierMapping) => void;
   onLeave: (key: string, field: SupplierField) => void;
   onDelete: (row: CcSupplierMapping) => void;
+  /** Drops a draft that has no stored row. */
+  onRemove: (key: string) => void;
 }) {
-  const key = rowKey(row.id);
   return (
     <>
       <TableRow sx={WARNING_ACCENT}>
         <TableCell sx={DRAFT_CELL}>
           <DraftField
-            label={`Match value for ${row.matchValue}`}
+            label={matchValueLabel}
             value={matchValue}
             error={matchValueError}
             disabled={fieldsDisabled}
-            onChange={(v) => onEdit(row, "matchValue", v)}
-            onBlur={() => onLeave(key, "matchValue")}
+            onChange={(v) => onEdit(draftKey, "matchValue", v, row)}
+            onBlur={() => onLeave(draftKey, "matchValue")}
           />
         </TableCell>
         <TableCell sx={DRAFT_CELL}>
           <SupplierNameField
             options={savedSupplierNames}
-            label={`Supplier name for ${row.matchValue}`}
+            label={supplierNameLabel}
             value={supplierName}
             error={supplierNameError}
             disabled={fieldsDisabled}
-            onChange={(v) => onEdit(row, "supplierName", v)}
-            onBlur={() => onLeave(key, "supplierName")}
+            onChange={(v) => onEdit(draftKey, "supplierName", v, row)}
+            onBlur={() => onLeave(draftKey, "supplierName")}
           />
         </TableCell>
         <TableCell sx={DRAFT_CELL}>
           <BesideField>
-            <StatusChip label="No name" color="warning" />
+            <StatusChip label={statusLabel} color={statusColor} />
           </BesideField>
         </TableCell>
         <TableCell sx={DRAFT_CELL} align="right">
-          <RowAction
-            title="Delete"
-            label={`Delete mapping for ${row.matchValue}`}
-            color="error"
-            disabled={deleteDisabled}
-            onClick={() => onDelete(row)}
-            icon={<TrashIcon size={16} />}
-          />
+          {row ? (
+            <RowAction
+              title="Delete"
+              label={actionLabel}
+              color="error"
+              disabled={actionDisabled}
+              onClick={() => onDelete(row)}
+              icon={<TrashIcon size={16} />}
+            />
+          ) : (
+            <RowAction
+              title="Remove"
+              label={actionLabel}
+              disabled={actionDisabled}
+              onClick={() => onRemove(draftKey)}
+              icon={<XIcon size={16} />}
+            />
+          )}
         </TableCell>
       </TableRow>
       <FailureRow message={failure} />

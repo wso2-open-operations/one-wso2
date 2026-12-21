@@ -43,6 +43,8 @@ const state = {
   fails: false,
   refetches: 0,
   refreshes: 0,
+  /** Whether a refresh brings in what the saves sent, as the backend would. Off, it only counts. */
+  refreshApplies: false,
 };
 
 /** What the mocked backend does: which requests fail, and whether requests never finish. */
@@ -58,6 +60,36 @@ const sent = {
   updated: [] as { id: number; patch: CcSupplierMappingPatch }[],
   deleted: [] as number[],
 };
+
+/**
+ * The mocked list refresh: one function, as the real hook's is, so it doesn't re-render every row. With
+ * `refreshApplies`, the rows take on every write that didn't fail.
+ */
+function refreshMappings() {
+  state.refreshes += 1;
+  if (state.refreshApplies) {
+    state.rows = state.rows.map((row) => {
+      const next = { ...row };
+      for (const { id, patch } of sent.updated) {
+        if (id !== row.id || server.failIds.includes(id)) continue;
+        if (patch.active !== undefined) next.active = patch.active;
+        else {
+          next.matchValue = patch.matchValue ?? next.matchValue;
+          next.supplierName = patch.supplierName;
+          next.active = true;
+        }
+      }
+      return next;
+    });
+    const stored = new Set(state.rows.map((r) => r.matchValue));
+    const added = sent.created.filter(
+      (c) => !server.failMatchValues.includes(c.matchValue) && !stored.has(c.matchValue),
+    );
+    const newRows = added.map((c, i) => configured(900 + state.rows.length + i, c.matchValue, c.supplierName));
+    state.rows = [...state.rows, ...newRows];
+  }
+  return Promise.resolve();
+}
 
 const conflict = (message: string) =>
   new HttpError("https://cc.test/supplier-mappings", 409, JSON.stringify({ message }));
@@ -144,10 +176,7 @@ vi.mock("./useCcMutations", async () => {
           return server.deleteFail ? Promise.reject(server.deleteFail) : answer(false);
         },
       }),
-    useCcRefreshSupplierMappings: () => () => {
-      state.refreshes += 1;
-      return Promise.resolve();
-    },
+    useCcRefreshSupplierMappings: () => refreshMappings,
   };
 });
 
@@ -182,6 +211,7 @@ beforeEach(() => {
   state.fails = false;
   state.refetches = 0;
   state.refreshes = 0;
+  state.refreshApplies = false;
   client = new QueryClient();
   server.failIds = [];
   server.failMatchValues = [];
@@ -466,6 +496,56 @@ describe("saving", () => {
     expect(state.refreshes).toBe(1);
   });
 
+  it("moves saved rows into Mappings once the list refreshes, and keeps a failed row's draft in place", async () => {
+    state.refreshApplies = true;
+    server.failIds = [2];
+    const { rerender } = show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.type(nameField("NORTHWIND, INC."), "Northwind");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("1 saved, 1 failed")).toBeInTheDocument();
+    rerender(tree());
+
+    expect(screen.queryByLabelText("Supplier name for TAILSPIN MKTP")).not.toBeInTheDocument();
+    expect(screen.getByText("Tailspin")).toBeInTheDocument();
+    expect(nameField("NORTHWIND, INC.")).toHaveValue("Northwind");
+    expect(screen.getByText("A mapping with this match value already exists.")).toBeInTheDocument();
+    expect(screen.queryByText("Changed elsewhere")).not.toBeInTheDocument();
+  });
+
+  it("keeps a failed new row and its reason, while the configured row saves", async () => {
+    server.failMatchValues = ["WINGTIP"];
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Add mapping"));
+    await userEvent.type(screen.getByLabelText("New match value"), "WINGTIP");
+    await userEvent.type(screen.getByLabelText("New supplier name"), "Wingtip");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("1 saved, 1 failed")).toBeInTheDocument();
+    expect(screen.getByLabelText("New match value")).toHaveValue("WINGTIP");
+    expect(screen.getByText("A mapping with this match value already exists.")).toBeInTheDocument();
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("");
+  });
+
+  it("closes the Save dialog once a refresh makes a draft invalid, so the problem is in view", async () => {
+    const { rerender } = show();
+    await userEvent.click(button("Add mapping"));
+    await userEvent.type(screen.getByLabelText("New match value"), "WINGTIP");
+    await userEvent.type(screen.getByLabelText("New supplier name"), "Wingtip");
+    await userEvent.click(button("Save"));
+    expect(screen.getByRole("dialog", { name: "Save supplier names?" })).toBeInTheDocument();
+    state.rows = [...state.rows, configured(9, "WINGTIP", "Wingtip")];
+    rerender(tree());
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByText("Another row has this match value")).toBeInTheDocument();
+    expect(button("Save")).toBeDisabled();
+    expect(sent.created).toEqual([]);
+  });
+
   it("disables Save while an Active switch's request runs", async () => {
     server.hang = true;
     show();
@@ -563,6 +643,17 @@ describe("the Active switch", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(sent.updated).toEqual([{ id: 1, patch: { active: false } }]);
     expect(await screen.findByText("Mapping disabled")).toBeInTheDocument();
+  });
+
+  // The change may have landed even though no answer came back, so the lists are refreshed.
+  it("says why enabling failed, and refreshes the list", async () => {
+    server.failIds = [3];
+    show();
+    await turnOnShowInactive();
+    await userEvent.click(activeSwitch("fabrikam.com"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Enable" }));
+    expect(await screen.findByText("A mapping with this match value already exists.")).toBeInTheDocument();
+    expect(state.refreshes).toBe(1);
   });
 
   it("asks before enabling a mapping", async () => {
