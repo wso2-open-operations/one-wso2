@@ -22,6 +22,7 @@ import { FINANCE_EYEBROW } from "@constants/financeApps";
 import { Alert, Skeleton } from "@wso2/oxygen-ui";
 import FinanceShell from "../../components/FinanceShell";
 import CcAdminTabs from "../CcAdminTabs";
+import { CcSupplierMappings } from "../CcSupplierMappings";
 import { ccHasAccess } from "../ccTypes";
 import { useCcUserInfo } from "../useCc";
 
@@ -37,6 +38,7 @@ export default function CcSupplierNamesPage() {
       subtitle="Map the supplier text on card statements to standard supplier names."
       configured={isCcBackendConfigured()}
       configKey="ONE_WSO2_CC_EXPENSES_BACKEND_URL"
+      fill
     >
       {isFinance && <CcAdminTabs />}
 
@@ -52,7 +54,9 @@ export default function CcSupplierNamesPage() {
         </ErrorNotice>
       ) : !isFinance ? (
         <Alert severity="info">Supplier names are limited to finance approvers.</Alert>
-      ) : null}
+      ) : (
+        <CcSupplierMappings />
+      )}
     </FinanceShell>
   );
 }

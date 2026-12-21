@@ -141,6 +141,7 @@ const {
   useCcCreateSupplierMapping,
   useCcUpdateSupplierMapping,
   useCcDeleteSupplierMapping,
+  useCcRefreshSupplierMappings,
   useCcUploadTransactions,
 } = await import("./useCcMutations");
 
@@ -747,6 +748,19 @@ describe("the supplier mapping changes", () => {
   it("refreshes the mappings and transactions after changing a mapping", async () => {
     const { result, invalidated } = withClient(() => useCcUpdateSupplierMapping());
     await act(() => result.current.mutateAsync({ id: 3, patch: { active: true } }));
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  it("leaves the lists alone when told not to refresh, for a bulk save to refresh once at its end", async () => {
+    const { result, invalidated } = withClient(() => ({
+      create: useCcCreateSupplierMapping({ refresh: false }),
+      update: useCcUpdateSupplierMapping({ refresh: false }),
+      refresh: useCcRefreshSupplierMappings(),
+    }));
+    await act(() => result.current.create.mutateAsync(input));
+    await act(() => result.current.update.mutateAsync({ id: 3, patch: { supplierName: "Uber" } }));
+    expect(invalidated()).toEqual([]);
+    await act(() => result.current.refresh());
     expect(invalidated()).toEqual(["mappings", "transactions"]);
   });
 

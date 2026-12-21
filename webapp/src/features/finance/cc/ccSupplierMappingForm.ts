@@ -97,7 +97,7 @@ export function planSupplierSave(rows: CcSupplierMapping[], drafts: CcSupplierDr
     }
     const row = rows.find((r) => r.id === draft.id);
     const matchChanged = matchValue !== row?.matchValue;
-    if (row && !matchChanged && supplierName === (row.supplierName ?? "")) continue;
+    if (row?.supplierName === null && !matchChanged && supplierName === "") continue;
     configures.push({
       kind: "configure",
       key: draft.key,
@@ -129,19 +129,33 @@ export async function runSupplierSave(
   return { saved, failed };
 }
 
-/** Rows matching the search in either field, split by whether they have a name, each sorted by match value. */
+/** How the mapping list is narrowed. */
+export interface CcSupplierListView {
+  /** Matched in either field, ignoring case and surrounding spaces. */
+  search: string;
+  /** Whether configured mappings that are turned off are listed. Unconfigured ones are always listed. */
+  showInactive: boolean;
+  /** Rows listed whatever the search, such as those with a draft. */
+  keep?: ReadonlySet<number>;
+}
+
+/** The rows the view lists, split by whether they have a name, each sorted by match value. */
 export function groupSupplierMappings(
   rows: CcSupplierMapping[],
-  search: string,
+  { search, showInactive, keep = new Set() }: CcSupplierListView,
 ): { unconfigured: CcSupplierMapping[]; configured: CcSupplierMapping[] } {
   const term = tidySupplierText(search).toLowerCase();
   const matches = rows
     .filter(
-      (r) => !term || r.matchValue.toLowerCase().includes(term) || (r.supplierName ?? "").toLowerCase().includes(term),
+      (r) =>
+        !term ||
+        keep.has(r.id) ||
+        r.matchValue.toLowerCase().includes(term) ||
+        (r.supplierName ?? "").toLowerCase().includes(term),
     )
     .sort((a, b) => a.matchValue.localeCompare(b.matchValue, undefined, { sensitivity: "base" }));
   return {
     unconfigured: matches.filter((r) => r.supplierName === null),
-    configured: matches.filter((r) => r.supplierName !== null),
+    configured: matches.filter((r) => r.supplierName !== null && (showInactive || r.active)),
   };
 }

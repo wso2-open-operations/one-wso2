@@ -134,6 +134,14 @@ describe("planSupplierSave", () => {
     ]);
   });
 
+  // The backend's locked message then shows under the row.
+  it("still sends a draft whose row was configured elsewhere, even with the same name", () => {
+    const now = [configured(4, "AMZN MKTP", "Amazon")];
+    expect(planSupplierSave(now, [draft("4", "AMZN MKTP", "Amazon", 4)])).toEqual([
+      { kind: "configure", key: "4", id: 4, patch: { supplierName: "Amazon" } },
+    ]);
+  });
+
   it("tidies the texts it sends", () => {
     const ops = planSupplierSave(rows, [
       draft("4", " AMZN   MKTP ", "  Amazon  Marketplace ", 4),
@@ -181,16 +189,30 @@ describe("groupSupplierMappings", () => {
   ];
   const ids = (list: CcSupplierMapping[]) => list.map((r) => r.id);
 
+  const all = { search: "", showInactive: true };
+
   it("splits the rows by whether they have a name, each sorted by match value", () => {
-    const groups = groupSupplierMappings(rows, "");
+    const groups = groupSupplierMappings(rows, all);
     expect(ids(groups.unconfigured)).toEqual([4, 2]);
     expect(ids(groups.configured)).toEqual([3, 1]);
   });
 
   it("keeps the rows whose match value or supplier name holds the search, ignoring case", () => {
-    expect(ids(groupSupplierMappings(rows, " Zilliz ").unconfigured)).toEqual([2]);
-    const byName = groupSupplierMappings(rows, "apple");
+    expect(ids(groupSupplierMappings(rows, { ...all, search: " Zilliz " }).unconfigured)).toEqual([2]);
+    const byName = groupSupplierMappings(rows, { ...all, search: "apple" });
     expect(ids(byName.configured)).toEqual([3]);
     expect(byName.unconfigured).toEqual([]);
+  });
+
+  it("keeps the rows it is told to keep, whatever the search", () => {
+    const groups = groupSupplierMappings(rows, { ...all, search: "apple", keep: new Set([4]) });
+    expect(ids(groups.unconfigured)).toEqual([4]);
+    expect(ids(groups.configured)).toEqual([3]);
+  });
+
+  it("leaves out turned-off configured mappings unless asked, but never unconfigured ones", () => {
+    const groups = groupSupplierMappings(rows, { ...all, showInactive: false });
+    expect(ids(groups.configured)).toEqual([1]);
+    expect(ids(groups.unconfigured)).toEqual([4, 2]);
   });
 });

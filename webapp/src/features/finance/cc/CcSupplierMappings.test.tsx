@@ -1,0 +1,522 @@
+/**
+ * Copyright (c) 2026, WSO2 LLC. (https://www.wso2.com).
+ *
+ * WSO2 LLC. licenses this file to you under the Apache License,
+ * Version 2.0 (the "License"); you may not use this file except
+ * in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied. See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+import { HttpError } from "@api/http";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { CcSupplierMapping, CcSupplierMappingInput, CcSupplierMappingPatch } from "./ccTypes";
+import { CC_SUPPLIER_WARNING } from "./ccUiText";
+
+const unconfigured = (id: number, matchValue: string): CcSupplierMapping => ({
+  id,
+  matchValue,
+  supplierName: null,
+  active: false,
+});
+const configured = (id: number, matchValue: string, supplierName: string, active = true): CcSupplierMapping => ({
+  id,
+  matchValue,
+  supplierName,
+  active,
+});
+
+const state = {
+  rows: [] as CcSupplierMapping[],
+  loading: false,
+  fails: false,
+  refetches: 0,
+  refreshes: 0,
+};
+
+/** What the mocked backend does: which requests fail, and whether requests never finish. */
+const server = {
+  failIds: [] as number[],
+  failMatchValues: [] as string[],
+  hang: false,
+  deleteFail: null as Error | null,
+};
+
+const sent = {
+  created: [] as CcSupplierMappingInput[],
+  updated: [] as { id: number; patch: CcSupplierMappingPatch }[],
+  deleted: [] as number[],
+};
+
+const conflict = (message: string) =>
+  new HttpError("https://cc.test/supplier-mappings", 409, JSON.stringify({ message }));
+
+/** Settles as the mocked backend says: never, with a 409, or with nothing. */
+const answer = (fails: boolean) =>
+  server.hang
+    ? new Promise<null>(() => {})
+    : fails
+      ? Promise.reject(conflict("A mapping with this match value already exists."))
+      : Promise.resolve(null);
+
+vi.mock("./useCc", () => ({
+  useCcSupplierMappings: () => ({
+    data: state.loading || state.fails ? undefined : state.rows,
+    isLoading: state.loading,
+    isError: state.fails,
+    isFetching: false,
+    error: state.fails ? new Error("Error retrieving the supplier mappings.") : null,
+    refetch: () => {
+      state.refetches += 1;
+    },
+  }),
+}));
+
+// Real mutations around a mocked backend, so `useIsMutating` sees every write in flight.
+vi.mock("./useCcMutations", async () => {
+  const { useMutation } = await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
+  const { CC_SUPPLIER_MAPPING_MUTATION_KEY: mutationKey } =
+    await vi.importActual<typeof import("./useCcMutations")>("./useCcMutations");
+  return {
+    CC_SUPPLIER_MAPPING_MUTATION_KEY: mutationKey,
+    useCcCreateSupplierMapping: () =>
+      useMutation({
+        mutationKey,
+        mutationFn: (body: CcSupplierMappingInput) => {
+          sent.created.push(body);
+          return answer(server.failMatchValues.includes(body.matchValue));
+        },
+      }),
+    useCcUpdateSupplierMapping: () =>
+      useMutation({
+        mutationKey,
+        mutationFn: (vars: { id: number; patch: CcSupplierMappingPatch }) => {
+          sent.updated.push(vars);
+          return answer(server.failIds.includes(vars.id));
+        },
+      }),
+    useCcDeleteSupplierMapping: () =>
+      useMutation({
+        mutationKey,
+        mutationFn: (id: number) => {
+          sent.deleted.push(id);
+          return server.deleteFail ? Promise.reject(server.deleteFail) : answer(false);
+        },
+      }),
+    useCcRefreshSupplierMappings: () => () => {
+      state.refreshes += 1;
+      return Promise.resolve();
+    },
+  };
+});
+
+const { NotificationsProvider } = await import("@context/notifications/NotificationsContext");
+const { CcSupplierMappings } = await import("./CcSupplierMappings");
+
+let client = new QueryClient();
+const tree = () => (
+  <QueryClientProvider client={client}>
+    <NotificationsProvider>
+      <CcSupplierMappings />
+    </NotificationsProvider>
+  </QueryClientProvider>
+);
+const show = () => render(tree());
+
+const button = (name: string) => screen.getByRole("button", { name });
+const nameField = (matchValue: string) => screen.getByLabelText(`Supplier name for ${matchValue}`);
+const activeSwitch = (matchValue: string) => screen.getByLabelText(`Active: ${matchValue}`);
+const turnOnShowInactive = () => userEvent.click(screen.getByLabelText("Show inactive"));
+/** The text of each group heading, top to bottom. */
+const headings = () => screen.queryAllByRole("button", { expanded: true }).map((b) => b.textContent);
+
+beforeEach(() => {
+  state.rows = [
+    configured(1, "CONTOSO.COM", "Contoso"),
+    unconfigured(2, "NORTHWIND, INC."),
+    configured(3, "fabrikam.com", "Fabrikam", false),
+    unconfigured(4, "TAILSPIN MKTP"),
+  ];
+  state.loading = false;
+  state.fails = false;
+  state.refetches = 0;
+  state.refreshes = 0;
+  client = new QueryClient();
+  server.failIds = [];
+  server.failMatchValues = [];
+  server.hang = false;
+  server.deleteFail = null;
+  sent.created.length = 0;
+  sent.updated.length = 0;
+  sent.deleted.length = 0;
+});
+
+describe("the mapping groups", () => {
+  it("lists rows without a name under Unconfigured mappings, and the rest under Mappings", async () => {
+    show();
+    await turnOnShowInactive();
+    expect(headings()).toEqual(["Unconfigured mappings · 2 · needs a supplier name", "Mappings · 2"]);
+    expect(nameField("TAILSPIN MKTP")).toBeInTheDocument();
+    expect(nameField("NORTHWIND, INC.")).toBeInTheDocument();
+    expect(screen.getByText("Contoso")).toBeInTheDocument();
+    expect(screen.getByText("Fabrikam")).toBeInTheDocument();
+  });
+
+  it("narrows both groups to the rows the search matches", async () => {
+    show();
+    await userEvent.type(screen.getByLabelText("Search mappings"), "northwind");
+    expect(headings()).toEqual(["Unconfigured mappings · 1 · needs a supplier name"]);
+
+    await userEvent.clear(screen.getByLabelText("Search mappings"));
+    await userEvent.type(screen.getByLabelText("Search mappings"), "contoso");
+    expect(headings()).toEqual(["Mappings · 1"]);
+  });
+
+  it("keeps a row with a draft in sight whatever the search", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.type(screen.getByLabelText("Search mappings"), "contoso");
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("Tailspin");
+    expect(screen.queryByLabelText("Supplier name for NORTHWIND, INC.")).not.toBeInTheDocument();
+    expect(screen.getByText("Contoso")).toBeInTheDocument();
+  });
+
+  it("shows a configured row read-only, with no delete action", () => {
+    show();
+    expect(screen.queryByLabelText("Supplier name for CONTOSO.COM")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Match value for CONTOSO.COM")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete mapping for CONTOSO.COM" })).not.toBeInTheDocument();
+    expect(button("Delete mapping for TAILSPIN MKTP")).toBeInTheDocument();
+  });
+});
+
+describe("Show inactive", () => {
+  it("is off at first, which hides turned-off mappings but never unconfigured ones", async () => {
+    show();
+    expect(headings()).toEqual(["Unconfigured mappings · 2 · needs a supplier name", "Mappings · 1"]);
+    expect(screen.queryByText("Fabrikam")).not.toBeInTheDocument();
+
+    await turnOnShowInactive();
+    expect(screen.getByText("Fabrikam")).toBeInTheDocument();
+  });
+
+  it("is offered when only inactive mappings match the search", async () => {
+    show();
+    await userEvent.type(screen.getByLabelText("Search mappings"), "fabrikam");
+    expect(screen.getByText("Only inactive mappings match.")).toBeInTheDocument();
+
+    await userEvent.click(button("Show inactive"));
+    expect(screen.getByText("Fabrikam")).toBeInTheDocument();
+    expect(screen.getByLabelText("Show inactive")).toBeChecked();
+  });
+
+  it("says nothing matches when no mapping does, inactive or not", async () => {
+    show();
+    await userEvent.type(screen.getByLabelText("Search mappings"), "nothing like it");
+    expect(screen.getByText("No mappings match.")).toBeInTheDocument();
+  });
+});
+
+describe("the list's states", () => {
+  it("shows a skeleton while loading, and offers no Add mapping yet", () => {
+    state.loading = true;
+    show();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(button("Add mapping")).toBeDisabled();
+  });
+
+  it("offers Retry when the list fails to load", async () => {
+    state.fails = true;
+    show();
+    await userEvent.click(button("Retry"));
+    expect(state.refetches).toBe(1);
+  });
+
+  it("says where mappings come from when there are none", () => {
+    state.rows = [];
+    show();
+    expect(
+      screen.getByText("No supplier mappings yet. They appear here after a statement upload."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("editing", () => {
+  it("enables Save and Discard once a row has a name, and disables them when it's cleared", async () => {
+    show();
+    expect(button("Save")).toBeDisabled();
+    expect(button("Discard")).toBeDisabled();
+
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    expect(button("Save")).toBeEnabled();
+    expect(button("Discard")).toBeEnabled();
+
+    await userEvent.clear(nameField("TAILSPIN MKTP"));
+    expect(button("Save")).toBeDisabled();
+  });
+
+  it("keeps Save disabled while a row's match value repeats another's", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    const match = screen.getByLabelText("Match value for TAILSPIN MKTP");
+    await userEvent.clear(match);
+    await userEvent.type(match, "contoso.com");
+    expect(screen.getByText("Another row has this match value")).toBeInTheDocument();
+    expect(button("Save")).toBeDisabled();
+  });
+
+  it("puts a new row at the top of Unconfigured mappings, and removes it", async () => {
+    show();
+    await userEvent.click(button("Add mapping"));
+    expect(headings()[0]).toBe("Unconfigured mappings · 3 · needs a supplier name");
+    expect(screen.getByLabelText("New match value")).toBeInTheDocument();
+
+    await userEvent.click(button("Remove new mapping"));
+    expect(screen.queryByLabelText("New match value")).not.toBeInTheDocument();
+    expect(button("Save")).toBeDisabled();
+  });
+
+  it("opens Unconfigured mappings when a row is added while it's folded", async () => {
+    show();
+    await userEvent.click(screen.getByRole("button", { name: /Unconfigured mappings/ }));
+    expect(screen.queryByLabelText("Supplier name for TAILSPIN MKTP")).not.toBeInTheDocument();
+
+    await userEvent.click(button("Add mapping"));
+    expect(screen.getByLabelText("New match value")).toBeInTheDocument();
+  });
+
+  it("drops every draft on Discard", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Discard"));
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("");
+    expect(button("Save")).toBeDisabled();
+  });
+});
+
+describe("saving", () => {
+  it("warns first, and Cancel sends nothing", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Save"));
+
+    const dialog = screen.getByRole("dialog", { name: "Save supplier names?" });
+    expect(dialog).toHaveTextContent(CC_SUPPLIER_WARNING.save);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(sent.updated).toEqual([]);
+    expect(sent.created).toEqual([]);
+  });
+
+  it("configures rows and adds new ones on confirm, then clears the drafts", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Add mapping"));
+    await userEvent.type(screen.getByLabelText("New match value"), "WINGTIP");
+    await userEvent.type(screen.getByLabelText("New supplier name"), "Wingtip");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Supplier names saved")).toBeInTheDocument();
+    expect(sent.updated).toEqual([{ id: 4, patch: { supplierName: "Tailspin" } }]);
+    expect(sent.created).toEqual([{ matchValue: "WINGTIP", supplierName: "Wingtip" }]);
+    expect(screen.queryByLabelText("New match value")).not.toBeInTheDocument();
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("");
+  });
+
+  it("refreshes the list once, after the last row, whether the rows saved or failed", async () => {
+    server.failIds = [2];
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.type(nameField("NORTHWIND, INC."), "Northwind");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("1 saved, 1 failed")).toBeInTheDocument();
+    expect(state.refreshes).toBe(1);
+  });
+
+  it("disables Save while an Active switch's request runs", async () => {
+    server.hang = true;
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    expect(button("Save")).toBeEnabled();
+    await userEvent.click(activeSwitch("CONTOSO.COM"));
+    await waitFor(() => expect(button("Save")).toBeDisabled());
+  });
+
+  it("disables Save while a delete runs", async () => {
+    server.hang = true;
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Delete mapping for NORTHWIND, INC."));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save", hidden: true })).toBeDisabled());
+  });
+
+  it("keeps a failed row's draft and message, clears the others and says how many saved", async () => {
+    server.failIds = [2];
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.type(nameField("NORTHWIND, INC."), "Northwind");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("1 saved, 1 failed")).toBeInTheDocument();
+    expect(sent.updated).toHaveLength(2);
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("");
+    expect(nameField("NORTHWIND, INC.")).toHaveValue("Northwind");
+    expect(screen.getByText("A mapping with this match value already exists.")).toBeInTheDocument();
+  });
+
+  it("disables Save, the fields and the confirm button while the save runs", async () => {
+    server.hang = true;
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Save"));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "Save" });
+    await userEvent.click(confirm);
+
+    await waitFor(() => expect(confirm).toBeDisabled());
+    // fireEvent, since userEvent won't click a disabled control: this checks a click still sends nothing.
+    fireEvent.click(confirm);
+    expect(sent.updated).toHaveLength(1);
+    expect(state.refreshes).toBe(0);
+    expect(nameField("TAILSPIN MKTP")).toBeDisabled();
+    // The page behind the open dialog is hidden from the accessibility tree.
+    expect(screen.getAllByRole("button", { name: "Save", hidden: true })[0]).toBeDisabled();
+  });
+});
+
+describe("a row that leaves the list while it has a draft", () => {
+  it("keeps the draft on screen, and shows why its save failed", async () => {
+    server.failIds = [4];
+    const { rerender } = show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    state.rows = state.rows.filter((r) => r.id !== 4);
+    rerender(tree());
+
+    expect(screen.getByLabelText("Supplier name for mapping 4")).toHaveValue("Tailspin");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("0 saved, 1 failed")).toBeInTheDocument();
+    expect(screen.getByText("A mapping with this match value already exists.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Supplier name for mapping 4")).toHaveValue("Tailspin");
+  });
+
+  it("can be removed", async () => {
+    const { rerender } = show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    state.rows = [];
+    rerender(tree());
+
+    expect(screen.queryByText(/No supplier mappings yet/)).not.toBeInTheDocument();
+    await userEvent.click(button("Remove draft for mapping 4"));
+    expect(button("Save")).toBeDisabled();
+    expect(screen.getByText(/No supplier mappings yet/)).toBeInTheDocument();
+  });
+
+  it("drops its draft when it's deleted here", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Delete mapping for TAILSPIN MKTP"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(button("Save")).toBeDisabled();
+  });
+});
+
+describe("the Active switch", () => {
+  it("disables a mapping at once", async () => {
+    show();
+    await userEvent.click(activeSwitch("CONTOSO.COM"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(sent.updated).toEqual([{ id: 1, patch: { active: false } }]);
+    expect(await screen.findByText("Mapping disabled")).toBeInTheDocument();
+  });
+
+  it("asks before enabling a mapping", async () => {
+    show();
+    await turnOnShowInactive();
+    await userEvent.click(activeSwitch("fabrikam.com"));
+    const dialog = screen.getByRole("dialog", { name: "Enable mapping?" });
+    expect(dialog).toHaveTextContent(CC_SUPPLIER_WARNING.enable);
+    expect(sent.updated).toEqual([]);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Enable" }));
+    expect(sent.updated).toEqual([{ id: 3, patch: { active: true } }]);
+    expect(await screen.findByText("Mapping enabled")).toBeInTheDocument();
+  });
+
+  it("sends nothing when enabling is cancelled", async () => {
+    show();
+    await turnOnShowInactive();
+    await userEvent.click(activeSwitch("fabrikam.com"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(sent.updated).toEqual([]);
+  });
+
+  it("is disabled while its request runs", async () => {
+    server.hang = true;
+    show();
+    await userEvent.click(activeSwitch("CONTOSO.COM"));
+    expect(activeSwitch("CONTOSO.COM")).toBeDisabled();
+    fireEvent.click(activeSwitch("CONTOSO.COM"));
+    expect(sent.updated).toHaveLength(1);
+  });
+
+  it("keeps the enable dialog's button disabled while enabling runs", async () => {
+    server.hang = true;
+    show();
+    await turnOnShowInactive();
+    await userEvent.click(activeSwitch("fabrikam.com"));
+    const enable = within(screen.getByRole("dialog")).getByRole("button", { name: "Enable" });
+    await userEvent.click(enable);
+    await waitFor(() => expect(enable).toBeDisabled());
+    expect(activeSwitch("fabrikam.com")).toBeDisabled();
+    expect(sent.updated).toHaveLength(1);
+  });
+});
+
+describe("deleting", () => {
+  it("asks first, and deletes on confirm", async () => {
+    show();
+    await userEvent.click(button("Delete mapping for TAILSPIN MKTP"));
+    const dialog = screen.getByRole("dialog", { name: "Delete mapping?" });
+    expect(sent.deleted).toEqual([]);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(sent.deleted).toEqual([4]));
+  });
+
+  it("shows a failed delete's error in the dialog", async () => {
+    server.deleteFail = conflict("A configured mapping can't be deleted. It can be disabled instead.");
+    show();
+    await userEvent.click(button("Delete mapping for TAILSPIN MKTP"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(
+      "A configured mapping can't be deleted.",
+    );
+  });
+
+  it("is disabled for a row while the save that configures it runs", async () => {
+    server.hang = true;
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Delete mapping for TAILSPIN MKTP", hidden: true })).toBeDisabled(),
+    );
+  });
+});

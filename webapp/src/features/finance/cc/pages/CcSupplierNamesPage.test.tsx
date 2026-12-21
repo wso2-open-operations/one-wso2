@@ -45,6 +45,8 @@ vi.mock("../ccTypes", async () => {
   return { ...actual, ccHasAccess: (_u: unknown, lvl: string) => state.access.includes(lvl) };
 });
 
+vi.mock("../CcSupplierMappings", () => ({ CcSupplierMappings: () => <p>The supplier mappings</p> }));
+
 vi.mock("../../components/FinanceShell", () => ({
   default: ({ title, children }: { title: string; children: React.ReactNode }) => (
     <>
@@ -77,6 +79,11 @@ describe("the Supplier Names page", () => {
     expect(screen.getByRole("tab", { name: "Supplier Names" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("shows the mappings to a finance user", () => {
+    show();
+    expect(screen.getByText("The supplier mappings")).toBeInTheDocument();
+  });
+
   it("shows Retry, not a denial, when /user-info fails", async () => {
     state.userInfoFails = true;
     show();
@@ -90,5 +97,6 @@ describe("the Supplier Names page", () => {
     show();
     expect(screen.getByText("Supplier names are limited to finance approvers.")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
+    expect(screen.queryByText("The supplier mappings")).not.toBeInTheDocument();
   });
 });

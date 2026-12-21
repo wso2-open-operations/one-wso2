@@ -26,6 +26,7 @@ import {
 import { ccServiceUrls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import { fileExtension, putBinaryFile } from "../util/financeReceipts";
 import { type CcRuleImportStep, ruleImportCounts } from "./ccTaggingRuleCsv";
 import type {
@@ -379,20 +380,44 @@ export function useCcImportTaggingRules() {
   });
 }
 
+// ---- supplier mappings -----------------------------------------------------
+
 /** Refreshes the supplier mappings. */
 function invalidateMappings(qc: ReturnType<typeof useQueryClient>) {
   return qc.invalidateQueries({ queryKey: ["cc-supplier-mappings"] });
 }
 
+/** Refreshes the supplier mappings and the transactions they name. */
+function invalidateMappingsAndTransactions(qc: ReturnType<typeof useQueryClient>) {
+  return Promise.all([invalidateMappings(qc), qc.invalidateQueries({ queryKey: ["cc-transactions"] })]);
+}
+
+/** Shared by every supplier mapping write, so a screen can tell when any of them is running. */
+export const CC_SUPPLIER_MAPPING_MUTATION_KEY = ["cc-supplier-mapping-write"] as const;
+
+/**
+ * Whether a supplier mapping write refreshes the lists itself. A bulk save turns it off, sends its writes one at a
+ * time, and then refreshes once with {@link useCcRefreshSupplierMappings}.
+ */
+interface SupplierMappingWriteOptions {
+  refresh?: boolean;
+}
+
+/** Refreshes the supplier mappings and the transactions they name, once a bulk save ends. */
+export function useCcRefreshSupplierMappings() {
+  const qc = useQueryClient();
+  return useCallback(() => invalidateMappingsAndTransactions(qc), [qc]);
+}
+
 /** POST /supplier-mappings — adds an active mapping, and resolves to it. Renames matching new transactions. */
-export function useCcCreateSupplierMapping() {
+export function useCcCreateSupplierMapping({ refresh = true }: SupplierMappingWriteOptions = {}) {
   const getAccessToken = useAccessToken();
   const qc = useQueryClient();
   return useMutation<CcSupplierMapping | null, Error, CcSupplierMappingInput>({
+    mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
     mutationFn: async (input) =>
       authedPost<CcSupplierMapping>(ccServiceUrls.supplierMappings, await getAccessToken(), input),
-    onSuccess: () =>
-      Promise.all([invalidateMappings(qc), qc.invalidateQueries({ queryKey: ["cc-transactions"] })]),
+    onSuccess: refresh ? () => invalidateMappingsAndTransactions(qc) : undefined,
   });
 }
 
@@ -400,14 +425,14 @@ export function useCcCreateSupplierMapping() {
  * PATCH /supplier-mappings/{id} — configures an unconfigured mapping, or enables or disables a configured one, and
  * resolves to the mapping. Configuring or enabling renames matching new transactions.
  */
-export function useCcUpdateSupplierMapping() {
+export function useCcUpdateSupplierMapping({ refresh = true }: SupplierMappingWriteOptions = {}) {
   const getAccessToken = useAccessToken();
   const qc = useQueryClient();
   return useMutation<CcSupplierMapping | null, Error, { id: number; patch: CcSupplierMappingPatch }>({
+    mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
     mutationFn: async ({ id, patch }) =>
       authedPatch<CcSupplierMapping>(ccServiceUrls.supplierMapping(id), await getAccessToken(), patch),
-    onSuccess: () =>
-      Promise.all([invalidateMappings(qc), qc.invalidateQueries({ queryKey: ["cc-transactions"] })]),
+    onSuccess: refresh ? () => invalidateMappingsAndTransactions(qc) : undefined,
   });
 }
 
@@ -416,6 +441,7 @@ export function useCcDeleteSupplierMapping() {
   const getAccessToken = useAccessToken();
   const qc = useQueryClient();
   return useMutation<void, Error, number>({
+    mutationKey: CC_SUPPLIER_MAPPING_MUTATION_KEY,
     mutationFn: async (id) => authedDelete(ccServiceUrls.supplierMapping(id), await getAccessToken()),
     onSuccess: () => invalidateMappings(qc),
   });
