@@ -164,3 +164,16 @@ export function groupSupplierMappings(
     configured: matches.filter((r) => !isMappingUnconfigured(r) && (showInactive || r.active)),
   };
 }
+
+/**
+ * The supplier names already saved on any mapping, active or not: one of each ignoring case, as spelled on the lowest
+ * ID, sorted A to Z.
+ */
+export function supplierNameOptions(rows: CcSupplierMapping[]): string[] {
+  const nameByLowerCase = new Map<string, string>();
+  for (const row of [...rows].sort((a, b) => a.id - b.id)) {
+    const name = row.supplierName;
+    if (name !== null && !nameByLowerCase.has(name.toLowerCase())) nameByLowerCase.set(name.toLowerCase(), name);
+  }
+  return [...nameByLowerCase.values()].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+}

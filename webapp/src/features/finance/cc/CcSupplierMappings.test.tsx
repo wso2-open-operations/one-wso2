@@ -305,6 +305,76 @@ describe("editing", () => {
   });
 });
 
+describe("supplier name suggestions", () => {
+  beforeEach(() => {
+    state.rows = [...state.rows, configured(5, "CONTOSO LTD", "Contoso Ltd", false)];
+  });
+
+  it("lists saved names, inactive ones too, that hold what's typed", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "con");
+    const options = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(options).toEqual(["Contoso", "Contoso Ltd"]);
+  });
+
+  it("saves a chosen name", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "con");
+    await userEvent.click(screen.getByRole("option", { name: "Contoso Ltd" }));
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("Contoso Ltd");
+    expect(button("Save")).toBeEnabled();
+
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Supplier names saved")).toBeInTheDocument();
+    expect(sent.updated).toEqual([{ id: 4, patch: { supplierName: "Contoso Ltd" } }]);
+  });
+
+  it("saves a typed name that isn't offered", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin Toys");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    await userEvent.click(button("Save"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Supplier names saved")).toBeInTheDocument();
+    expect(sent.updated).toEqual([{ id: 4, patch: { supplierName: "Tailspin Toys" } }]);
+  });
+
+  it("doesn't offer names from unsaved drafts", async () => {
+    show();
+    await userEvent.type(nameField("NORTHWIND, INC."), "Northwind Traders");
+    await userEvent.type(nameField("TAILSPIN MKTP"), "north");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+  });
+
+  // An unconfigured row stays on screen through Discard, so its field mustn't remember the last choice.
+  it("forgets a chosen name once the draft is discarded", async () => {
+    show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "con");
+    await userEvent.click(screen.getByRole("option", { name: "Contoso Ltd" }));
+    await userEvent.click(button("Discard"));
+    const row = nameField("TAILSPIN MKTP").closest("tr") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: "Clear", hidden: true })).not.toBeInTheDocument();
+
+    await userEvent.type(nameField("TAILSPIN MKTP"), "con{Enter}");
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("con");
+  });
+
+  it("still says a blank supplier name is required once it's left", async () => {
+    show();
+    await userEvent.click(nameField("TAILSPIN MKTP"));
+    await userEvent.tab();
+    expect(screen.getByText("Supplier name is required")).toBeInTheDocument();
+  });
+
+  it("offers names on a new row too", async () => {
+    show();
+    await userEvent.click(button("Add mapping"));
+    await userEvent.type(screen.getByLabelText("New supplier name"), "fab");
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Fabrikam"]);
+  });
+});
+
 describe("saving", () => {
   it("warns first, and Cancel sends nothing", async () => {
     show();

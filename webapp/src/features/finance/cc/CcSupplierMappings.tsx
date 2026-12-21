@@ -20,6 +20,7 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import { useIsMutating } from "@tanstack/react-query";
 import {
+  Autocomplete,
   alpha,
   Box,
   Button,
@@ -54,6 +55,7 @@ import {
   planSupplierSave,
   runSupplierSave,
   supplierDraftErrors,
+  supplierNameOptions,
 } from "./ccSupplierMappingForm";
 import type { CcSupplierMapping } from "./ccTypes";
 import { CC_SUPPLIER_SNACK, CC_SUPPLIER_WARNING } from "./ccUiText";
@@ -86,6 +88,9 @@ const DRAFT_CELL = { ...CELL, verticalAlign: "top" } as const;
 
 /** A draft field's height, which the status and action beside it centre on. */
 const FIELD_HEIGHT = 30;
+
+/** A draft field's text, at the row's size. */
+const DRAFT_INPUT_SX = { height: FIELD_HEIGHT, boxSizing: "border-box", py: 0.5, fontSize: 12.5 } as const;
 
 /** A row's tint and 3px leading edge in the warning colour, as on the autofill rules list. */
 const WARNING_ACCENT = {
@@ -138,6 +143,7 @@ export function CcSupplierMappings() {
   // shows why, and so they can be removed.
   const unconfiguredIds = new Set(rows.filter(isMappingUnconfigured).map((r) => r.id));
   const orphanDrafts = drafts.filter((d) => d.id !== undefined && !unconfiguredIds.has(d.id));
+  const savedSupplierNames = supplierNameOptions(rows);
   const errorsOf = (draft: CcSupplierDraft) => supplierDraftErrors(draft, rows, drafts);
   const hasErrors = drafts.some((d) => {
     const errors = errorsOf(d);
@@ -392,7 +398,8 @@ export function CcSupplierMappings() {
                               />
                             </TableCell>
                             <TableCell sx={DRAFT_CELL}>
-                              <DraftField
+                              <SupplierNameField
+                                options={savedSupplierNames}
                                 label="New supplier name"
                                 value={d.supplierName}
                                 error={shownError(d, "supplierName")}
@@ -433,7 +440,8 @@ export function CcSupplierMappings() {
                               />
                             </TableCell>
                             <TableCell sx={DRAFT_CELL}>
-                              <DraftField
+                              <SupplierNameField
+                                options={savedSupplierNames}
                                 label={`Supplier name for mapping ${d.id}`}
                                 value={d.supplierName}
                                 error={shownError(d, "supplierName")}
@@ -482,7 +490,8 @@ export function CcSupplierMappings() {
                                 />
                               </TableCell>
                               <TableCell sx={DRAFT_CELL}>
-                                <DraftField
+                                <SupplierNameField
+                                  options={savedSupplierNames}
                                   label={`Supplier name for ${row.matchValue}`}
                                   value={draft.supplierName}
                                   error={shownError(draft, "supplierName")}
@@ -585,22 +594,18 @@ export function CcSupplierMappings() {
   );
 }
 
-/** A text field in a draft row, with its problem under it. */
-function DraftField({
-  label,
-  value,
-  error,
-  disabled,
-  onChange,
-  onBlur,
-}: {
+/** What a draft row's field shows and reports. */
+interface DraftFieldProps {
   label: string;
   value: string;
   error: string | null;
   disabled: boolean;
   onChange: (value: string) => void;
   onBlur: () => void;
-}) {
+}
+
+/** A text field in a draft row, with its problem under it. */
+function DraftField({ label, value, error, disabled, onChange, onBlur }: DraftFieldProps) {
   return (
     <TextField
       size="small"
@@ -612,7 +617,49 @@ function DraftField({
       onChange={(e) => onChange(e.target.value)}
       onBlur={onBlur}
       slotProps={{ htmlInput: { "aria-label": label } }}
-      sx={{ "& .MuiInputBase-input": { height: FIELD_HEIGHT, boxSizing: "border-box", py: 0.5, fontSize: 12.5 } }}
+      sx={{ "& .MuiInputBase-input": DRAFT_INPUT_SX }}
+    />
+  );
+}
+
+/** A draft row's supplier name: any text, with the names already saved offered as it's typed. */
+function SupplierNameField({
+  options,
+  label,
+  value,
+  error,
+  disabled,
+  onChange,
+  onBlur,
+}: DraftFieldProps & { options: string[] }) {
+  return (
+    <Autocomplete
+      freeSolo
+      fullWidth
+      size="small"
+      options={options}
+      // The draft's text is all the field holds: no chosen option is kept, as one would outlive a Discard.
+      value={null}
+      inputValue={value}
+      // Typing, clearing and choosing an option ("selectOption") all arrive here. A "reset" only echoes the text back.
+      onInputChange={(_event, text, reason) => {
+        if (reason !== "reset") onChange(text);
+      }}
+      disabled={disabled}
+      // As specific as MUI's own small-size rules, so these win and the field matches the plain one.
+      sx={{
+        "& .MuiOutlinedInput-root.MuiInputBase-sizeSmall": { py: 0 },
+        "& .MuiOutlinedInput-root.MuiInputBase-sizeSmall .MuiAutocomplete-input": DRAFT_INPUT_SX,
+      }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          error={error !== null}
+          helperText={error}
+          onBlur={onBlur}
+          slotProps={{ htmlInput: { ...params.inputProps, "aria-label": label } }}
+        />
+      )}
     />
   );
 }

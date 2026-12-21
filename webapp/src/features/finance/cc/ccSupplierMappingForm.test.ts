@@ -25,6 +25,7 @@ import {
   runSupplierSave,
   SUPPLIER_TEXT_MAX,
   supplierDraftErrors,
+  supplierNameOptions,
   tidySupplierText,
 } from "./ccSupplierMappingForm";
 import type { CcSupplierMapping } from "./ccTypes";
@@ -217,5 +218,22 @@ describe("groupSupplierMappings", () => {
     const groups = groupSupplierMappings(rows, { ...all, showInactive: false });
     expect(ids(groups.configured)).toEqual([1]);
     expect(ids(groups.unconfigured)).toEqual([4, 2]);
+  });
+});
+
+describe("supplierNameOptions", () => {
+  it("offers each saved name once, ignoring case, keeping the lowest ID's, sorted A to Z", () => {
+    const rows = [
+      configured(7, "FABRIKAM.COM", "FABRIKAM"),
+      configured(2, "WINGTIP", "Wingtip"),
+      configured(3, "fabrikam.com", "Fabrikam"),
+      unconfigured(4, "TAILSPIN MKTP"),
+      configured(5, "contoso.com", "Contoso Ltd", false),
+    ];
+    expect(supplierNameOptions(rows)).toEqual(["Contoso Ltd", "Fabrikam", "Wingtip"]);
+  });
+
+  it("offers nothing when no mapping has a name", () => {
+    expect(supplierNameOptions([unconfigured(1, "TAILSPIN MKTP")])).toEqual([]);
   });
 });
