@@ -106,6 +106,9 @@ type SupplierField = "matchValue" | "supplierName";
 /** The list before the mappings load. Shared, so the rows keep their identity between renders. */
 const NO_MAPPINGS: CcSupplierMapping[] = [];
 
+/** The longest a save waits for the list to refresh before it shows its result. */
+const SAVE_REFRESH_WAIT_MS = 3000;
+
 /** The draft key of an unconfigured mapping's row. */
 const rowKey = (id: number) => `row-${id}`;
 
@@ -268,7 +271,8 @@ export function CcSupplierMappings() {
     const result = await runSupplierSave(planSupplierSave(rows, drafts), (op) =>
       op.kind === "add" ? create.mutateAsync(op.body) : configure.mutateAsync({ id: op.id, patch: op.patch }),
     )
-      .finally(refreshMappings)
+      // Waits for the list so saved rows don't flash their old values, but not for a refresh that doesn't answer.
+      .finally(() => Promise.race([refreshMappings(), new Promise((done) => setTimeout(done, SAVE_REFRESH_WAIT_MS))]))
       .finally(() => {
         savingRef.current = false;
         setSaving(false);
@@ -383,9 +387,20 @@ export function CcSupplierMappings() {
         </Button>
       </Stack>
 
+      {/* A failed refetch keeps the rows already loaded, so the table stays, with the drafts on it. */}
+      {mappings.isError && mappings.data && (
+        <ErrorNotice
+          error={mappings.error}
+          onRetry={() => void mappings.refetch()}
+          retrying={mappings.isFetching}
+          sx={{ mb: 2 }}
+        >
+          Couldn&apos;t refresh the supplier mappings.
+        </ErrorNotice>
+      )}
       {mappings.isLoading ? (
         <Skeleton variant="rectangular" height={220} sx={{ borderRadius: 1.5 }} />
-      ) : mappings.isError ? (
+      ) : mappings.isError && !mappings.data ? (
         <ErrorNotice error={mappings.error} onRetry={() => void mappings.refetch()} retrying={mappings.isFetching}>
           Couldn&apos;t load the supplier mappings.
         </ErrorNotice>

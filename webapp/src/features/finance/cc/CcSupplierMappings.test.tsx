@@ -18,7 +18,7 @@
 
 import { HttpError } from "@api/http";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Link, MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,6 +46,10 @@ const state = {
   refreshes: 0,
   /** Whether a refresh brings in what the saves sent, as the backend would. Off, it only counts. */
   refreshApplies: false,
+  /** Whether a refresh never answers, as a stalled request wouldn't. */
+  refreshHangs: false,
+  /** Whether the last refetch failed while the rows loaded earlier are still held. */
+  refetchFails: false,
 };
 
 /** What the mocked backend does: which requests fail, and whether requests never finish. */
@@ -68,6 +72,7 @@ const sent = {
  */
 function refreshMappings() {
   state.refreshes += 1;
+  if (state.refreshHangs) return new Promise<void>(() => {});
   if (state.refreshApplies) {
     state.rows = state.rows.map((row) => {
       const next = { ...row };
@@ -137,9 +142,9 @@ vi.mock("./useCc", () => ({
   useCcSupplierMappings: () => ({
     data: state.loading || state.fails ? undefined : state.rows,
     isLoading: state.loading,
-    isError: state.fails,
+    isError: state.fails || state.refetchFails,
     isFetching: false,
-    error: state.fails ? new Error("Error retrieving the supplier mappings.") : null,
+    error: state.fails || state.refetchFails ? new Error("Error retrieving the supplier mappings.") : null,
     refetch: () => {
       state.refetches += 1;
     },
@@ -222,6 +227,8 @@ beforeEach(() => {
   state.refetches = 0;
   state.refreshes = 0;
   state.refreshApplies = false;
+  state.refreshHangs = false;
+  state.refetchFails = false;
   client = new QueryClient();
   server.failIds = [];
   server.failMatchValues = [];
@@ -366,6 +373,19 @@ describe("the list's states", () => {
     show();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(button("Add mapping")).toBeDisabled();
+  });
+
+  // A failed refetch keeps the rows already loaded, so the drafts and their messages stay in view.
+  it("keeps the table and the drafts when a refresh fails, with Retry above them", async () => {
+    const { rerender } = show();
+    await userEvent.type(nameField("TAILSPIN MKTP"), "Tailspin");
+    state.refetchFails = true;
+    rerender(tree());
+
+    expect(nameField("TAILSPIN MKTP")).toHaveValue("Tailspin");
+    expect(screen.getByText(/Couldn.t refresh the supplier mappings/)).toBeInTheDocument();
+    await userEvent.click(button("Retry"));
+    expect(state.refetches).toBe(1);
   });
 
   it("offers Retry when the list fails to load", async () => {
@@ -534,6 +554,25 @@ describe("saving", () => {
     expect(sent.created).toEqual([{ matchValue: "WINGTIP", supplierName: "Wingtip" }]);
     expect(screen.queryByLabelText("New match value")).not.toBeInTheDocument();
     expect(nameField("TAILSPIN MKTP")).toHaveValue("");
+  });
+
+  it("shows the result without waiting long for a refresh that doesn't answer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      state.refreshHangs = true;
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      show();
+      await user.type(nameField("TAILSPIN MKTP"), "Tailspin");
+      await user.click(button("Save"));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Save" }));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+
+      expect(await screen.findByText("Supplier names saved")).toBeInTheDocument();
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(nameField("TAILSPIN MKTP")).toHaveValue("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refreshes the list once, after the last row, whether the rows saved or failed", async () => {
