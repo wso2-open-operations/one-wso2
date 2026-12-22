@@ -15,7 +15,7 @@
 // under the License.
 
 import { useState, type JSX } from "react";
-import { alpha, Alert, Box, Button, Chip, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, Chip, Skeleton, Stack, Typography } from "@wso2/oxygen-ui";
 import { GlobeIcon, PercentIcon, RefreshCwIcon, UsersIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import PageHeader from "@features/sales/cado2/components/page-header/PageHeader";
@@ -23,6 +23,7 @@ import { useApproverDirectory } from "@features/sales/cado2/admin/approvers/api/
 import { gaps } from "@features/sales/cado2/admin/approvers/model/directoryModel";
 import RoleCard from "@features/sales/cado2/admin/approvers/components/RoleCard";
 import { BranchCard, BranchList, TreeItem } from "@features/sales/cado2/admin/approvers/components/TreeParts";
+import { schemePalette, tint } from "@utils/schemeColors";
 
 /**
  * CadO2 Admin → Approvers by Region (D209), as one tree: the approval
@@ -90,8 +91,8 @@ export default function ApproversPage(): JSX.Element {
             borderColor: "divider",
             borderRadius: 2,
             p: { xs: 2, md: 3 },
-            backgroundColor: t.palette.background.default,
-            backgroundImage: `radial-gradient(${alpha(t.palette.text.primary, 0.12)} 1px, transparent 1px)`,
+            backgroundColor: schemePalette(t).background.default,
+            backgroundImage: `radial-gradient(${tint(schemePalette(t).text.primary, 12)} 1px, transparent 1px)`,
             backgroundSize: "16px 16px",
           })}
         >
@@ -104,11 +105,11 @@ export default function ApproversPage(): JSX.Element {
               sx={(t) => ({
                 bgcolor: "background.paper",
                 border: 2,
-                borderColor: alpha(t.palette.primary.main, 0.6),
+                borderColor: tint(schemePalette(t).primary.main, 60),
                 borderRadius: 2,
                 px: 2.5,
                 py: 1.25,
-                boxShadow: `0 0 0 4px ${alpha(t.palette.primary.main, 0.08)}`,
+                boxShadow: `0 0 0 4px ${tint(schemePalette(t).primary.main, 8)}`,
               })}
             >
               <Box sx={{ display: "flex", color: "primary.main" }}>
