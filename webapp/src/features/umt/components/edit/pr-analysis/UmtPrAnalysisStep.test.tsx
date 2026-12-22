@@ -106,7 +106,8 @@ vi.mock("./UmtAddManualFilesSection", () => ({
       <button
         onClick={() => {
           const row = { file: `repository/conf/new-${files.length}.xml`, operation: "Removed" };
-          onFilesChange([...files, row], [{ row, relativePath: "repository/conf", sourceFilePath: "", file: new Blob() }]);
+          const sourceFilePath = "https://raw.githubusercontent.com/owner/repo/main/new.xml";
+          onFilesChange([...files, row], [{ row, relativePath: "repository/conf", sourceFilePath, file: null }]);
           onDirty();
         }}
       >
@@ -116,7 +117,7 @@ vi.mock("./UmtAddManualFilesSection", () => ({
         onClick={() => {
           const row = { file: "repository/components/lib/andes-4.0.0.jar", operation: "Added" };
           const file = new File(["contents"], "andes-4.0.0.jar");
-          onFilesChange([...files, row], [{ row, relativePath: row.file, sourceFilePath: "", file }]);
+          onFilesChange([...files, row], [{ row, relativePath: row.file, sourceFilePath: null, file }]);
           onDirty();
         }}
       >
@@ -586,7 +587,7 @@ describe("UmtPrAnalysisStep", () => {
     await vi.waitFor(() => expect(state.calls).toEqual(["transition:Development", "upload", "start"]));
   });
 
-  it("uploads a picked file under the path it is analyzed with, and a placeholder under none", async () => {
+  it("uploads a picked file and a GitHub raw URL under the paths they are analyzed with", async () => {
     renderStep(summary("PRAnalyzed", { praStatus: "COMPLETED" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Add stub uploaded file" }));
@@ -597,7 +598,12 @@ describe("UmtPrAnalysisStep", () => {
     expect(state.upload.mock.calls[0][0]).toEqual(
       expect.objectContaining({ filePath: "repository/components/lib/andes-4.0.0.jar" }),
     );
-    expect(state.upload.mock.calls[1][0].filePath).toBeUndefined();
+    expect(state.upload.mock.calls[1][0]).toEqual({
+      relativePath: "repository/conf",
+      sourceFilePath: "https://raw.githubusercontent.com/owner/repo/main/new.xml",
+      file: null,
+      filePath: "repository/conf/new-2.xml",
+    });
   });
 
   it("names the file an upload failed on, and sends only the remaining ones on the next Analyze", async () => {

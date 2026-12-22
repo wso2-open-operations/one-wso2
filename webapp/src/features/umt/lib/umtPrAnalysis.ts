@@ -33,23 +33,32 @@ import type { UmtFileOperation } from "../api/umtUpdates";
 export const GITHUB_PR_REGEX = /^https:\/\/github\.com\/([^/]+\/){2}pull\/[0-9]+\/?$/;
 export const PREFERRED_VERSION_REGEX = /(^$)|(^\d+\.\d+\.(\d+|\d+-wso2v\d+)(\.\d+|\.\d+-.*-hotfix-\d+)$)/;
 
-export function umtSvnLocationRegex(updateId: string): RegExp {
-  return new RegExp(`^(https?://).*(/svn/largefileSVN/${updateId}/).*`);
-}
+// The backend downloads the file from this URL, and only accepts
+// raw.githubusercontent.com over https. After the host come the owner, the
+// repository, the ref and the file's path. A private repository's URL also
+// carries a `?token=`.
+const GITHUB_RAW_URL_REGEX = /^https:\/\/raw\.githubusercontent\.com\/([^\s/?#]+\/){3}[^\s?#]*[^\s/?#](\?[^\s#]*)?$/;
 
-// Anchored the same way umtSvnLocationRegex anchors the SVN location: this
-// value is persisted as `sourceFilePath` and later rendered as an href in both
-// the Edit tab's Manual Files grid and the View tab's file tables, so a
-// `javascript:`/`data:` value would become a live link for every viewer.
-const GITHUB_RAW_URL_REGEX = /^https?:\/\/[^\s]+$/i;
-
+/** Returns why a URL is not a GitHub raw file URL, or undefined. */
 export function githubRawUrlError(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return "Provide the GitHub raw source URL.";
   if (!GITHUB_RAW_URL_REGEX.test(trimmed)) {
-    return "The GitHub raw source URL must start with http:// or https://.";
+    return "The URL must point to a file and start with https://raw.githubusercontent.com/.";
   }
   return undefined;
+}
+
+/** Returns the file name at the end of a source URL, decoded (`a%20b.xml` is `a b.xml`). */
+export function sourceUrlFileName(url: string): string {
+  const [withoutQuery = ""] = url.split("?");
+  const name = withoutQuery.split("/").filter(Boolean).pop() ?? "";
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    // A stray "%" isn't an encoding, so the name is already as written.
+    return name;
+  }
 }
 
 const MAX_MANUAL_FILE_BYTES = 50 * 1024 * 1024;
@@ -82,9 +91,9 @@ export function manualFilePathError(path: string): string | undefined {
   return undefined;
 }
 
-/** Validates the file name an SVN or GitHub source takes from the end of its URL. */
+/** Validates the file name a GitHub source takes from the end of its URL. */
 export function sourceUrlFileNameError(fileName: string): string | undefined {
-  if (fileName === "." || fileName === ".." || manualFilePathError(fileName)) {
+  if (fileName === "." || fileName === ".." || fileName.includes("/") || manualFilePathError(fileName)) {
     return `The end of the source URL ("${fileName}") is not a valid file name.`;
   }
   return undefined;
@@ -103,16 +112,22 @@ export function findUnsafeZipEntry(
 }
 
 /**
+ * Where a manual file's content comes from: a file the user picked, or a GitHub
+ * raw URL the backend downloads it from. Never both, as the backend rejects that.
+ */
+export type UmtManualFileContent =
+  | { file: File; sourceFilePath: null }
+  | { file: null; sourceFilePath: string };
+
+/**
  * A manual file the user has added but that isn't in the update's container
  * yet. Uploads wait for Analyze, since the backend only accepts them while the
  * update is in Development.
  */
-export interface UmtPendingManualUpload {
-  row: UmtFileOperation;
+export type UmtPendingManualUpload = UmtManualFileContent & {
+  row: UmtFileOperation & { file: string };
   relativePath: string;
-  sourceFilePath: string;
-  file: File | Blob;
-}
+};
 
 const MAX_ZIP_ENTRIES = 100;
 const MAX_ZIP_ENTRY_BYTES = 2 * 1024 * 1024;

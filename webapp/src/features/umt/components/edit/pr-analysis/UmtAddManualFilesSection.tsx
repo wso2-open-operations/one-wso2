@@ -55,9 +55,10 @@ import {
   manualFilePathError,
   manualFileTargetDirectory,
   relativeJarPathError,
+  sourceUrlFileName,
   sourceUrlFileNameError,
-  umtSvnLocationRegex,
   UmtZipRejectedError,
+  type UmtManualFileContent,
   type UmtPendingManualUpload,
 } from "../../../lib/umtPrAnalysis";
 import { UMT_ALL_ROWS_GRID_PROPS } from "../../../lib/umtGrid";
@@ -67,12 +68,11 @@ import { renderLinkValue } from "../../umtViewSectionPrimitives";
 const { DataGrid: DataGridComponent } = DataGrid;
 
 type UmtManualFileOperation = "Added" | "Modified" | "Removed";
-type UmtManualFileSource = "upload" | "svn" | "github";
+type UmtManualFileSource = "upload" | "github";
 // The change types a bundle-info entry can carry, sent as they are.
 type UmtBundleEntryType = "add" | "remove";
 
 interface UmtAddManualFilesSectionProps {
-  updateId: string;
   disabled: boolean;
   files: UmtFileOperation[];
   // `uploads` carries the files behind newly added rows; nothing is uploaded
@@ -85,7 +85,6 @@ interface UmtAddManualFilesSectionProps {
 
 /** Manual Files section of the PR Analysis step, with its Add Manual File dialog. */
 export default function UmtAddManualFilesSection({
-  updateId,
   disabled,
   files,
   onFilesChange,
@@ -101,7 +100,6 @@ export default function UmtAddManualFilesSection({
   const [operation, setOperation] = useState<UmtManualFileOperation | "">("");
   const [source, setSource] = useState<UmtManualFileSource>("upload");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [svnLocation, setSvnLocation] = useState("");
   const [githubRawUrl, setGithubRawUrl] = useState("");
   const [formError, setFormError] = useState<string | undefined>();
 
@@ -161,7 +159,6 @@ export default function UmtAddManualFilesSection({
     setOperation("");
     setSource("upload");
     setSelectedFile(null);
-    setSvnLocation("");
     setGithubRawUrl("");
     setFormError(undefined);
     setBundlesInfoPath("");
@@ -181,7 +178,7 @@ export default function UmtAddManualFilesSection({
     if (!file) return;
 
     if (isManualFileTooLarge(file)) {
-      showError("The file exceeds 50MB. Please provide an SVN location instead.");
+      showError("The file exceeds 50MB.");
       event.target.value = "";
       return;
     }
@@ -210,7 +207,6 @@ export default function UmtAddManualFilesSection({
       return;
     }
 
-    const svnTrimmed = svnLocation.trim();
     const githubTrimmed = githubRawUrl.trim();
     if (!isRemoved && source === "upload" && !selectedFile) {
       setFormError("Choose a file to upload.");
@@ -221,16 +217,9 @@ export default function UmtAddManualFilesSection({
       setFormError("Zip files are not supported for the /plugins directory.");
       return;
     }
-    if (!isRemoved && source === "svn") {
-      if (!svnTrimmed || !umtSvnLocationRegex(updateId).test(svnTrimmed)) {
-        setFormError(
-          "SVN location should start with http/https, contain '/svn/largefileSVN/', and contain the update ID.",
-        );
-        return;
-      }
-    }
     if (!isRemoved && source === "github") {
-      const githubError = githubRawUrlError(githubTrimmed);
+      const githubError =
+        githubRawUrlError(githubTrimmed) ?? sourceUrlFileNameError(sourceUrlFileName(githubTrimmed));
       if (githubError) {
         setFormError(githubError);
         return;
@@ -270,36 +259,26 @@ export default function UmtAddManualFilesSection({
       }
     }
 
-    // The externally-sourced path (SVN location or GitHub raw URL) that the
-    // backend's `sourceFilePath` field carries when there is no local file —
-    // routed through the same field GitHub-raw URLs already use, so validated
-    // user input is never silently dropped.
-    const sourceFilePath = isRemoved ? "" : source === "svn" ? svnTrimmed : source === "github" ? githubTrimmed : "";
     // Only ever carry the locally-picked file when "Upload File" is the
-    // chosen source — otherwise a file picked earlier under "Upload File"
-    // and left selected while the user switches to SVN/GitHub would get
-    // uploaded instead of the URL-only placeholder those sources expect. A
-    // removal carries none, whatever was picked before the operation changed.
+    // chosen source, so a file picked before the user switched to GitHub is
+    // never uploaded in place of the URL. A removal carries none, whatever was
+    // picked before the operation changed.
     const fileForUpload = source === "upload" && !isRemoved ? selectedFile : null;
 
     const isZip = Boolean(fileForUpload?.name.toLowerCase().endsWith(".zip"));
-    if (!isRemoved && !isZip && !fileForUpload) {
-      const fileNameError = sourceUrlFileNameError(lastPathSegment(sourceFilePath));
-      if (fileNameError) {
-        setFormError(fileNameError);
-        return;
-      }
-    }
 
     setIsSubmitting(true);
     try {
-      const uploads = isRemoved
-        ? []
-        : isZip
-          ? await zipEntryUploads(fileForUpload as File, relativePath, operation, sourceFilePath)
-          : [singleEntryUpload(fileForUpload, relativePath, operation, sourceFilePath)];
+      let uploads: UmtPendingManualUpload[] = [];
+      if (fileForUpload) {
+        uploads = isZip
+          ? await zipEntryUploads(fileForUpload, relativePath, operation)
+          : [singleEntryUpload({ file: fileForUpload, sourceFilePath: null }, relativePath, operation)];
+      } else if (!isRemoved) {
+        uploads = [singleEntryUpload({ file: null, sourceFilePath: githubTrimmed }, relativePath, operation)];
+      }
       const rows: UmtFileOperation[] = isRemoved
-        ? [{ file: relativePath, operation, sourceFilePath }]
+        ? [{ file: relativePath, operation, sourceFilePath: "" }]
         : uploads.map((upload) => upload.row);
 
       // Check each full stored path, file name included, before adding any.
@@ -357,18 +336,20 @@ export default function UmtAddManualFilesSection({
   }
 
   function singleEntryUpload(
-    file: File | null,
+    content: UmtManualFileContent,
     path: string,
     op: UmtManualFileOperation,
-    sourceFilePath: string,
   ): UmtPendingManualUpload {
-    const fileName = file?.name ?? lastPathSegment(sourceFilePath);
+    const fileName = content.file !== null ? content.file.name : sourceUrlFileName(content.sourceFilePath);
     const targetDir = manualFileTargetDirectory(path, fileName);
     return {
-      row: { file: joinManualFilePath(targetDir, fileName), operation: op, sourceFilePath },
+      ...content,
+      row: {
+        file: joinManualFilePath(targetDir, fileName),
+        operation: op,
+        sourceFilePath: content.sourceFilePath ?? "",
+      },
       relativePath: targetDir,
-      sourceFilePath,
-      file: file ?? new Blob([], { type: "application/octet-stream" }),
     };
   }
 
@@ -377,7 +358,6 @@ export default function UmtAddManualFilesSection({
     zipFile: File,
     path: string,
     op: UmtManualFileOperation,
-    sourceFilePath: string,
   ): Promise<UmtPendingManualUpload[]> {
     const zip = await JSZip.loadAsync(zipFile);
     const entries = Object.values(zip.files).filter((entry) => !entry.dir);
@@ -387,9 +367,9 @@ export default function UmtAddManualFilesSection({
     const targetDir = manualFileTargetDirectory(path, zipFile.name);
 
     return extracted.map((entry) => ({
-      row: { file: joinManualFilePath(targetDir, entry.name), operation: op, sourceFilePath },
+      row: { file: joinManualFilePath(targetDir, entry.name), operation: op, sourceFilePath: "" },
       relativePath: targetDir,
-      sourceFilePath,
+      sourceFilePath: null,
       file: new File([entry.blob], entry.name),
     }));
   }
@@ -623,7 +603,6 @@ export default function UmtAddManualFilesSection({
                   }}
                 >
                   <FormControlLabel value="upload" control={<Radio />} label="Upload File" />
-                  <FormControlLabel value="svn" control={<Radio />} label="SVN Location" />
                   <FormControlLabel value="github" control={<Radio />} label="GitHub Raw URL" />
                 </RadioGroup>
 
@@ -639,14 +618,6 @@ export default function UmtAddManualFilesSection({
                     </Button>
                     {selectedFile && <Typography variant="body2">{selectedFile.name}</Typography>}
                   </Stack>
-                )}
-                {source === "svn" && (
-                  <TextField
-                    fullWidth
-                    label="SVN Location"
-                    value={svnLocation}
-                    onChange={(e) => setSvnLocation(e.target.value)}
-                  />
                 )}
                 {source === "github" && (
                   <TextField
@@ -761,8 +732,3 @@ const denseDataGridSx = {
     overflowWrap: "anywhere",
   },
 } as const;
-
-function lastPathSegment(url: string): string {
-  const withoutQuery = url.split("?")[0] ?? url;
-  return withoutQuery.split("/").filter(Boolean).pop() ?? "";
-}

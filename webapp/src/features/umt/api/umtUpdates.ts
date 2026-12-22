@@ -115,10 +115,11 @@ export interface UmtFileOperation {
   file?: string | null;
   operation?: string | null;
   downloadURL?: string | null;
-  // Populated client-side only, for manually-added rows: the SVN location or
-  // GitHub raw URL the file came from (or blank for a direct upload). Kept
-  // in local state purely for display — it's not part of what the backend
-  // echoes back on `identifiedFileOperations`.
+  // Populated client-side only, for manually-added rows: the GitHub raw URL
+  // the file comes from (or blank for a direct upload). On a row it is only
+  // for display: the file upload request is what sends the URL to download
+  // from, the PR analysis request ignores it, and the backend doesn't echo it
+  // back on `identifiedFileOperations`.
   sourceFilePath?: string | null;
 }
 

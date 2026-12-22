@@ -14,6 +14,7 @@ import {
   bundlesInfoPathError,
   extractZipEntriesWithinLimits,
   findUnsafeZipEntry,
+  githubRawUrlError,
   groupFileOperationsByType,
   isManualFileTooLarge,
   isPrAnalyzeDisabled,
@@ -25,8 +26,8 @@ import {
   pluginsFileHasMatchingBundleInfo,
   prAnalysisStatusMessage,
   relativeJarPathError,
+  sourceUrlFileName,
   sourceUrlFileNameError,
-  umtSvnLocationRegex,
   UmtZipRejectedError,
 } from "./umtPrAnalysis";
 
@@ -53,12 +54,39 @@ describe("PREFERRED_VERSION_REGEX", () => {
   });
 });
 
-describe("umtSvnLocationRegex", () => {
-  it("requires http(s), the largefileSVN path, and the update id", () => {
-    const regex = umtSvnLocationRegex("42");
-    expect(regex.test("https://svn.example.com/svn/largefileSVN/42/file.jar")).toBe(true);
-    expect(regex.test("https://svn.example.com/svn/largefileSVN/99/file.jar")).toBe(false);
-    expect(regex.test("ftp://svn.example.com/svn/largefileSVN/42/file.jar")).toBe(false);
+describe("githubRawUrlError", () => {
+  it.each([
+    "https://raw.githubusercontent.com/owner/repo/main/x.xml",
+    "https://raw.githubusercontent.com/owner/repo/refs/heads/main/conf/x.xml",
+    "https://raw.githubusercontent.com/owner/repo/main/x.xml?token=ABC",
+    "  https://raw.githubusercontent.com/owner/repo/main/x.xml  ",
+  ])("accepts %s", (url) => {
+    expect(githubRawUrlError(url)).toBeUndefined();
+  });
+
+  it.each([
+    "",
+    "http://raw.githubusercontent.com/owner/repo/main/x.xml",
+    "https://github.com/owner/repo/blob/main/x.xml",
+    "https://raw.githubusercontent.com.example.com/owner/repo/main/x.xml",
+    "https://raw.githubusercontent.com:443/owner/repo/main/x.xml",
+    "https://user@raw.githubusercontent.com/owner/repo/main/x.xml",
+    "https://raw.githubusercontent.com/",
+    "https://raw.githubusercontent.com/owner/repo/main/",
+    "javascript:alert(1)",
+  ])("rejects '%s'", (url) => {
+    expect(githubRawUrlError(url)).toBeDefined();
+  });
+});
+
+describe("sourceUrlFileName", () => {
+  it("takes the last path segment, without the query", () => {
+    expect(sourceUrlFileName("https://raw.githubusercontent.com/owner/repo/main/conf/x.xml?token=a/b")).toBe("x.xml");
+  });
+
+  it("decodes the name, and leaves one that isn't encoded as it is", () => {
+    expect(sourceUrlFileName("https://raw.githubusercontent.com/owner/repo/main/a%20b.xml")).toBe("a b.xml");
+    expect(sourceUrlFileName("https://raw.githubusercontent.com/owner/repo/main/100%.xml")).toBe("100%.xml");
   });
 });
 
@@ -490,5 +518,9 @@ describe("sourceUrlFileNameError", () => {
 
   it("rejects names the path check rejects", () => {
     expect(sourceUrlFileNameError("a\\b.jar")).toBeDefined();
+  });
+
+  it("rejects a name with a directory in it", () => {
+    expect(sourceUrlFileNameError("a/b.jar")).toBeDefined();
   });
 });

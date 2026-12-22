@@ -38,7 +38,6 @@ function renderSection(files: UmtFileOperation[] = [], bundlesInfoChanges: UmtBu
   const onBundlesInfoChanged = vi.fn();
   render(
     <UmtAddManualFilesSection
-      updateId="42"
       disabled={false}
       files={files}
       onFilesChange={onFilesChange}
@@ -91,6 +90,50 @@ describe("single manual file", () => {
     expect(pendingUploadsOf(onFilesChange)).toEqual([
       expect.objectContaining({ file, row: expect.objectContaining({ file: "repository/components/dropins/foo.jar" }) }),
     ]);
+  });
+
+  it("offers only a picked file or a GitHub raw URL as the source", async () => {
+    renderSection();
+    await fillPathAndOperation("repository/conf", "Added");
+
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.getByRole("radio", { name: "Upload File" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "GitHub Raw URL" })).toBeInTheDocument();
+  });
+});
+
+describe("a manual file from a GitHub raw URL", () => {
+  async function addFromUrl(url: string) {
+    const section = renderSection();
+    await fillPathAndOperation("repository/conf", "Added");
+    // Picked before the source is changed, so it must not be uploaded.
+    pickFile(new File(["other"], "other.xml"));
+    await userEvent.click(screen.getByRole("radio", { name: "GitHub Raw URL" }));
+    await enter("GitHub Raw Source URL", url);
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    return section;
+  }
+
+  it("hands over the URL with no file, under the path the URL's file name completes", async () => {
+    const url = "https://raw.githubusercontent.com/owner/repo/main/my%20conf.xml?token=ABC";
+    const { onFilesChange } = await addFromUrl(url);
+
+    await waitFor(() => expect(onFilesChange).toHaveBeenCalled());
+    expect(pendingUploadsOf(onFilesChange)).toEqual([
+      {
+        file: null,
+        sourceFilePath: url,
+        relativePath: "repository/conf",
+        row: { file: "repository/conf/my conf.xml", operation: "Added", sourceFilePath: url },
+      },
+    ]);
+  });
+
+  it("refuses a link to GitHub's file page", async () => {
+    const { onFilesChange } = await addFromUrl("https://github.com/owner/repo/blob/main/x.xml");
+
+    expect(await screen.findByText(/start with https:\/\/raw\.githubusercontent\.com\//)).toBeInTheDocument();
+    expect(onFilesChange).not.toHaveBeenCalled();
   });
 });
 
@@ -236,7 +279,7 @@ describe("a removed manual file", () => {
 
     expect(screen.queryByRole("radio", { name: "Upload File" })).not.toBeInTheDocument();
     expect(screen.queryByText("Choose File")).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "SVN Location" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "GitHub Raw URL" })).not.toBeInTheDocument();
   });
 
   it("asks for the file again when the operation goes back to Added", async () => {
