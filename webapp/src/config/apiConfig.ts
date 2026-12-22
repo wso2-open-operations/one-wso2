@@ -541,6 +541,13 @@ export const leaveServiceUrls = {
   sickNotes: (startDate: string, endDate: string) =>
     `${leaveBackendUrl}/sick-notes?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`,
   employees: `${leaveBackendUrl}/employees`,
+  // Which of the people taking over an applicant's work are on leave in the
+  // range. Answers emails only, for the warning on the apply forms.
+  handoverAvailability: (emails: string[], startDate: string, endDate: string) => {
+    const params = new URLSearchParams({ startDate, endDate });
+    for (const email of emails) params.append("emails", email);
+    return `${leaveBackendUrl}/leaves/handover-availability?${params.toString()}`;
+  },
   // `years` maps to the repeated ?years= query the leave app sends. Omitting
   // it lets the backend pick its own period, which is what the congés-payés
   // leave year needs; France additionally asks for the calendar year so the

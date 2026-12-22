@@ -23,30 +23,30 @@ import { MemoryRouter, Route, Routes } from "react-router";
 
 const appConfigData = {
   cachedEmails: {
-    mandatoryMails: [{ email: "lead@wso2.com", thumbnail: null }],
+    mandatoryMails: [{ email: "lead@example.com", thumbnail: null }],
     optionalMails: [
-      { email: "lead@wso2.com", thumbnail: null },
-      { email: "buddy@wso2.com", thumbnail: null },
-      { email: "scrum@wso2.com", thumbnail: null },
+      { email: "lead@example.com", thumbnail: null },
+      { email: "buddy@example.com", thumbnail: null },
+      { email: "scrum@example.com", thumbnail: null },
     ],
   },
 };
 
-const state = { employeesLoading: false, sickPending: false };
+const state = { employeesLoading: false, employeesFailed: false, sickPending: false };
 // Upload limits arrive with the app config on a current backend; a test can drop them.
 const limits = { sickNoteMaxBytes: 5 * 1024 * 1024, sickNoteContentTypes: ["application/pdf", "image/jpeg", "image/png"] };
 const configState = { withLimits: true };
 
 const employeeList = [
   {
-    workEmail: "here@wso2.com",
+    workEmail: "here@example.com",
     firstName: "Still",
     lastName: "Here",
     employeeThumbnail: "https://photos.test/still.jpg",
     employeeStatus: "Active",
   },
-  { workEmail: "going@wso2.com", firstName: "Marked", lastName: "Leaver", employeeThumbnail: "", employeeStatus: "Marked leaver" },
-  { workEmail: "gone@wso2.com", firstName: "Long", lastName: "Gone", employeeThumbnail: "", employeeStatus: "Left" },
+  { workEmail: "going@example.com", firstName: "Marked", lastName: "Leaver", employeeThumbnail: "", employeeStatus: "Marked leaver" },
+  { workEmail: "gone@example.com", firstName: "Long", lastName: "Gone", employeeThumbnail: "", employeeStatus: "Left" },
 ];
 
 // Mutable so a test can move the employee and check what changes with them.
@@ -55,11 +55,17 @@ const employeeList = [
 // EMPLOYEE (987) can see it; a People-Ops-only account (789) cannot.
 const user = { location: "Sri Lanka" as string | null, privileges: [987] as number[] };
 
+// Who the availability check says is on leave; undefined means it has not answered.
+const handoverAvailability: { onLeave?: string[]; failed?: boolean } = {};
+const employeesRefetch = vi.fn();
+// One error object, as React Query keeps the same one until the next attempt.
+const AVAILABILITY_ERROR = new Error("HTTP 503");
+const availabilityRefetch = vi.fn();
 vi.mock("../api/useLeaveData", () => ({
   useLeaveUserInfo: () => ({
     data: {
-      workEmail: "me@wso2.com",
-      leadEmail: "lead@wso2.com",
+      workEmail: "me@example.com",
+      leadEmail: "lead@example.com",
       location: user.location,
       privileges: user.privileges,
     },
@@ -76,9 +82,16 @@ vi.mock("../api/useLeaveData", () => ({
     // fetches.
     isPending: state.employeesLoading,
     isLoading: state.employeesLoading,
-    isError: false,
+    isError: state.employeesFailed,
+    refetch: employeesRefetch,
   }),
   useLeaveEntitlement: () => ({ data: undefined, isPending: false, isError: false }),
+  useHandoverAvailability: () => ({
+    data: handoverAvailability.onLeave ? { onLeave: handoverAvailability.onLeave } : undefined,
+    isError: Boolean(handoverAvailability.failed),
+    error: handoverAvailability.failed ? AVAILABILITY_ERROR : null,
+    refetch: availabilityRefetch,
+  }),
 }));
 const submitMutate = vi.fn();
 const sickMutate = vi.fn();
@@ -110,6 +123,11 @@ vi.mock("../components/LeaveShell", () => ({
 vi.mock("../components/LeaveBalanceSummary", () => ({ default: () => null }));
 
 beforeEach(() => {
+  handoverAvailability.onLeave = undefined;
+  handoverAvailability.failed = false;
+  state.employeesFailed = false;
+  employeesRefetch.mockClear();
+  availabilityRefetch.mockClear();
   submitMutate.mockClear();
   sickMutate.mockClear();
   configState.withLimits = true;
@@ -137,6 +155,19 @@ function show() {
   );
 }
 
+// Who takes over is required before anything posts, so every test that gets
+// as far as the confirmation fills in one row first.
+// fireEvent rather than userEvent: typing key by key into a windowed picker is
+// slow enough to push the longer tests past their timeout on a busy machine.
+async function fillHandover(_u?: unknown, person = "Still Here", note = "Payroll approvals", row = 1) {
+  const field = screen.getByRole("combobox", { name: `Person taking over, row ${row}` });
+  fireEvent.change(field, { target: { value: person.split(" ")[0] } });
+  fireEvent.click(await screen.findByRole("option", { name: new RegExp(person) }));
+  fireEvent.change(screen.getByRole("textbox", { name: `Work they'll take over, row ${row}` }), {
+    target: { value: note },
+  });
+}
+
 // L3. The backend returns optionalMails — whoever was copied on this person's
 // last request. The source pre-selects them so a repeat request notifies the
 // same people; starting empty quietly notifies fewer people than the standalone
@@ -145,26 +176,25 @@ describe("who gets notified by default", () => {
   it("pre-selects the people copied on the last request", async () => {
     show();
     await waitFor(() => {
-      expect(screen.getByText("buddy@wso2.com")).toBeInTheDocument();
+      expect(screen.getByText("buddy@example.com")).toBeInTheDocument();
     });
-    expect(screen.getByText("scrum@wso2.com")).toBeInTheDocument();
+    expect(screen.getByText("scrum@example.com")).toBeInTheDocument();
   });
 
   it("lists the lead once, and as a chip that cannot be removed", async () => {
-    // lead@wso2.com is in BOTH the mandatory and optional lists. The source
-    // filters the mandatory ones out of the optional seed (NotifyPeople.tsx:87)
-    // so it appears once — as a fixed tag the user cannot delete, since the
-    // backend notifies them regardless.
+    // lead@example.com is in BOTH the mandatory and optional lists, but must
+    // show once, as a chip that can't be removed: the backend always notifies
+    // the lead.
     show();
-    await waitFor(() => expect(screen.getByText("buddy@wso2.com")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("buddy@example.com")).toBeInTheDocument());
 
-    const leadChips = screen.getAllByText("lead@wso2.com");
+    const leadChips = screen.getAllByText("lead@example.com");
     expect(leadChips).toHaveLength(1);
     const chip = leadChips[0].closest(".MuiChip-root");
     expect(chip?.querySelector(".MuiChip-deleteIcon")).toBeNull();
 
     // A seeded one can be removed.
-    const buddy = screen.getByText("buddy@wso2.com").closest(".MuiChip-root");
+    const buddy = screen.getByText("buddy@example.com").closest(".MuiChip-root");
     expect(buddy?.querySelector(".MuiChip-deleteIcon")).not.toBeNull();
   });
 });
@@ -181,7 +211,7 @@ describe("the order of the always-notified chips", () => {
 
   it("puts the leave group before the lead, whatever order the backend sends", async () => {
     appConfigData.cachedEmails.mandatoryMails = [
-      { email: "lead@wso2.com", thumbnail: null },
+      { email: "lead@example.com", thumbnail: null },
       { email: "leave-group@example.com", thumbnail: null },
     ];
     show();
@@ -189,8 +219,8 @@ describe("the order of the always-notified chips", () => {
 
     const order = [...document.querySelectorAll(".MuiChip-root")]
       .map((c) => c.textContent?.trim())
-      .filter((s) => s === "lead@wso2.com" || s === "leave-group@example.com");
-    expect(order).toEqual(["leave-group@example.com", "lead@wso2.com"]);
+      .filter((s) => s === "lead@example.com" || s === "leave-group@example.com");
+    expect(order).toEqual(["leave-group@example.com", "lead@example.com"]);
   });
 
   // The lead is found by address, not by position, so a backend that already
@@ -198,15 +228,15 @@ describe("the order of the always-notified chips", () => {
   it("leaves a list that is already group-first alone", async () => {
     appConfigData.cachedEmails.mandatoryMails = [
       { email: "leave-group@example.com", thumbnail: null },
-      { email: "lead@wso2.com", thumbnail: null },
+      { email: "lead@example.com", thumbnail: null },
     ];
     show();
     await waitFor(() => expect(screen.getByText("leave-group@example.com")).toBeInTheDocument());
 
     const order = [...document.querySelectorAll(".MuiChip-root")]
       .map((c) => c.textContent?.trim())
-      .filter((s) => s === "lead@wso2.com" || s === "leave-group@example.com");
-    expect(order).toEqual(["leave-group@example.com", "lead@wso2.com"]);
+      .filter((s) => s === "lead@example.com" || s === "leave-group@example.com");
+    expect(order).toEqual(["leave-group@example.com", "lead@example.com"]);
   });
 });
 
@@ -220,11 +250,11 @@ describe("who can be picked", () => {
     show();
     const field = screen.getByPlaceholderText("Add people to notify (optional)");
     await user.click(field);
-    await user.type(field, "@wso2.com");
+    await user.type(field, "@example.com");
 
-    await waitFor(() => expect(screen.getByText("here@wso2.com")).toBeInTheDocument());
-    expect(screen.getByText("going@wso2.com")).toBeInTheDocument();
-    expect(screen.queryByText("gone@wso2.com")).toBeNull();
+    await waitFor(() => expect(screen.getByText("here@example.com")).toBeInTheDocument());
+    expect(screen.getByText("going@example.com")).toBeInTheDocument();
+    expect(screen.queryByText("gone@example.com")).toBeNull();
   });
 });
 
@@ -298,6 +328,7 @@ describe("the confirmation before posting", () => {
     show();
 
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(user);
     await user.click(screen.getByRole("button", { name: /Submit Leave/ }));
 
     expect(await screen.findByText("Do you want to submit this leave?")).toBeInTheDocument();
@@ -311,6 +342,7 @@ describe("the confirmation before posting", () => {
     const user = userEvent.setup();
     show();
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(user);
     await user.click(screen.getByRole("button", { name: /Submit Leave/ }));
     await user.click(await screen.findByRole("button", { name: "Yes" }));
     expect(submitMutate).toHaveBeenCalledTimes(1);
@@ -323,6 +355,7 @@ describe("the confirmation before posting", () => {
     const u = userEvent.setup();
     show();
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(u);
     await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
     await u.click(await screen.findByRole("button", { name: "Yes" }));
     await waitFor(() => expect(submitMutate).toHaveBeenCalled());
@@ -339,6 +372,7 @@ describe("the confirmation before posting", () => {
     const u = userEvent.setup();
     show();
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(u);
     await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
     await u.click(await screen.findByRole("button", { name: "Yes" }));
     await waitFor(() => expect(submitMutate).toHaveBeenCalled());
@@ -364,21 +398,22 @@ describe("the confirmation before posting", () => {
     user.privileges = [789];
     const ue = userEvent.setup();
     show();
-    await waitFor(() => expect(screen.getByText("buddy@wso2.com")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("buddy@example.com")).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(ue);
     await ue.click(screen.getByRole("button", { name: /Submit Leave/ }));
     await ue.click(await screen.findByRole("button", { name: "Yes" }));
     await waitFor(() => expect(submitMutate).toHaveBeenCalled());
 
     const sent = submitMutate.mock.calls[0][0].emailRecipients;
-    expect(sent).toContain("buddy@wso2.com");
-    expect(sent).toContain("scrum@wso2.com");
+    expect(sent).toContain("buddy@example.com");
+    expect(sent).toContain("scrum@example.com");
 
     // Drive the success path the way React Query would, then check the chips
     // survived it — a People-Ops account stays on this form afterwards.
     submitMutate.mock.calls[0][1].onSuccess();
-    await waitFor(() => expect(screen.getByText("buddy@wso2.com")).toBeInTheDocument());
-    expect(screen.getByText("scrum@wso2.com")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("buddy@example.com")).toBeInTheDocument());
+    expect(screen.getByText("scrum@example.com")).toBeInTheDocument();
     user.privileges = [987];
   });
 
@@ -389,6 +424,7 @@ describe("the confirmation before posting", () => {
     const user = userEvent.setup();
     show();
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(user);
     await user.click(screen.getByRole("button", { name: /Submit Leave/ }));
     await user.click(await screen.findByRole("button", { name: "Yes" }));
     await waitFor(() => expect(submitMutate).toHaveBeenCalled());
@@ -403,6 +439,7 @@ describe("the confirmation before posting", () => {
     const user = userEvent.setup();
     show();
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(user);
     await user.click(screen.getByRole("button", { name: /Submit Leave/ }));
     await user.click(await screen.findByRole("button", { name: "No" }));
     expect(submitMutate).not.toHaveBeenCalled();
@@ -427,7 +464,7 @@ describe("picking someone to notify", () => {
 
   it("shows a name and a photo, not just an address", async () => {
     const { user, field } = await openPicker();
-    await user.type(field, "@wso2.com");
+    await user.type(field, "@example.com");
 
     const option = await screen.findByText("Still Here");
     expect(option).toBeInTheDocument();
@@ -435,14 +472,16 @@ describe("picking someone to notify", () => {
     expect(row?.querySelector("img")).toHaveAttribute("src", "https://photos.test/still.jpg");
     // The thumbnails are Google-hosted and 403 without this.
     expect(row?.querySelector("img")).toHaveAttribute("referrerpolicy", "no-referrer");
-    expect(row?.textContent).toContain("here@wso2.com");
+    expect(row?.textContent).toContain("here@example.com");
   });
 
   it("can be searched by name, now that names are what is on screen", async () => {
     const { user, field } = await openPicker();
-    await user.type(field, "Marked");
+    // Pasted in one go: typed letter by letter, "M" alone would match here@example.com.
+    await user.click(field);
+    await user.paste("Marked");
     expect(await screen.findByText("Marked Leaver")).toBeInTheDocument();
-    expect(screen.queryByText("Still Here")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Still Here")).toBeNull());
   });
 
   it("still finds someone by address", async () => {
@@ -523,7 +562,7 @@ describe("the notify picker's option rows", () => {
     const user = userEvent.setup();
     show();
     await user.click(screen.getByPlaceholderText("Add people to notify (optional)"));
-    await user.type(screen.getByPlaceholderText("Add people to notify (optional)"), "@wso2.com");
+    await user.type(screen.getByPlaceholderText("Add people to notify (optional)"), "@example.com");
   }
 
   it("positions each row where react-window put it", async () => {
@@ -588,7 +627,8 @@ describe("while the people list is still loading", () => {
     // Named: the field it sits in is disabled, and a disabled input is not in
     // the tab order, so the spinner is the only cue left for anyone not
     // looking at the screen.
-    expect(screen.getByRole("progressbar", { name: "Loading options" })).toBeInTheDocument();
+    // Both pickers (notify and handover) wait on the same list.
+    expect(screen.getAllByRole("progressbar", { name: "Loading options" }).length).toBeGreaterThan(0);
     state.employeesLoading = false;
   });
 
@@ -656,6 +696,7 @@ describe("France leave on Apply", () => {
 
     pick(pdf());
     await waitFor(() => expect(submit).toBeEnabled(), { timeout: 3000 });
+    await fillHandover(u);
     await u.click(submit);
     await u.click(await screen.findByRole("button", { name: "Yes" }));
     expect(submitMutate).not.toHaveBeenCalled();
@@ -746,6 +787,7 @@ describe("France leave on Apply", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled(), {
       timeout: 3000,
     });
+    await fillHandover(u);
     await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
     expect(await screen.findByText(/This request goes to your lead for approval/)).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Yes" }));
@@ -780,6 +822,7 @@ describe("France leave on Apply", () => {
     await u.clear(reason);
     await u.type(reason, "Jury service");
     expect(submit()).toBeEnabled();
+    await fillHandover(u);
     await u.click(submit());
     await u.click(await screen.findByRole("button", { name: "Yes" }));
     await waitFor(() => expect(submitMutate).toHaveBeenCalled());
@@ -800,5 +843,178 @@ describe("France leave on Apply", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled(), {
       timeout: 3000,
     });
+  });
+});
+
+// Who takes over the applicant's work: required for every leave, sent with the
+// request, and only a warning when the person is on leave themselves.
+describe("the responsibility handover", () => {
+  it("marks the person and the note as required, and the emergency number as optional", async () => {
+    show();
+    expect(await screen.findByLabelText("Person taking over, row 1")).toHaveAttribute("aria-required", "true");
+    expect(screen.getByLabelText("Work they'll take over, row 1")).toHaveAttribute("aria-required", "true");
+    expect(screen.getByLabelText("Emergency contact number (optional)")).not.toHaveAttribute("aria-required");
+  });
+
+  it("says what is missing instead of asking to confirm", async () => {
+    const u = userEvent.setup();
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    expect(
+      (await screen.findAllByText("Choose the person taking over each piece of work.")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByText("Do you want to submit this leave?")).toBeNull();
+
+    // Once the handover is filled in, the same Submit asks to confirm, so the
+    // handover was what held it back.
+    await fillHandover(u);
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    expect(await screen.findByText("Do you want to submit this leave?")).toBeInTheDocument();
+  });
+
+  it("sends the people, their notes and the emergency contact number", async () => {
+    const u = userEvent.setup();
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(u, "Still Here", "  Payroll approvals for December ");
+    await u.click(screen.getByRole("button", { name: "Add person" }));
+    await fillHandover(u, "Marked Leaver", "Vendor calls", 2);
+    fireEvent.change(screen.getByLabelText("Emergency contact number (optional)"), {
+      target: { value: " +44 20 7946 0958 " },
+    });
+
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    await u.click(await screen.findByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+    expect(submitMutate.mock.calls[0][0]).toMatchObject({
+      handovers: [
+        { email: "here@example.com", note: "Payroll approvals for December" },
+        { email: "going@example.com", note: "Vendor calls" },
+      ],
+      emergencyContact: "+44 20 7946 0958",
+    });
+  });
+
+  it("leaves the emergency contact number out when it is empty", async () => {
+    const u = userEvent.setup();
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(u);
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    await u.click(await screen.findByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+    expect(submitMutate.mock.calls[0][0].emergencyContact).toBeNull();
+  });
+
+  it("refuses an emergency contact that is not a phone number", async () => {
+    const u = userEvent.setup();
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(u);
+    fireEvent.change(screen.getByLabelText("Emergency contact number (optional)"), {
+      target: { value: "call my mum" },
+    });
+    const message = "Enter a phone number, using digits, spaces, a leading +, hyphens and brackets.";
+    // Shown under the field as soon as it is typed.
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    // Submit says it again in a toast and does not ask to confirm.
+    await waitFor(() => expect(screen.getAllByText(message)).toHaveLength(2));
+    expect(screen.queryByText("Do you want to submit this leave?")).toBeNull();
+
+    // With a valid number, the same Submit asks to confirm.
+    fireEvent.change(screen.getByLabelText("Emergency contact number (optional)"), {
+      target: { value: "+44 20 7946 0958" },
+    });
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    expect(await screen.findByText("Do you want to submit this leave?")).toBeInTheDocument();
+  });
+
+  it("offers neither leavers nor the person already on another row", async () => {
+    const u = userEvent.setup();
+    show();
+    await fillHandover(u, "Still Here");
+    await u.click(screen.getByRole("button", { name: "Add person" }));
+    await u.click(screen.getByRole("combobox", { name: "Person taking over, row 2" }));
+    expect(await screen.findByRole("option", { name: /Marked Leaver/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Still Here/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /Long Gone/ })).toBeNull();
+  });
+
+  it("warns, without blocking, when someone taking over is on leave", async () => {
+    handoverAvailability.onLeave = ["here@example.com"];
+    const u = userEvent.setup();
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(u, "Still Here");
+    expect(
+      await screen.findByText("Still Here is on leave during these dates. You can still submit."),
+    ).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    await u.click(await screen.findByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+  });
+
+  it("says when it couldn't check who is on leave, offers a retry, and still submits", async () => {
+    handoverAvailability.failed = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const u = userEvent.setup();
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    // Nothing to check until someone is chosen.
+    expect(screen.queryByText(/Couldn't check whether these people are on leave/)).toBeNull();
+    await fillHandover(u);
+    expect(
+      await screen.findByText(
+        "Couldn't check whether these people are on leave during these dates. You can still submit.",
+      ),
+    ).toBeInTheDocument();
+    // Logged once, with no email in it.
+    const logged = warn.mock.calls.filter(([message]) => message === "Leave: the handover availability check failed");
+    expect(logged).toHaveLength(1);
+    expect(JSON.stringify(logged)).not.toContain("@");
+    warn.mockRestore();
+    await u.click(screen.getByRole("button", { name: "Retry" }));
+    expect(availabilityRefetch).toHaveBeenCalledTimes(1);
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    await u.click(await screen.findByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+  });
+
+  it("says when the employee list failed and offers a retry", async () => {
+    state.employeesFailed = true;
+    const u = userEvent.setup();
+    show();
+    expect(
+      await screen.findByText("Couldn't load the employee list, so you can't choose anyone yet."),
+    ).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Retry" }));
+    expect(employeesRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("says the details go only to the lead for Other Authorized", async () => {
+    const u = userEvent.setup();
+    user.location = "France";
+    show();
+    expect(screen.getByText(/The people you add get the leave email/)).toBeInTheDocument();
+    await u.click(screen.getByText("Other Authorized"));
+    expect(screen.getByText(/only in the application email to your lead/)).toBeInTheDocument();
+  });
+
+  it("clears the handover after a submit", async () => {
+    user.privileges = [789];
+    const u = userEvent.setup();
+    show();
+    await waitFor(() => expect(screen.getByRole("button", { name: /Submit Leave/ })).toBeEnabled());
+    await fillHandover(u);
+    await u.click(screen.getByRole("button", { name: /Submit Leave/ }));
+    await u.click(await screen.findByRole("button", { name: "Yes" }));
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+    submitMutate.mock.calls[0][1].onSuccess();
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Work they'll take over, row 1" })).toHaveValue(""),
+    );
+    user.privileges = [987];
   });
 });

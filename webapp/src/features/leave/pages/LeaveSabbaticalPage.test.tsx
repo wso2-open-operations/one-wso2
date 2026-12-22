@@ -28,8 +28,8 @@ import type { ReactNode } from "react";
 // days, so counting by eye lands two days late.
 
 const profile = {
-  workEmail: "me@wso2.com" as string | undefined,
-  leadEmail: "lead@wso2.com" as string | null,
+  workEmail: "me@example.com" as string | undefined,
+  leadEmail: "lead@example.com" as string | null,
   employmentStartDate: "2020-01-01",
   location: "Sri Lanka",
   jobBand: 5 as number | null,
@@ -67,6 +67,8 @@ const state = {
 // actually asked the backend for rather than what it rendered.
 const leaveFilters: Record<string, unknown>[] = [];
 
+// Who the availability check says is on leave; undefined means it has not answered.
+const handoverAvailability: { onLeave?: string[] } = {};
 vi.mock("../api/useLeaveData", () => ({
   useLeaveUserInfo: () => ({
     data: state.userInfoLoading ? undefined : { ...profile, subordinateCount: state.subordinateCount },
@@ -99,6 +101,7 @@ vi.mock("../api/useLeaveData", () => ({
       error: state.leavesFailed ? new Error("boom") : null,
     };
   },
+  useHandoverAvailability: () => ({ data: handoverAvailability.onLeave ? { onLeave: handoverAvailability.onLeave } : undefined }),
 }));
 
 vi.mock("../api/useLeaveGate", () => ({
@@ -133,6 +136,14 @@ const { default: SabbaticalApprovalHistoryTab } = await import(
 const { default: SabbaticalReportTab } = await import("../components/SabbaticalReportTab");
 const { NotificationsProvider } = await import("@context/notifications/NotificationsContext");
 
+const COLLEAGUE = {
+  workEmail: "colleague@example.com",
+  firstName: "Cole",
+  lastName: "League",
+  employeeThumbnail: "",
+  employeeStatus: "Active",
+};
+
 beforeEach(() => {
   submitMutate.mockClear();
   approveMutate.mockClear();
@@ -145,11 +156,13 @@ beforeEach(() => {
   state.configFailed = false;
   state.userInfoLoading = false;
   state.userInfoFailed = false;
-  profile.workEmail = "me@wso2.com";
-  profile.leadEmail = "lead@wso2.com";
+  profile.workEmail = "me@example.com";
+  profile.leadEmail = "lead@example.com";
   profile.jobBand = 5;
   state.leaves = [];
-  state.employees = [];
+  // One colleague to hand the work over to.
+  state.employees = [COLLEAGUE];
+  handoverAvailability.onLeave = undefined;
   state.canSee = true;
   state.featureEnabled = true;
 });
@@ -183,6 +196,17 @@ async function fillValidRequest() {
   setDate(/Leave request start date/, "2027-03-01");
   setDate(/Leave request end date/, "2027-03-10");
   for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+  await fillHandover();
+}
+
+// Who takes over is required, so a valid request names one person.
+async function fillHandover(note = "Team rota") {
+  const person = screen.getByRole("combobox", { name: "Person taking over, row 1" });
+  fireEvent.change(person, { target: { value: "Cole" } });
+  fireEvent.click(await screen.findByRole("option", { name: /Cole League/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: "Work they'll take over, row 1" }), {
+    target: { value: note },
+  });
 }
 
 const HANDOVER_ACK = /I acknowledge that sabbatical leave is subject to appropriate planning and handover/;
@@ -332,7 +356,7 @@ describe("what the form says when you press Apply", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(
       await screen.findByText(
-        /This will submit your sabbatical leave request for .* and send it to lead@wso2\.com for approval\./,
+        /This will submit your sabbatical leave request for .* and send it to lead@example\.com for approval\./,
       ),
     ).toBeInTheDocument();
   });
@@ -518,11 +542,11 @@ describe("the approve tab", () => {
 describe("deciding on a request", () => {
   const pendingRow = {
     id: 7,
-    email: "report@wso2.com",
+    email: "report@example.com",
     startDate: "2027-03-01T00:00:00Z",
     endDate: "2027-03-20T00:00:00Z",
     numberOfDays: 20,
-    approverEmail: "lead@wso2.com",
+    approverEmail: "lead@example.com",
     status: "PENDING",
   };
 
@@ -535,7 +559,7 @@ describe("deciding on a request", () => {
     // One approved sabbatical returned for four reports = 25%.
     expect(
       await screen.findByText(
-        "This will approve the sabbatical leave for report@wso2.com (2027-03-01 – 2027-03-20). 25% of your team will be on sabbatical during this period.",
+        "This will approve the sabbatical leave for report@example.com (2027-03-01 – 2027-03-20). 25% of your team will be on sabbatical during this period.",
       ),
     ).toBeInTheDocument();
   });
@@ -548,7 +572,7 @@ describe("deciding on a request", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
     expect(
       await screen.findByText(
-        "This will reject the sabbatical leave request for report@wso2.com (2027-03-01 – 2027-03-20).",
+        "This will reject the sabbatical leave request for report@example.com (2027-03-01 – 2027-03-20).",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/of your team will be on sabbatical/)).not.toBeInTheDocument();
@@ -574,11 +598,11 @@ describe("deciding on a request", () => {
 describe("the approval confirmation", () => {
   const pendingRow = {
     id: 7,
-    email: "report@wso2.com",
+    email: "report@example.com",
     startDate: "2027-03-01T00:00:00Z",
     endDate: "2027-03-20T00:00:00Z",
     numberOfDays: 20,
-    approverEmail: "lead@wso2.com",
+    approverEmail: "lead@example.com",
     status: "PENDING",
   };
 
@@ -624,7 +648,7 @@ describe("the sabbatical report tab", () => {
     state.isLead = true;
     show(<SabbaticalReportTab />);
     await waitFor(() => expect(leaveFilters.length).toBeGreaterThan(0));
-    expect(leaveFilters.at(-1)!.approverEmail).toBe("me@wso2.com");
+    expect(leaveFilters.at(-1)!.approverEmail).toBe("me@example.com");
   });
 
   it("starts People Ops across everyone", async () => {
@@ -665,18 +689,18 @@ describe("the sabbatical report tab", () => {
     state.leaves = [
       {
         id: 7,
-        email: "someone@wso2.com",
+        email: "someone@example.com",
         leaveType: "sabbatical",
         startDate: "2026-02-02T00:00:00",
         endDate: "2026-03-13T23:59:00",
         numberOfDays: 30,
         status: "APPROVED",
-        approverEmail: "me@wso2.com",
+        approverEmail: "me@example.com",
       },
     ];
     show(<SabbaticalReportTab />);
     expect(await screen.findByRole("columnheader", { name: "Leave Type" })).toBeInTheDocument();
-    expect(screen.getByRole("row", { name: /someone@wso2.com/ })).toHaveTextContent("Sabbatical");
+    expect(screen.getByRole("row", { name: /someone@example.com/ })).toHaveTextContent("Sabbatical");
   });
 
   it("offers no employee-status filter", async () => {
@@ -706,7 +730,7 @@ describe("the sabbatical report tab", () => {
     show(<SabbaticalReportTab />);
     await waitFor(() => expect(leaveFilters.length).toBeGreaterThan(0));
     fireEvent.click(screen.getByRole("switch", { name: /Subordinates only/ }));
-    await waitFor(() => expect(leaveFilters.at(-1)!.approverEmail).toBe("me@wso2.com"));
+    await waitFor(() => expect(leaveFilters.at(-1)!.approverEmail).toBe("me@example.com"));
     fireEvent.click(screen.getByRole("switch", { name: /Subordinates only/ }));
     await waitFor(() => expect(leaveFilters.at(-1)!.approverEmail).toBeUndefined());
   });
@@ -716,12 +740,12 @@ describe("the sabbatical report tab", () => {
     state.isLead = true;
     state.isPeopleOps = true;
     state.employees = [
-      { workEmail: "here@wso2.com", firstName: "Still", lastName: "Here", employeeThumbnail: "", employeeStatus: "Active" },
+      { workEmail: "here@example.com", firstName: "Still", lastName: "Here", employeeThumbnail: "", employeeStatus: "Active" },
     ];
     show(<SabbaticalReportTab />);
     await user.click(screen.getByPlaceholderText("All employees"));
     await user.click(await screen.findByRole("option", { name: /Still Here/ }));
-    await waitFor(() => expect(leaveFilters.at(-1)!.email).toBe("here@wso2.com"));
+    await waitFor(() => expect(leaveFilters.at(-1)!.email).toBe("here@example.com"));
   });
 });
 
@@ -771,11 +795,11 @@ describe("when the data the form depends on fails to load", () => {
 describe("holding the approve button until the team share is known", () => {
   const pendingRow = {
     id: 7,
-    email: "report@wso2.com",
+    email: "report@example.com",
     startDate: "2027-03-01T00:00:00Z",
     endDate: "2027-03-20T00:00:00Z",
     numberOfDays: 20,
-    approverEmail: "lead@wso2.com",
+    approverEmail: "lead@example.com",
     status: "PENDING",
   };
 
@@ -861,3 +885,88 @@ describe("what the screen says after a successful submit", () => {
     state.canSee = true;
   });
 })
+
+// Sabbatical needs the lead's approval, so the handover goes only into the
+// application email (People Operations, the applicant and the leads).
+describe("the responsibility handover on a sabbatical", () => {
+  it("is required before the confirmation", async () => {
+    show();
+    setDate(/Leave request start date/, "2027-03-01");
+    setDate(/Leave request end date/, "2027-03-10");
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(
+      (await screen.findAllByText("Choose the person taking over each piece of work.")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("names everyone the application email reaches", async () => {
+    show();
+    expect(
+      await screen.findByText(
+        "Shared only in the application email to People Operations, your lead and your functional lead. The people you add aren't notified.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves the emergency contact number out when it is empty", async () => {
+    show();
+    await fillValidRequest();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await confirmSubmit();
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+    expect(submitMutate.mock.calls[0][0].emergencyContact).toBeNull();
+  });
+
+  it("refuses an emergency contact that is not a phone number", async () => {
+    show();
+    await fillValidRequest();
+    fireEvent.change(screen.getByLabelText("Emergency contact number (optional)"), {
+      target: { value: "call my mum" },
+    });
+    const message = "Enter a phone number, using digits, spaces, a leading +, hyphens and brackets.";
+    // Shown under the field as soon as it is typed.
+    expect(screen.getAllByText(message)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    // Apply says it again in a toast and does not ask to confirm.
+    await waitFor(() => expect(screen.getAllByText(message)).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // With a valid number, the same Apply asks to confirm.
+    fireEvent.change(screen.getByLabelText("Emergency contact number (optional)"), {
+      target: { value: "+44 20 7946 0958" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("warns, without blocking, when the person taking over is on leave", async () => {
+    handoverAvailability.onLeave = ["COLLEAGUE@example.com"];
+    show();
+    await fillValidRequest();
+    expect(
+      await screen.findByText("Cole League is on leave during these dates. You can still submit."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("On leave during these dates")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await confirmSubmit();
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+  });
+
+  it("is sent with the request", async () => {
+    show();
+    await fillValidRequest();
+    fireEvent.change(screen.getByLabelText("Emergency contact number (optional)"), {
+      target: { value: "+44 20 7946 0958" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await confirmSubmit();
+    await waitFor(() => expect(submitMutate).toHaveBeenCalled());
+    expect(submitMutate.mock.calls[0][0]).toMatchObject({
+      leaveType: "sabbatical",
+      handovers: [{ email: "colleague@example.com", note: "Team rota" }],
+      emergencyContact: "+44 20 7946 0958",
+    });
+  });
+});

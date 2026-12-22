@@ -24,6 +24,7 @@ import { leaveRetry } from "../util/leaveError";
 import type {
   AppConfig,
   FetchedLeavesRecord,
+  HandoverAvailability,
   LeaveEntitlement,
   LeaveFilter,
   LeaveUserInfo,
@@ -199,4 +200,28 @@ export function useSickNotes(startDate: string, endDate: string, enabled = true)
     retry: leaveRetry,
   });
   return foldIdentityError(query, subState, retryIdentity);
+}
+
+// GET /leaves/handover-availability — which of the people chosen to take over
+// are on leave in the range, for a warning only: the leave can still be
+// submitted. Emails are sorted for the key, so reordering the rows does not
+// ask again.
+export function useHandoverAvailability(emails: string[], startDate: string, endDate: string, enabled = true) {
+  const { isSignedIn } = useAsgardeo();
+  const getAccessToken = useAccessToken();
+  const configured = isLeaveBackendConfigured();
+  const sorted = [...emails].sort();
+  return useQuery<HandoverAvailability>({
+    queryKey: ["leave-handover-availability", sorted, startDate, endDate],
+    enabled: enabled && isSignedIn && configured && sorted.length > 0 && Boolean(startDate && endDate),
+    queryFn: async () => {
+      const accessToken = await getAccessToken();
+      return authedGet<HandoverAvailability>(
+        leaveServiceUrls.handoverAvailability(sorted, startDate, endDate),
+        accessToken,
+      );
+    },
+    staleTime: 60 * 1000,
+    retry: leaveRetry,
+  });
 }
