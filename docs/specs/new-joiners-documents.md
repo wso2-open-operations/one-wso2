@@ -4,6 +4,8 @@
 
 **Builds on:** [new-joiners.md](new-joiners.md), the New Joiners list and the onboarding email.
 
+File storage moved to Google Drive: see [new-joiners-file-storage.md](new-joiners-file-storage.md), which replaces what this spec says about Azure.
+
 **Repos:**
 
 - One WSO2: the New Joiners page.
@@ -54,7 +56,7 @@ Creating the employee from the verified details is the step after this one.
 - a candidate can see or change another candidate's documents
 - a request from the Careers app can reach anything in the People App other than the `careers`
   endpoints, or an employee sign-in can reach the `careers` endpoints
-- a storage link or SAS token ever reaches a browser
+- a Google Drive link, file ID or credential ever reaches a browser
 - the files and the status disagree, for example a file changes after the new joiner was verified
 - a candidate has to type the same detail in both the online form and a location's spreadsheet
 
@@ -107,8 +109,8 @@ the new joiner's `recruit` row while it runs, the way Send does today. So a file
 new joiner is verified.
 
 **The status changes before the file does.** Under the lock, a candidate change first checks the
-status isn't `VERIFIED` and sets it to `IN_PROGRESS`. Then it writes or deletes the file, and
-commits only if storage succeeded. So no file ever changes under a `READY` or `VERIFIED` status.
+status isn't `VERIFIED` and sets it to `IN_PROGRESS`. Then it uploads the file or moves it to Drive's
+trash, and commits only if Google Drive succeeded. So no file ever changes under a `READY` or `VERIFIED` status.
 
 ## Where things live
 
@@ -134,9 +136,11 @@ it's missing, as saving a draft does today.
 responsible for this country and employment type. If it's `NULL`, only admins can act on those new
 joiners, and nobody extra is added to the cc.
 
-**Files** go in the Careers app's Azure container, under `onboarding/<candidateVacancyId>/<file
-name>`. Only the People App reads or writes there. It uses a second storage setting with a SAS that
-can read, write, list and delete, kept apart from the read-only one for the template attachments.
+**Files** go in the new joiner's own folder in the Documents Shared Drive in Google Drive. The
+folder is named by the application ID only, made on the first upload, and its link is saved in
+`recruit.documents_folder`; until then the column is `NULL` and there are no files. Only the People
+App reads or writes there, signed in as the Google account both Shared Drives share. Replacing a file
+uploads the new one first, then moves the old one to Drive's trash; a delete moves it to trash too.
 The Careers app's old `applications/<id>/` folders are left alone.
 
 ## The Careers app
@@ -374,7 +378,7 @@ Single, Bulk and everything else stay admin-only.
   - **Mark as verified** when the status is `READY`
   - **Undo verification** when it's `VERIFIED`
   - "Verified by … on …"
-  - Files are fetched through the People App with the user's sign-in, never by a storage link.
+  - Files are fetched through the People App with the user's sign-in, never by a Google Drive link.
 
 ## Access at a glance
 
@@ -392,7 +396,8 @@ Single, Bulk and everything else stay admin-only.
 - **People App:**
   - `careersAppClientId`
   - `[people.onboarding] careersAppUrl`
-  - the new Careers storage setting (base URL, container, a read/write/list/delete SAS)
+  - the Google Drive settings: `[people.drive.driveConfig]` and `[people.onboarding]
+    documentsDriveId` (see [new-joiners-file-storage.md](new-joiners-file-storage.md))
   - `RECRUITMENT_ROLE` in `authorizedRoles`
 - **Careers backend:** the People App connection (base URL, token URL, client ID and secret). Its
   old documents Azure settings are removed.
@@ -423,8 +428,8 @@ Single, Bulk and everything else stay admin-only.
    - the `[DOCUMENTS_LINK]` placeholder and the recruiter in the cc
    - One WSO2's `recruitment` capability, the page access and **Mine only**
 2. **The Careers page:**
-   - the People App's client-credentials branch, the `careers` endpoints, the Careers storage and
-     the `recruit` columns
+   - the People App's client-credentials branch, the `careers` endpoints, the documents folders in
+     Google Drive and the `recruit` columns
    - the Careers backend's People App client and new endpoints
    - the sixth Documents step and its section on the application screen, and the welcome dialog
      change

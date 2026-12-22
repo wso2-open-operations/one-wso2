@@ -4,6 +4,8 @@
 email) and [new-joiners-documents.md](new-joiners-documents.md) (the documents button). Everything
 here goes on `feat/new-joiners` in the people-ops-suite and one-wso2 repos.
 
+File storage moved to Google Drive: see [new-joiners-file-storage.md](new-joiners-file-storage.md), which replaces what this spec says about Azure.
+
 People Ops admins get a Master Data page in One WSO2 for the onboarding email templates: one per
 country and employment type, each with its subject, body, Cc, recruiter and attached files. Today,
 adding or changing any of that needs a developer.
@@ -13,8 +15,9 @@ adding or changing any of that needs a developer.
 - **Templates are set up by hand.** Each row of `onboarding_email_templates` is inserted on each
   environment from SQL kept outside the repo. Nothing in the People App or One WSO2 can add, change or
   delete one.
-- **Attached files are set up by hand too.** The forms each email attaches live in the template's
-  folder in the `onboarding-templates` Azure container. The People App can only read and list them.
+- **Attached files are set up by hand too.** The forms each email attaches lived in the template's
+  folder in the `onboarding-templates` Azure container, which the People App could only read and
+  list. They now live in Google Drive.
 - **What breaks.** When the ATS starts hiring in a new country, or uses a new employment type, those
   new joiners show "There's no onboarding email for BR Internship offers yet." People Ops can't fix it
   themselves. They also can't reword an email, change who's copied, swap a form, or set a recruiter
@@ -166,12 +169,14 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
   uploads (`documents:fileTypeOf`).
 - **Size:** up to 10 MB each, and 20 MB in total per template, so the email stays under mail servers'
   limits.
-- **Same name.** Uploading a name that's already there asks "Replace <name>?" first.
-- **Names** follow the candidate-upload rules (`storage:documentNameProblem`).
+- **Same name.** Uploading a name that's already there asks "Replace <name>?" first. Replacing
+  uploads the new file first, then moves every older file of that name to Drive's trash.
+- **Names** follow the candidate-upload rules (`documents:documentNameProblem`).
 - **Uploads go one at a time,** as base64 JSON `{name, content}`, the same as candidate uploads. That
   gets past Cloudflare in front of `apis.wso2.com`.
-- **Everything in the folder shows.** The Files section lists every file in the template's folder,
-  including any put there before this page existed, so nothing is attached unseen.
+- **Everything in the folder shows.** The Files section lists every file in the template's Drive
+  folder, including any added straight in Drive, so nothing is attached unseen. Google Docs, Sheets
+  and Slides are attached as PDF.
 - **No version on files.** A file change doesn't change the template's version, so an upload never
   makes someone's open edit stale. If two admins change the same file, the last one wins.
 
@@ -181,9 +186,8 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
   without an email sent yet will show no onboarding email until a new one is created." It lists the
   files.
 - **Order.** The version check comes first, so a stale delete gets `409` before any file is touched.
-  Then the files go, then the row. Deleting files is safe to repeat, so a failure part-way leaves the
-  template in place to retry.
-- **Shared folders.** If another template has exactly the same `document_link`, the files are kept.
+  Then the template's Drive folder goes to trash, then the row. Moving the folder to trash is safe to
+  repeat, so a failure part-way leaves the template in place to retry.
 
 ## What a change does to new joiners
 
@@ -212,7 +216,7 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
 | `GET onboarding-email-templates/[id]` | One template with its HTML, files, `updatedOn` and `version` |
 | `POST onboarding-email-templates` | Create. `409` if the pair exists; `400` with the problem if a check fails |
 | `PATCH onboarding-email-templates/[id]` | Save subject, body, Cc and recruiter, with `version`. `409` if stale, `404` if gone |
-| `DELETE onboarding-email-templates/[id]?version=…` | Delete the files, unless another template shares the folder, then the row |
+| `DELETE onboarding-email-templates/[id]?version=…` | Move the template's folder to Drive's trash, then delete the row |
 | `POST onboarding-email-templates/preview` | Fill a subject and body with sample data. `400` naming any unknown placeholder |
 | `GET onboarding-email-templates/[id]/files/[name]` | Download one file |
 | `PUT onboarding-email-templates/[id]/files` | Upload `{name, content}` as base64 JSON. An existing name needs `?replace=true`, otherwise `409` |
@@ -231,9 +235,10 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
 
 - **No new columns.** `onboarding_email_templates` already has every field the page edits, plus
   `created_by/on` and `updated_by/on`, set from the admin's token.
-- **The folder.** A new template's `document_link` is `<country_code>/<employment_type>/`, set by the
-  People App and never shown or edited. Any character other than a letter, digit, space or hyphen
-  becomes `-`, so the path always passes the storage checks. Existing rows keep their folders.
+- **The folder.** A template's Google Drive folder, named `<country_code> - <employment_type>` in the
+  Templates Shared Drive, is made by the People App when the template gets its first file. Its link
+  is saved in `document_link`, which is `NULL` until then, without moving the template's version. It
+  is never shown or edited.
 - **Matching** stays as it is: the template query compares country and type with `=`.
 - **The version** is `updated_on` to the microsecond (`%Y-%m-%d %H:%i:%s.%f`), handed to the webapp as
   an opaque string. A seconds-only value would miss two saves in the same second.
@@ -243,13 +248,11 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
   missing pairs come from the ATS, through the `ats` module's read-only user. Its existing grant on
   `hris_job_requisition` covers them.
 
-### Storage
+### Google Drive
 
-- **One key, more rights.** `onboardingStorageConfig` keeps its shape. Its SAS token, today read and
-  list, needs read, add, create, write, delete and list on the `onboarding-templates` container.
-- **New functions** in the `storage` module: `writeTemplateFile(folder, name, content, contentType)`
-  and `deleteTemplateFile(folder, name)`, next to `listFiles` and `readFile`. Every path is checked to
-  sit directly inside the template's folder, with the existing `checkFolder` and `checkFile`.
+- **The `drive` module** lists, reads, uploads and trashes the template's files, and makes its
+  folder. See [new-joiners-file-storage.md](new-joiners-file-storage.md) for the Shared Drives, the
+  Google account and the behaviour.
 
 ## One WSO2
 
@@ -275,12 +278,13 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
 
 **Choreo, before the People App is promoted:**
 
-- `onboardingStorageConfig.sasToken` replaced with a token that has read, add, create, write, delete
-  and list on `onboarding-templates`. The old token still works for sending, so the order only matters
-  for the new page.
+- The Google Drive settings: `[people.drive.driveConfig]` (the system account's client and refresh
+  token) and `[people.onboarding] templatesDriveId`. See
+  [new-joiners-file-storage.md](new-joiners-file-storage.md).
 
-**Data:** none. Existing template rows and files carry on as they are. After this, new templates and
-files are made in the page, not by SQL.
+**Data:** v1.6.0 carries the `document_link` change; staging gets a one-off patch (see
+[new-joiners-file-storage.md](new-joiners-file-storage.md)). After this, new templates and files are
+made in the page, not by SQL.
 
 **Versions:** People App 1.6.0, One WSO2 0.3.4. Both were already bumped on these branches, so this
 ships in the same PR with no new bump.
@@ -288,7 +292,7 @@ ships in the same PR with no new bump.
 ## Build order
 
 1. **People App:**
-   - the storage write and delete functions
+   - the `drive` module
    - the template queries (create, update with the version check, delete, choices, missing pairs)
    - the endpoints
 2. **One WSO2:**
@@ -336,7 +340,7 @@ ships in the same PR with no new bump.
 - The look of the Missing panel, the list and the editor, following the Master Data pages.
 - The Documents button's exact markup and inline style. It should be a plain, email-safe link styled
   as a button.
-- Whether the list's file counts come from one container listing or one per template.
+- Whether the list's file counts come from one Drive query or one listing per template.
 - The code box for Edit HTML: a plain monospace text area is enough.
 
 ## Calls made in writing this design (to check)
@@ -348,17 +352,19 @@ ships in the same PR with no new bump.
   are counted separately.
 - **Size limits.** The body is capped at 1 MB. Files are capped at 20 MB in total per template.
 - **The missing-Documents-button warning** asks and doesn't block.
-- **Deleting a template goes files first, then the row.**
+- **Deleting a template moves its Drive folder to trash first, then deletes the row.**
 - **Recruiter changes** move joiners at once. Drafts keep their saved Cc.
 - **One storage key** gets write and delete, rather than adding a second key for the same container.
+  (Superseded: files now live in Google Drive, under one Google account for both Shared Drives.)
 - **Preview without a Careers URL** fills the Documents link with `https://careers.example.com`.
 - **Placeholders.** The subject's Insert menu leaves out the Documents button, but Saving accepts all
   four placeholders anywhere, because sending does. The Documents button is detected by its placeholder.
 - **Versions.** The version is `updated_on` to the microsecond. File changes don't change it, and the
   last write to a file wins.
-- **Delete order.** The version check runs first, then the files are deleted, then the row.
-- **Folder names.** Characters other than letters, digits, spaces and hyphens become `-`. The Files
-  section shows everything in the folder.
+- **Delete order.** The version check runs first, then the folder goes to trash, then the row.
+- **Folder names.** A template's Drive folder is named `<country> - <type>`. The app finds it by its
+  saved link, so the name is only for people browsing the drive. The Files section shows everything
+  in the folder.
 - **Missing pairs** count joiners with a draft, and leave out only those already sent.
 - **A missing pair whose country has no hiring location** shows with Create disabled and the reason.
 - **Recruiter and Cc.** The backend checks the recruiter is a valid email only. Cc drops duplicates and
