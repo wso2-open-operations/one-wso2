@@ -26,6 +26,11 @@ export interface RewardsAdminAccess {
   readonly isNamedApprover: boolean;
   /** Any of People Ops, House organizer or named approver: Approvals has something for them. */
   readonly canApprove: boolean;
+  /**
+   * A Catalog Manager, or People Ops, who review what the managers change: either may read the catalog's History.
+   * Only a Catalog Manager may read or edit the tree.
+   */
+  readonly canReadCatalogHistory: boolean;
 }
 
 /**
@@ -46,5 +51,6 @@ export function rewardsAdminAccess(me: RewardsMe | undefined): RewardsAdminAcces
     isHouseOrganizer,
     isNamedApprover,
     canApprove: isPeopleOps || isHouseOrganizer || isNamedApprover,
+    canReadCatalogHistory: isPeopleOps || isCatalogManager,
   };
 }

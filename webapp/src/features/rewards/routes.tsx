@@ -87,7 +87,8 @@ const withinAdmin = (path: string): string => path.slice(`${REWARDS_ADMIN_PATH}/
  * Payments is for People Operations alone: it is where the coins owed to approved claims are chased, and the address
  * the backend's digest email links to.
  *
- * The catalog is for catalog managers, and its History is a route of its own beneath it, so the tab has an address.
+ * The catalog's Activities tab, where it is edited, is for catalog managers. Its History is a route of its own beneath
+ * it, so the tab has an address, and People Ops may read it too: the Activities address sends them on to it.
  */
 export const rewardsAdminRoutes = (
   <Route element={<RewardsShell />}>
@@ -115,11 +116,17 @@ export const rewardsAdminRoutes = (
       />
       <Route
         path={withinAdmin(rewardsAdminPaths.catalog)}
-        element={<RewardsAdminRequires need="CATALOG_MANAGER">{deferred(<CatalogPage />)}</RewardsAdminRequires>}
+        element={
+          <RewardsAdminRequires need="CATALOG_MANAGER" otherwise={rewardsAdminPaths.catalogHistory()}>
+            {deferred(<CatalogPage />)}
+          </RewardsAdminRequires>
+        }
       />
       <Route
         path={withinAdmin(rewardsAdminPaths.catalogHistory())}
-        element={<RewardsAdminRequires need="CATALOG_MANAGER">{deferred(<CatalogHistoryPage />)}</RewardsAdminRequires>}
+        element={
+          <RewardsAdminRequires need="CATALOG_HISTORY_READER">{deferred(<CatalogHistoryPage />)}</RewardsAdminRequires>
+        }
       />
     </Route>
   </Route>

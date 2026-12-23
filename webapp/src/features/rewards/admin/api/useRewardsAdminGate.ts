@@ -39,6 +39,8 @@ export function rewardsAdminAllows(need: RewardsAdminNeed, access: RewardsAdminA
       return access.isPeopleOps;
     case "CATALOG_MANAGER":
       return access.isCatalogManager;
+    case "CATALOG_HISTORY_READER":
+      return access.canReadCatalogHistory;
   }
 }
 

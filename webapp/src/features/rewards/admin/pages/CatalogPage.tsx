@@ -21,8 +21,10 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import type { RewardsCatalogKind } from "@features/rewards/api/rewardsTypes";
+import { useRewardsUserInfo } from "@features/rewards/api/useRewardsUserInfo";
 import ListLoading from "@features/rewards/components/ListLoading";
 import { messageFor } from "@features/rewards/util/rewardsError";
+import { rewardsAdminAccess } from "../api/rewardsAdminAccess";
 import { useAdminCatalog } from "../api/useAdminCatalog";
 import { useCatalogAction } from "../api/useCatalogMutations";
 import ActivityFormDialog from "../components/ActivityFormDialog";
@@ -93,6 +95,7 @@ function FormDialog({ target, onClose }: { readonly target: FormTarget; readonly
  */
 export default function CatalogPage(): JSX.Element {
   useDocumentTitle("Catalog · Rewards");
+  const access = rewardsAdminAccess(useRewardsUserInfo().data);
   const catalog = useAdminCatalog();
   const { view, setView } = useUrlViewState(catalogViewCodec);
   const move = useCatalogAction();
@@ -220,7 +223,7 @@ export default function CatalogPage(): JSX.Element {
           Catalog
         </Typography>
       </Box>
-      <CatalogTabs current="activities" />
+      <CatalogTabs current="activities" access={access} />
       <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "64ch", m: 0 }}>
         Changes are live: employees see them within 5 minutes. Claims already sent keep the coins and names they were
         sent with.

@@ -51,7 +51,7 @@ export const rewardsAdminPaths = {
     `${approvalsTabPath(tab)}/${encodeURIComponent(claimNo)}`,
   /** People Operations' payments: the coins owed to approved claims. It is the address the digest email links to. */
   payments: `${REWARDS_ADMIN_PATH}/payments`,
-  /** The catalog manager's screen: the tree of categories, sub-categories and activities. */
+  /** The Catalog screen's Activities tab: the tree of categories, sub-categories and activities. */
   catalog: `${REWARDS_ADMIN_PATH}/catalog`,
   /** The catalog's History, narrowed to one item (`?entityType=ACTIVITY&entityId=fire-marshal`) when given them. */
   catalogHistory: (filter: AuditFilter = {}): string =>
@@ -61,8 +61,11 @@ export const rewardsAdminPaths = {
 /** The People Ops rail group that holds the admin screens. */
 export const REWARDS_ADMIN_GROUP_ID = "rewards-admin";
 
-/** Who an admin screen is for. */
-export type RewardsAdminNeed = "APPROVER" | "PEOPLE_OPS" | "CATALOG_MANAGER";
+/**
+ * Who an admin screen is for. CATALOG_HISTORY_READER is a Catalog Manager or People Ops: either may read the
+ * catalog's History, and only the first may read or edit the tree.
+ */
+export type RewardsAdminNeed = "APPROVER" | "PEOPLE_OPS" | "CATALOG_MANAGER" | "CATALOG_HISTORY_READER";
 
 export interface RewardsAdminScreen {
   /** The screen's rail row id. */
@@ -92,11 +95,12 @@ export const REWARDS_ADMIN_SCREENS = {
     path: rewardsAdminPaths.payments,
     need: "PEOPLE_OPS",
   },
+  // People Ops open it too, to read its History: the Activities tab, where the catalog is edited, sends them there.
   catalog: {
     id: "rewards-admin-catalog",
     label: "Catalog",
     path: rewardsAdminPaths.catalog,
-    need: "CATALOG_MANAGER",
+    need: "CATALOG_HISTORY_READER",
   },
 } as const satisfies Record<string, RewardsAdminScreen>;
 
@@ -117,6 +121,33 @@ export const APPROVALS_TABS: readonly ApprovalsTabEntry[] = [
   { tab: "mine", label: "My Approvals", need: REWARDS_ADMIN_SCREENS.approvals.need },
   { tab: "waiting", label: "All Waiting", need: "PEOPLE_OPS" },
   { tab: "decided", label: "Decided by Me", need: "APPROVER" },
+];
+
+/** The Catalog screen's two tabs. They are routes, so each has an address. */
+export type CatalogTab = "activities" | "history";
+
+export interface CatalogTabEntry {
+  readonly tab: CatalogTab;
+  /** The tab's label. */
+  readonly label: string;
+  /** The tab's address. */
+  readonly path: string;
+  readonly need: RewardsAdminNeed;
+}
+
+/**
+ * The Catalog tabs, in tab order, each with who it is for. Activities is the tree, where the catalog is edited, so it
+ * is for Catalog Managers. History is for whoever the Catalog screen is for: the managers, and People Ops, who read
+ * it to review their changes and edit nothing.
+ */
+export const CATALOG_TABS: readonly CatalogTabEntry[] = [
+  { tab: "activities", label: "Activities", path: rewardsAdminPaths.catalog, need: "CATALOG_MANAGER" },
+  {
+    tab: "history",
+    label: "History",
+    path: rewardsAdminPaths.catalogHistory(),
+    need: REWARDS_ADMIN_SCREENS.catalog.need,
+  },
 ];
 
 /** Every id the Rewards admin gate answers for in the rail, the group included. */

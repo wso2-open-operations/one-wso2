@@ -17,23 +17,25 @@
 import type { JSX } from "react";
 import { Link as RouterLink } from "react-router";
 import { Tab, Tabs } from "@wso2/oxygen-ui";
-import { rewardsAdminPaths } from "../rewardsAdminItems";
+import type { RewardsAdminAccess } from "../api/rewardsAdminAccess";
+import { rewardsAdminAllows } from "../api/useRewardsAdminGate";
+import { CATALOG_TABS, type CatalogTab } from "../rewardsAdminItems";
 
-/** The Catalog screen's two tabs. */
-export type CatalogTab = "activities" | "history";
+interface CatalogTabsProps {
+  readonly current: CatalogTab;
+  /** Who is looking: each tab shows only to the people it is for. */
+  readonly access: RewardsAdminAccess;
+}
 
-/** Each tab, in order, with the route it is. */
-const TABS: readonly { readonly tab: CatalogTab; readonly label: string; readonly to: string }[] = [
-  { tab: "activities", label: "Activities", to: rewardsAdminPaths.catalog },
-  { tab: "history", label: "History", to: rewardsAdminPaths.catalogHistory() },
-];
-
-/** The Catalog screen's tabs, "Activities" and "History". They are routes, so each has an address of its own. */
-export default function CatalogTabs({ current }: { readonly current: CatalogTab }): JSX.Element {
+/**
+ * The Catalog screen's tabs, "Activities" and "History", as the person may use them: People Ops, who only read the
+ * History, see that tab alone. They are routes, so each has an address of its own.
+ */
+export default function CatalogTabs({ current, access }: CatalogTabsProps): JSX.Element {
   return (
     <Tabs value={current} aria-label="Catalog">
-      {TABS.map(({ tab, label, to }) => (
-        <Tab key={tab} value={tab} label={label} component={RouterLink} to={to} />
+      {CATALOG_TABS.filter((t) => rewardsAdminAllows(t.need, access)).map(({ tab, label, path }) => (
+        <Tab key={tab} value={tab} label={label} component={RouterLink} to={path} />
       ))}
     </Tabs>
   );

@@ -19,8 +19,8 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { HttpError } from "@api/http";
-import type { RewardsAuditEntry } from "@features/rewards/api/rewardsTypes";
-import { adminCatalog, auditEntry } from "@features/rewards/testing/fixtures";
+import type { RewardsAuditEntry, RewardsMe } from "@features/rewards/api/rewardsTypes";
+import { adminCatalog, auditEntry, me } from "@features/rewards/testing/fixtures";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
 
 // The history is read through its own hook, which has its own tests: here it answers what each case needs.
@@ -29,6 +29,9 @@ vi.mock("../api/useAdminCatalog", () => ({
   useCatalogAudit: hooks.useCatalogAudit,
   useAdminCatalog: hooks.useAdminCatalog,
 }));
+// Who is looking. The route lets in catalog managers and People Operations; each case names one.
+const who = vi.hoisted(() => ({ me: undefined as RewardsMe | undefined }));
+vi.mock("@features/rewards/api/useRewardsUserInfo", () => ({ useRewardsUserInfo: () => ({ data: who.me }) }));
 
 import CatalogHistoryPage from "./CatalogHistoryPage";
 
@@ -112,7 +115,15 @@ const retired = change({
   after: { name: "Safety", caption: "Keeping people safe", active: false, sortOrder: 2 },
 });
 
+const asManager = () => {
+  who.me = me({ email: "amaya.silva@example.com", roles: ["catalog_manager"] });
+};
+const asPeopleOps = () => {
+  who.me = me({ email: "nimal.perera@example.com", roles: ["people_ops"] });
+};
+
 beforeEach(() => {
+  asManager();
   hooks.useCatalogAudit.mockReset();
   hooks.useAdminCatalog.mockReset().mockReturnValue({ data: undefined });
   refetch.mockReset();
@@ -486,6 +497,115 @@ describe("the Catalog History page", () => {
       await user.click(within(screen.getByRole("alert")).getByRole("button", { name: "Retry" }));
       expect(fetchNextPage).toHaveBeenCalledTimes(1);
       expect(refetch).not.toHaveBeenCalled();
+    });
+  });
+  describe("for People Operations, who read it to review the managers' changes", () => {
+    beforeEach(asPeopleOps);
+
+    /** Every `enabled` the page has handed the tree's hook. */
+    const treeAsks = () => hooks.useAdminCatalog.mock.calls.map(([options]) => options?.enabled);
+
+    it("shows the History tab alone, lit, with no Activities tab", () => {
+      renderPage();
+      const tabs = within(screen.getByRole("tablist", { name: "Catalog" })).getAllByRole("tab");
+      expect(tabs.map((t) => t.textContent)).toEqual(["History"]);
+      expect(tabs[0]).toHaveAttribute("href", "/people-ops/rewards/catalog/history");
+      expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+      expect(screen.queryByRole("tab", { name: "Activities" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Activities" })).not.toBeInTheDocument();
+    });
+
+    it("lists the changes as a manager sees them", () => {
+      history([edited, created, retired]);
+      renderPage();
+      const table = screen.getByRole("table", { name: "Catalog changes" });
+      expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+        "When",
+        "Who",
+        "Item",
+        "Change",
+        "Details",
+      ]);
+      const cells = within(rowAt("5 Dec 2026, 10:15")).getAllByRole("cell");
+      expect(cells[1]).toHaveTextContent("Amaya Silva");
+      expect(cells[2]).toHaveTextContent("Fire marshal");
+      expect(cells[3]).toHaveTextContent("Edited");
+      expect(cells[4]).toHaveTextContent("Coins: 5 → 7");
+      expect(within(rowAt("3 Dec 2026, 16:40")).getAllByRole("cell")[3]).toHaveTextContent("Retired");
+    });
+
+    it("narrows the history to an item from a link, and Show all changes leaves the filter", async () => {
+      const user = renderPage(ITEM);
+      expect(lastFilter()).toEqual({ entityType: "ACTIVITY", entityId: "fire-marshal" });
+      expect(screen.getByRole("heading", { level: 2, name: "Changes to Fire marshal" })).toBeInTheDocument();
+      await user.click(screen.getByRole("link", { name: "Show all changes" }));
+      expect(where()).toBe("/people-ops/rewards/catalog/history");
+      expect(lastFilter()).toEqual({});
+    });
+
+    it("loads more as a manager does", async () => {
+      history([edited], { hasNextPage: true });
+      const user = renderPage();
+      await user.click(screen.getByRole("button", { name: "Load more" }));
+      expect(fetchNextPage).toHaveBeenCalledTimes(1);
+    });
+
+    it("never asks for the tree, which the backend refuses them, whatever the address", () => {
+      renderPage();
+      cleanup();
+      renderPage(ITEM);
+      cleanup();
+      // An item with no change is the one case where a manager's page reads the tree to name it.
+      history([]);
+      renderPage(ITEM);
+      cleanup();
+      hooks.useCatalogAudit.mockReturnValue(answer([], { data: undefined, isPending: true }));
+      renderPage(ITEM);
+      expect(treeAsks().length).toBeGreaterThan(0);
+      expect(treeAsks().every((enabled) => enabled === false)).toBe(true);
+    });
+
+    it("names an item with no changes by its id", () => {
+      history([]);
+      renderPage(ITEM);
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to fire-marshal");
+    });
+
+    it("names it by its id even with a tree cached from when they managed the catalog", () => {
+      // A query that is turned off still returns what is cached for the same person.
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      history([]);
+      renderPage(ITEM);
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to fire-marshal");
+    });
+
+    it("offers nothing to edit: no item menus, no add buttons, no button but Load more", () => {
+      history([edited, created, retired], { hasNextPage: true });
+      renderPage();
+      expect(screen.queryByRole("button", { name: /^Actions for/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Add / })).not.toBeInTheDocument();
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Load more"]);
+    });
+  });
+
+  describe("for a catalog manager", () => {
+    it("shows both tabs and asks for the tree to name an item with no changes, as before", () => {
+      history([]);
+      hooks.useAdminCatalog.mockReturnValue({ data: adminCatalog() });
+      renderPage(ITEM);
+      const tabs = within(screen.getByRole("tablist", { name: "Catalog" })).getAllByRole("tab");
+      expect(tabs.map((t) => t.textContent)).toEqual(["Activities", "History"]);
+      expect(hooks.useAdminCatalog.mock.lastCall?.[0]).toEqual({ enabled: true });
+      expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Changes to Fire marshal");
+    });
+
+    it("counts someone who is People Operations too as a manager", () => {
+      who.me = me({ email: "amaya.silva@example.com", roles: ["people_ops", "catalog_manager"] });
+      history([]);
+      renderPage(ITEM);
+      expect(within(screen.getByRole("tablist", { name: "Catalog" })).getAllByRole("tab")).toHaveLength(2);
+      expect(hooks.useAdminCatalog.mock.lastCall?.[0]).toEqual({ enabled: true });
     });
   });
 });

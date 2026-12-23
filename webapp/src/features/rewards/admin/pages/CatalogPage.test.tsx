@@ -45,6 +45,11 @@ vi.mock("@api/http", async (importOriginal) => ({
   authedPut: http.authedPut,
 }));
 vi.mock("../api/useAdminCatalog", () => ({ useAdminCatalog: () => hooks.catalog }));
+// Only a catalog manager reaches this page: its route turns away anyone else.
+vi.mock("@features/rewards/api/useRewardsUserInfo", async () => {
+  const { me } = await import("@features/rewards/testing/fixtures");
+  return { useRewardsUserInfo: () => ({ data: me({ roles: ["catalog_manager"] }) }) };
+});
 vi.mock("../api/useCatalogMutations", async (importOriginal) => {
   const original = await importOriginal<typeof import("../api/useCatalogMutations")>();
   return {

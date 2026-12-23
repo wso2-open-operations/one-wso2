@@ -74,7 +74,13 @@ import { rewardsAdminRoutes } from "@features/rewards/routes";
 import RewardsAdminLanding from "./RewardsAdminLanding";
 
 function Where() {
-  return <div data-testid="where">{useLocation().pathname}</div>;
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <div data-testid="where">{pathname}</div>
+      <div data-testid="search">{search}</div>
+    </>
+  );
 }
 
 function open(at: string) {
@@ -271,11 +277,56 @@ describe("the Rewards admin catalog screens", () => {
     expect(screen.queryByText(/Catalog page/)).toBeNull();
   });
 
-  it("sends People Operations from the catalog's History to My Approvals too", async () => {
+  it("opens the catalog's History for People Operations by a link, narrowed to an item or not", async () => {
     asPerson({ roles: ["people_ops"] });
+    open("/people-ops/rewards/catalog/history?entityType=ACTIVITY&entityId=fire-marshal");
+    expect(await screen.findByRole("heading", { name: "Catalog history page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog\/history$/);
+    expect(screen.getByTestId("search")).toHaveTextContent("?entityType=ACTIVITY&entityId=fire-marshal");
+
+    cleanup();
     open("/people-ops/rewards/catalog/history");
+    expect(await screen.findByRole("heading", { name: "Catalog history page" })).toBeInTheDocument();
+  });
+
+  it("sends People Operations from the catalog's Activities, where it is edited, to its History", async () => {
+    asPerson({ roles: ["people_ops"] });
+    open("/people-ops/rewards/catalog");
+    expect(await screen.findByRole("heading", { name: "Catalog history page" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/catalog\/history$/);
+    expect(screen.queryByText(/Catalog page/)).toBeNull();
+  });
+
+  it("still lands People Operations on My Approvals, the first of their screens", async () => {
+    asPerson({ roles: ["people_ops"] });
+    open("/people-ops/rewards");
     expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+  });
+
+  it.each([
+    ["a named approver", { namedApprover: true }],
+    ["a House organizer", { roles: ["house_organizer" as const], organizedHouseIds: [3] }],
+  ])("sends %s from the catalog's History to My Approvals, as neither role may read it", async (_who, overrides) => {
+    asPerson(overrides);
+    open("/people-ops/rewards/catalog/history?entityType=ACTIVITY&entityId=fire-marshal");
+    expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+    expect(screen.queryByText(/Catalog history page/)).toBeNull();
+  });
+
+  it("sends a House organizer from the catalog's Activities to My Approvals too", async () => {
+    asPerson({ roles: ["house_organizer"], organizedHouseIds: [3] });
+    open("/people-ops/rewards/catalog");
+    expect(await screen.findByRole("heading", { name: "Approvals page: mine" })).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/people-ops\/rewards\/approvals$/);
+    expect(screen.queryByText(/Catalog page|Catalog history page/)).toBeNull();
+  });
+
+  it("shows a plain employee the notice, not the History, at the History address", () => {
+    asPerson();
+    open("/people-ops/rewards/catalog/history");
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
     expect(screen.queryByText(/Catalog history page/)).toBeNull();
   });
 

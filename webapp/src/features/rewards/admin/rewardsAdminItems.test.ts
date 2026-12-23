@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import {
   type AuditFilter,
   APPROVALS_TABS,
+  CATALOG_TABS,
   REWARDS_ADMIN_GROUP_ID,
   REWARDS_ADMIN_ITEM_IDS,
   REWARDS_ADMIN_PATH,
@@ -120,14 +121,29 @@ describe("REWARDS_ADMIN_SCREENS", () => {
     });
   });
 
-  it("lists Catalog after Payments, for catalog managers", () => {
+  it("lists Catalog after Payments, for whoever may read its History: catalog managers and People Operations", () => {
     expect(REWARDS_ADMIN_SCREENS.catalog).toEqual({
       id: "rewards-admin-catalog",
       label: "Catalog",
       path: "/people-ops/rewards/catalog",
-      need: "CATALOG_MANAGER",
+      need: "CATALOG_HISTORY_READER",
     });
     expect(Object.keys(REWARDS_ADMIN_SCREENS)).toEqual(["approvals", "payments", "catalog"]);
+  });
+});
+
+describe("CATALOG_TABS", () => {
+  it("lists the tabs in order, each with its address and who it is for", () => {
+    expect(CATALOG_TABS.map((t) => [t.tab, t.label, t.path, t.need])).toEqual([
+      ["activities", "Activities", "/people-ops/rewards/catalog", "CATALOG_MANAGER"],
+      ["history", "History", "/people-ops/rewards/catalog/history", "CATALOG_HISTORY_READER"],
+    ]);
+  });
+
+  it("keeps the editor for catalog managers, and makes History for whoever the Catalog screen is for", () => {
+    const tab = (name: string) => CATALOG_TABS.find((t) => t.tab === name);
+    expect(tab("activities")?.need).toBe("CATALOG_MANAGER");
+    expect(tab("history")?.need).toBe(REWARDS_ADMIN_SCREENS.catalog.need);
   });
 });
 

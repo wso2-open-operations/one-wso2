@@ -21,11 +21,14 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useDocumentTitle } from "@hooks/useDocumentTitle";
 import { useUrlViewState } from "@hooks/useUrlViewState";
 import type { RewardsAuditEntry } from "@features/rewards/api/rewardsTypes";
+import { useRewardsUserInfo } from "@features/rewards/api/useRewardsUserInfo";
 import ClaimsTableCard from "@features/rewards/components/ClaimsTableCard";
 import ListLoading from "@features/rewards/components/ListLoading";
 import { formatInstant } from "@features/rewards/util/civilDate";
 import { messageFor } from "@features/rewards/util/rewardsError";
+import { rewardsAdminAccess } from "../api/rewardsAdminAccess";
 import { useAdminCatalog, useCatalogAudit } from "../api/useAdminCatalog";
+import { rewardsAdminAllows } from "../api/useRewardsAdminGate";
 import CatalogTabs from "../components/CatalogTabs";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
 import { actionLabel, auditChanges, auditFilterCodec, auditItemName } from "../util/auditView";
@@ -67,13 +70,15 @@ function ChangeRow({ entry }: { readonly entry: RewardsAuditEntry }): JSX.Elemen
 }
 
 /**
- * `/people-ops/rewards/catalog/history`: every change to the catalog, newest first, for Catalog Managers: when, who,
- * which item, what was done, and the fields it altered. `?entityType=ACTIVITY&entityId=fire-marshal` narrows it to
- * one item (an item's menu links there), and "Show all changes" leaves the filter. Fifty are listed at a time;
- * Load more asks for the next fifty.
+ * `/people-ops/rewards/catalog/history`: every change to the catalog, newest first, for Catalog Managers and for
+ * People Ops, who read it to review their changes: when, who, which item, what was done, and the fields it altered.
+ * `?entityType=ACTIVITY&entityId=fire-marshal` narrows it to one item (an item's menu links there), and "Show all
+ * changes" leaves the filter. Fifty are listed at a time; Load more asks for the next fifty. It reads and changes
+ * nothing else: People Ops see no Activities tab, and the tree, which is the managers' alone, is never asked for them.
  */
 export default function CatalogHistoryPage(): JSX.Element {
   useDocumentTitle("Catalog History · Rewards");
+  const access = rewardsAdminAccess(useRewardsUserInfo().data);
   // The filter is checked here, by the codec, before the backend is asked: a bad address reads as none.
   const { view: filter } = useUrlViewState(auditFilterCodec);
   const audit = useCatalogAudit(filter);
@@ -81,8 +86,12 @@ export default function CatalogHistoryPage(): JSX.Element {
   const newest = data?.items[0];
   // A seeded item has no change until it is first edited, so its name comes from the tree, which is cached when the
   // manager came from it, and is read from the item's id when they came by a link. A deleted one is not in it. The
-  // tree is asked for only while an item is named and no change names it.
-  const tree = useAdminCatalog({ enabled: Boolean(filter.entityId) && !newest }).data;
+  // tree is asked for only while an item is named and no change names it, and only for a manager: the backend refuses
+  // it to anyone else, so People Ops read such an item by its id. A query that is off still returns a cached tree (from
+  // when the same person managed the catalog), so it is read only for a manager.
+  const managesCatalog = rewardsAdminAllows("CATALOG_MANAGER", access);
+  const cachedTree = useAdminCatalog({ enabled: managesCatalog && Boolean(filter.entityId) && !newest }).data;
+  const tree = managesCatalog ? cachedTree : undefined;
   // What the heading calls the item: the newest change's name (its latest), else the tree's, else its id.
   const itemName =
     filter.entityId &&
@@ -159,7 +168,7 @@ export default function CatalogHistoryPage(): JSX.Element {
           Catalog
         </Typography>
       </Box>
-      <CatalogTabs current="history" />
+      <CatalogTabs current="history" access={access} />
       {filter.entityId ? (
         <Box
           sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 2 }}

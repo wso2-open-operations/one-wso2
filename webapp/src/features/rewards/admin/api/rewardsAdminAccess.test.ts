@@ -25,11 +25,17 @@ const none = {
   isHouseOrganizer: false,
   isNamedApprover: false,
   canApprove: false,
+  canReadCatalogHistory: false,
 };
 
 describe("rewardsAdminAccess", () => {
-  it("reads People Ops, who may approve", () => {
-    expect(rewardsAdminAccess(me({ roles: ["people_ops"] }))).toEqual({ ...none, isPeopleOps: true, canApprove: true });
+  it("reads People Ops, who may approve and read the catalog's History", () => {
+    expect(rewardsAdminAccess(me({ roles: ["people_ops"] }))).toEqual({
+      ...none,
+      isPeopleOps: true,
+      canApprove: true,
+      canReadCatalogHistory: true,
+    });
   });
 
   it("reads House organizers from the role, who may approve", () => {
@@ -52,8 +58,19 @@ describe("rewardsAdminAccess", () => {
     });
   });
 
-  it("reads a catalog manager, who may not approve", () => {
-    expect(rewardsAdminAccess(me({ roles: ["catalog_manager"] }))).toEqual({ ...none, isCatalogManager: true });
+  it("reads a catalog manager, who may read the catalog's History but not approve", () => {
+    expect(rewardsAdminAccess(me({ roles: ["catalog_manager"] }))).toEqual({
+      ...none,
+      isCatalogManager: true,
+      canReadCatalogHistory: true,
+    });
+  });
+
+  it("lets neither a House organizer nor a named approver read the catalog's History", () => {
+    expect(rewardsAdminAccess(me({ roles: ["house_organizer"], organizedHouseIds: [3] })).canReadCatalogHistory).toBe(
+      false,
+    );
+    expect(rewardsAdminAccess(me({ namedApprover: true })).canReadCatalogHistory).toBe(false);
   });
 
   it("reads each role the person holds together", () => {
@@ -65,6 +82,7 @@ describe("rewardsAdminAccess", () => {
       isHouseOrganizer: true,
       isNamedApprover: true,
       canApprove: true,
+      canReadCatalogHistory: true,
     });
   });
 
