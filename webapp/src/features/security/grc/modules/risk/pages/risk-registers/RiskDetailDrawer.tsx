@@ -1328,7 +1328,7 @@ export default function RiskDetailDrawer({
                 <InfoGrid>
                   <InfoTile label="Assigned To">{detail.assigner_name}</InfoTile>
                   <InfoTile label="Risk Owner">{detail.owner_name}</InfoTile>
-                  <InfoTile label="Management Approver">{detail.management_approver_name || "—"}</InfoTile>
+                  <InfoTile label="Management Approver">{detail.management_approver_name || "N/A"}</InfoTile>
                 </InfoGrid>
               </SectionCard>
 

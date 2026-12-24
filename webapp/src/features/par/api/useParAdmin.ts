@@ -24,6 +24,7 @@ import { digiopsHeaders } from "@features/my/util/digiopsHeaders";
 import type {
   ParCycle,
   ParCycleConfigurations,
+  ParEmployeeSummary,
   ParLegacyCycleSummary,
   ParLegacyHistory,
   ParParticipant,
@@ -196,6 +197,26 @@ export function useParAllRatings(parCycleId: number | undefined, enabled = true)
     queryFn: async () => {
       const accessToken = await getAccessToken();
       return authedGet<ParRating[]>(parServiceUrls.parAllRatings(parCycleId!), accessToken, digiopsHeaders());
+    },
+    staleTime: 60 * 1000,
+    retry: defaultQueryRetry,
+  });
+}
+
+// An employee's PAR in every cycle they took part in, newest first, for the Employee PAR Summary.
+export function useParEmployeeSummary(workEmail: string | undefined, enabled = true) {
+  const { isSignedIn, getAccessToken, backendConfigured } = useParBaseline();
+  return useQuery<ParEmployeeSummary[]>({
+    queryKey: ["par-admin-employee-summary", workEmail],
+    ...REFETCH_WHEN_STALE,
+    enabled: enabled && isSignedIn && backendConfigured && Boolean(workEmail),
+    queryFn: async () => {
+      const accessToken = await getAccessToken();
+      return authedGet<ParEmployeeSummary[]>(
+        parServiceUrls.parEmployeeSummary(workEmail!),
+        accessToken,
+        digiopsHeaders(),
+      );
     },
     staleTime: 60 * 1000,
     retry: defaultQueryRetry,

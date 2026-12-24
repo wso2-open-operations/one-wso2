@@ -29,6 +29,7 @@ import type {
 import { adminPayment, paymentList, treasury as treasuryFixture } from "@features/rewards/testing/fixtures";
 import { dayOf } from "@features/rewards/util/claimView";
 import { formatInstant } from "@features/rewards/util/civilDate";
+import { shortAddress } from "@features/rewards/util/wallets";
 import { rewardsAdminPaths } from "../rewardsAdminItems";
 
 // The data hooks have their own tests: here they answer what each case needs, and the page is read through them.
@@ -181,6 +182,13 @@ const alertOf = (): HTMLElement | null => document.querySelector<HTMLElement>(".
 async function outcomeAlert(): Promise<HTMLElement> {
   await waitFor(() => expect(alertOf()).not.toBeNull());
   return alertOf()!;
+}
+
+/** Presses a failed payment's Retry and confirms it in the dialog that asks first. */
+async function confirmRetry(user: ReturnType<typeof userEvent.setup>, claimNo: string): Promise<void> {
+  await user.click(screen.getByRole("button", { name: `Retry ${claimNo}` }));
+  const dialog = await screen.findByRole("dialog", { name: `Retry ${claimNo}?` });
+  await user.click(within(dialog).getByRole("button", { name: "Retry" }));
 }
 
 /** A promise the case settles by hand, for a Retry that is still on its way. */
@@ -552,12 +560,51 @@ describe("the Payments page", () => {
   });
 
   describe("Retry", () => {
-    it("pays at one click with no confirm step, saying it is retrying while it waits", async () => {
+    it("asks first, naming the coins and the wallet, and sends nothing until it is confirmed", async () => {
+      const user = renderPage();
+      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      const dialog = await screen.findByRole("dialog", { name: "Retry RW-0012?" });
+      expect(dialog).toHaveTextContent("10 coins go to Sam Shopper's wallet");
+      expect(dialog).toHaveTextContent(shortAddress(failedFunds.walletAddress));
+      expect(dialog).toHaveTextContent("never sent twice");
+      expect(hooks.retry).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing when the ask is cancelled, and Retry can be pressed again", async () => {
+      const user = renderPage();
+      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      const dialog = await screen.findByRole("dialog", { name: "Retry RW-0012?" });
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(hooks.retry).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Retry RW-0012" })).toBeEnabled();
+    });
+
+    it("sends nothing when the ask is dismissed with Escape", async () => {
+      const user = renderPage();
+      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await screen.findByRole("dialog", { name: "Retry RW-0012?" });
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(hooks.retry).not.toHaveBeenCalled();
+    });
+
+    it("does not confirm on a second Enter after the one that opened the ask", async () => {
+      const user = renderPage();
+      screen.getByRole("button", { name: "Retry RW-0012" }).focus();
+      await user.keyboard("{Enter}");
+      await screen.findByRole("dialog", { name: "Retry RW-0012?" });
+      await user.keyboard("{Enter}");
+      expect(screen.getByRole("dialog", { name: "Retry RW-0012?" })).toBeInTheDocument();
+      expect(hooks.retry).not.toHaveBeenCalled();
+    });
+
+    it("once confirmed, closes the ask and says it is retrying while it waits", async () => {
       const waiting = deferred<RewardsAdminPayment>();
       hooks.retry.mockReturnValue(waiting.promise);
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      await confirmRetry(user, "RW-0012");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
       expect(hooks.retry).toHaveBeenCalledTimes(1);
       expect(hooks.retry).toHaveBeenCalledWith("RW-0012");
       const busy = await screen.findByRole("button", { name: "Retrying RW-0012" });
@@ -571,7 +618,7 @@ describe("the Payments page", () => {
     it("cannot be pressed twice while it is on its way", async () => {
       hooks.retry.mockReturnValue(deferred<RewardsAdminPayment>().promise);
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const busy = await screen.findByRole("button", { name: "Retrying RW-0012" });
       // The button is disabled, and a disabled button takes no click, even one that is forced.
       fireEvent.click(busy);
@@ -581,10 +628,10 @@ describe("the Payments page", () => {
     it("keeps the other failed payments' buttons free while one is retrying", async () => {
       hooks.retry.mockReturnValue(deferred<RewardsAdminPayment>().promise);
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       await screen.findByRole("button", { name: "Retrying RW-0012" });
       expect(screen.getByRole("button", { name: "Retry RW-0013" })).toBeEnabled();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0013" }));
+      await confirmRetry(user, "RW-0013");
       expect(hooks.retry).toHaveBeenCalledTimes(2);
       expect(hooks.retry).toHaveBeenLastCalledWith("RW-0013");
       expect(screen.getByRole("button", { name: "Retrying RW-0012" })).toBeDisabled();
@@ -592,7 +639,7 @@ describe("the Payments page", () => {
 
     it("says a payment an older backend paid inside the Retry was paid", async () => {
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent("RW-0012 was paid.");
       expect(alert).toHaveClass("MuiAlert-colorSuccess");
@@ -601,7 +648,7 @@ describe("the Payments page", () => {
     it("says a queued payment will be retried within a minute, as news, though it still shows as failed", async () => {
       hooks.retry.mockResolvedValue(adminPayment({ failureCode: "insufficient_funds" }));
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent("RW-0012 will be retried within a minute.");
       expect(alert).toHaveClass("MuiAlert-colorInfo");
@@ -612,14 +659,14 @@ describe("the Payments page", () => {
     it("says the same of a payment that is still pending", async () => {
       hooks.retry.mockResolvedValue(adminPayment({ status: "PENDING", failureCode: null }));
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       expect(await screen.findByText("RW-0012 will be retried within a minute.")).toBeInTheDocument();
     });
 
     it("says a payment that was paid meanwhile was already paid", async () => {
       hooks.retry.mockRejectedValue(refusal(409, "already_paid"));
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent("RW-0012 was already paid.");
       expect(alert).toHaveClass("MuiAlert-colorError");
@@ -629,7 +676,7 @@ describe("the Payments page", () => {
     it("says a payment that is being sent is being sent right now", async () => {
       hooks.retry.mockRejectedValue(refusal(409, "payment_in_progress"));
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       expect(await screen.findByText("RW-0012 is being sent right now. Try again in a minute.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Retry RW-0012" })).toBeEnabled();
     });
@@ -643,7 +690,7 @@ describe("the Payments page", () => {
     ])("says it cannot tell whether the retry went through after %s, as news and not as an error", async (_n, err) => {
       hooks.retry.mockRejectedValue(err);
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent(
         "We couldn't tell whether the retry of RW-0012 went through. The list shows it as it stands now.",
@@ -656,7 +703,7 @@ describe("the Payments page", () => {
     it("says it cannot tell when the answer holds no payment", async () => {
       hooks.retry.mockResolvedValue(null);
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       expect(await outcomeAlert()).toHaveTextContent(
         "We couldn't tell whether the retry of RW-0012 went through. The list shows it as it stands now.",
       );
@@ -665,7 +712,7 @@ describe("the Payments page", () => {
     it("shows the server's own words for any other refusal, never the raw body", async () => {
       hooks.retry.mockRejectedValue(refusal(404, undefined, "No payment found."));
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       expect(alert).toHaveTextContent("No payment found.");
       expect(alert).not.toHaveTextContent("errorCode");
@@ -673,7 +720,7 @@ describe("the Payments page", () => {
 
     it("moves focus to the outcome, so it is read wherever the list is scrolled to", async () => {
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       await waitFor(() => expect(alert).toHaveFocus());
     });
@@ -687,7 +734,7 @@ describe("the Payments page", () => {
       async (_n, answer, text) => {
         if (answer !== undefined) hooks.retry.mockResolvedValue(answer);
         const user = renderPage();
-        await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+        await confirmRetry(user, "RW-0012");
         const alert = await outcomeAlert();
         await waitFor(() => expect(alert).toHaveFocus());
         // A group named by its message: focus announces it, and nothing asks a screen reader to read it a second time.
@@ -701,7 +748,7 @@ describe("the Payments page", () => {
 
     it("can be dismissed", async () => {
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
       expect(alertOf()).toBeNull();
@@ -709,7 +756,7 @@ describe("the Payments page", () => {
 
     it("hands focus to the page's heading when it is dismissed, so it does not fall to the page's end", async () => {
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       const alert = await outcomeAlert();
       await user.click(within(alert).getByRole("button", { name: "Dismiss" }));
       expect(alertOf()).toBeNull();
@@ -719,9 +766,9 @@ describe("the Payments page", () => {
     it("shows the latest outcome only, naming its claim", async () => {
       hooks.retry.mockResolvedValueOnce(nowPaid).mockRejectedValueOnce(refusal(409, "already_paid"));
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       await screen.findByText("RW-0012 was paid.");
-      await user.click(screen.getByRole("button", { name: "Retry RW-0013" }));
+      await confirmRetry(user, "RW-0013");
       expect(await screen.findByText("RW-0013 was already paid.")).toBeInTheDocument();
       expect(screen.queryByText("RW-0012 was paid.")).not.toBeInTheDocument();
     });
@@ -730,7 +777,7 @@ describe("the Payments page", () => {
       const waiting = deferred<RewardsAdminPayment>();
       hooks.retry.mockReturnValue(waiting.promise);
       const user = renderPage();
-      await user.click(screen.getByRole("button", { name: "Retry RW-0012" }));
+      await confirmRetry(user, "RW-0012");
       await screen.findByRole("button", { name: "Retrying RW-0012" });
       // The list is read again before the Retry settles, and the paid payment is no longer an open one: its row,
       // and the button that asked, are gone when the answer comes.

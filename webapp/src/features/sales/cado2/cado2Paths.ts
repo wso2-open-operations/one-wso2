@@ -24,6 +24,8 @@ export const CADO2_PATH = "/sales/quickquote";
 export type Cado2AdminSection =
   | "approval-matrix"
   | "approval-slas"
+  | "approval-reminders"
+  | "approvers"
   | "email-notifications"
   | "quote-versions"
   | "legal-entities"

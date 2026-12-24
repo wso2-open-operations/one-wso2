@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Alert, Box, Button, Paper, Skeleton } from "@wso2/oxygen-ui";
 import { HttpError } from "@api/http";
 import { useRecordingPlayback } from "../api/useSalesData";
@@ -50,6 +50,11 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
    * names a moment (?t=): a quote on a deal opens the call at the second it was said.
    */
   startAt?: number;
+  /**
+   * Play from `startAt` once the recording loads, even when that is its very start (0). Set when
+   * a line or a keyword mention asked to hear a moment; left off when a recording is only picked.
+   */
+  playOnStart?: boolean;
   /** Called as playback proceeds, so a transcript can mark the current line. */
   onTimeUpdate?: (seconds: number) => void;
   /**
@@ -59,13 +64,47 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
    * the last person stopped talking, which is not where the recording ends.
    */
   onDurationChange?: (seconds: number) => void;
-}>(function RecordingPlayer({ meetingId, recordingId, startAt, onTimeUpdate, onDurationChange }, ref) {
+}>(function RecordingPlayer({ meetingId, recordingId, startAt, playOnStart, onTimeUpdate, onDurationChange }, ref) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  // Position to restore after a re-minted URL reloads the element, or to start from when
+  // the page asked for one. 0 means nothing to do. The player is remounted per recording,
+  // so startAt is read once, here.
+  const resumeAtRef = useRef(startAt ?? 0);
+  // Whether to play from that position even when it is 0.
+  const playOnLoadRef = useRef(playOnStart ?? false);
+  // Whether an error alert shows instead of the player, for seekTo, which is made once.
+  const failedRef = useRef(false);
+  // Whether a seek held before the element existed should bring the player into view once
+  // it can play. Never set by an ordinary load, so opening a recording does not scroll.
+  const scrollOnLoadRef = useRef(false);
 
   useImperativeHandle(ref, () => ({
     seekTo: (seconds: number) => {
       const video = videoRef.current;
-      if (!video) return;
+      // An error alert stands in for the player: nothing can play, and a seek held now would
+      // start an old moment long after the viewer moved on, once they press Try again.
+      if (!video && failedRef.current) return;
+      if (!video || video.error || video.readyState < HTMLMediaElement.HAVE_METADATA) {
+        // Not seekable yet (no element while the player shows a skeleton, an element whose
+        // metadata is still loading, or one that failed and is waiting for a renewed address): remembered, and applied once the metadata is read. A
+        // later seek replaces an earlier one, so the latest choice wins.
+        resumeAtRef.current = seconds;
+        playOnLoadRef.current = true;
+        // Brought into view as an immediate seek is: now if the element is there, else once
+        // the metadata handler applies the seek. Scrolling now also settles an earlier held
+        // seek's deferred scroll, so the metadata handler does not move the page a second time.
+        if (video) {
+          scrollOnLoadRef.current = false;
+          video.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        } else {
+          scrollOnLoadRef.current = true;
+        }
+        return;
+      }
+      // Seekable now: anything still pending is older than this choice and must not undo it.
+      resumeAtRef.current = 0;
+      playOnLoadRef.current = false;
+      scrollOnLoadRef.current = false;
       video.currentTime = seconds;
       // Playing on seek is the behaviour a reader expects from clicking a line: they asked
       // to hear that part, not to park the playhead on it.
@@ -80,10 +119,12 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
   // rather than blaming the viewer for a token they never saw.
   const [playbackFailed, setPlaybackFailed] = useState(false);
   const retriedRef = useRef(false);
-  // Position to restore after a re-minted URL reloads the element, or to start from when
-  // the page asked for one. 0 means nothing to do. The player is remounted per recording,
-  // so startAt is read once, here.
-  const resumeAtRef = useRef(startAt ?? 0);
+  useEffect(() => {
+    failedRef.current = Boolean(error) || playbackFailed;
+    // The held position stays, so Try again still opens the moment the page asked for. Only
+    // the scroll is dropped: by then it would move the page for a load nobody just asked for.
+    if (failedRef.current) scrollOnLoadRef.current = false;
+  }, [error, playbackFailed]);
 
   /**
    * Recover from a token that expired mid-playback.
@@ -182,10 +223,15 @@ const RecordingPlayer = forwardRef<RecordingPlayerHandle, {
           // A reload caused by a re-minted URL discards the position. Restore it here
           // rather than from the error handler, so it applies to whichever load actually
           // happened instead of the one that handler expected.
-          if (resumeAtRef.current > 0) {
+          if (resumeAtRef.current > 0 || playOnLoadRef.current) {
             const at = resumeAtRef.current;
             resumeAtRef.current = 0;
+            playOnLoadRef.current = false;
             video.currentTime = at;
+            if (scrollOnLoadRef.current) {
+              scrollOnLoadRef.current = false;
+              video.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
             // Told directly rather than left to the timeupdate event: the transcript marks
             // its line from this, and should do so even where the browser refuses to play.
             onTimeUpdate?.(at);

@@ -14,12 +14,12 @@
 // specific language governing permissions and limitations
 // under the License.
 
-/** Two-letter initials from an e-mail address, e.g. "jane.doe@wso2.com" → "JD". */
+/** Two-letter initials from an e-mail address, e.g. "jane.doe@example.com" → "JD"; "?" when there are none. */
 export function initialsOf(email: string): string {
   const local = email.split("@")[0] ?? "";
   const parts = local.split(/[._-]+/).filter(Boolean);
   const letters = parts.length >= 2 ? parts[0][0] + parts[1][0] : local.slice(0, 2);
-  return letters.toUpperCase();
+  return letters.toUpperCase() || "?";
 }
 
 /** Avatar initials from a name: "Northwind Logistics" → "NL", "marco" → "M", "" → "?". */

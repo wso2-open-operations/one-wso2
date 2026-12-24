@@ -37,10 +37,15 @@ vi.mock("../api/useSmartSearchAdmin", async (original) => ({
 
 import IndexExistingTab from "./IndexExistingTab";
 
-const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", status: "not_started", failureReason: null, ...over });
+const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", contentHidden: false, pageHidden: false, status: "not_started", failureReason: null, ...over });
 const page = (over: Partial<IndexStatusPage> = {}): IndexStatusPage => ({ items: [item(1), item(2, { status: "failed", failureReason: "Not shared" })], page: 1, totalPages: 3, totalCount: 45, countIsApproximate: false, running: false, ...over });
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, isFetching: false, isPlaceholderData: false, dataUpdatedAt: 1000, error: null, ...over });
-const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; page: number; count: number };
+const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; sort: string; page: number; count: number };
+// The marks shown in the row with this title.
+const marksOf = (title: string): string[] => {
+  const row = within(screen.getByText(title).parentElement as HTMLElement);
+  return ["Hidden", "Page hidden"].filter((mark) => row.queryByText(mark) !== null);
+};
 const renderTab = () => render(<MemoryRouter><IndexExistingTab /></MemoryRouter>);
 const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, option: string) => {
   await user.click(screen.getByRole("combobox", { name: label }));
@@ -55,6 +60,21 @@ beforeEach(() => {
 });
 
 describe("the status list", () => {
+  it("marks a content that is hidden, and one whose page is hidden, and leaves the others plain", () => {
+    mocks.status = q({ data: page({ items: [item(1), item(2, { contentHidden: true }), item(3, { pageHidden: true }), item(4, { contentHidden: true, pageHidden: true })] }) });
+    renderTab();
+    expect(marksOf("Content 1")).toEqual([]);
+    expect(marksOf("Content 2")).toEqual(["Hidden"]);
+    expect(marksOf("Content 3")).toEqual(["Page hidden"]);
+    expect(marksOf("Content 4")).toEqual(["Hidden", "Page hidden"]);
+  });
+
+  it("shows no hidden mark when nothing is hidden", () => {
+    renderTab();
+    expect(screen.queryByText("Hidden")).not.toBeInTheDocument();
+    expect(screen.queryByText("Page hidden")).not.toBeInTheDocument();
+  });
+
   it("shows every content with its type, status, why it failed, and links", () => {
     renderTab();
     expect(screen.getByText("45 total")).toBeInTheDocument();
@@ -66,9 +86,46 @@ describe("the status list", () => {
     expect(screen.getAllByRole("link", { name: "Go to page" })[0]).toHaveAttribute("href", "/sales/flight-deck/library/page?path=%2Fproducts");
   });
 
+  it("narrows by visibility, goes back to the first page, and says what Index everything acts on", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(last().visibility).toBe("");
+    expect(screen.queryByText(/only acts on items with this visibility/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(last().page).toBe(2);
+    await choose(user, "Visibility", "Hidden");
+    expect(last()).toMatchObject({ visibility: "hidden", page: 1 });
+    expect(screen.getByRole("spinbutton", { name: "Page number" })).toHaveValue(1);
+    expect(screen.getByText(/only acts on items with this visibility/)).toBeInTheDocument();
+    await choose(user, "Visibility", "Published");
+    expect(last().visibility).toBe("published");
+    await choose(user, "Visibility", "All");
+    expect(last().visibility).toBe("");
+  });
+
+  it("keeps the maximum and the visibility both available, and previews the unstarted ones of that visibility", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Visibility", "Hidden");
+    expect(screen.getByLabelText("Max to index (optional)")).toBeEnabled();
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByRole("combobox", { name: "Visibility" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(last()).toMatchObject({ visibility: "hidden", status: "not_started" });
+  });
+
+  it("lists the latest content first, and the oldest first only while previewing what Index everything will index", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(last().sort).toBe("newest");
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(last()).toMatchObject({ sort: "oldest", status: "not_started" });
+    await user.clear(screen.getByLabelText("Max to index (optional)"));
+    expect(last().sort).toBe("newest");
+  });
+
   it("asks for the first page, twenty to a page, with no filters", () => {
     renderTab();
-    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", page: 1, count: 20 });
+    expect(last()).toEqual({ contentType: "", contentSubtype: "", status: "", visibility: "", sort: "newest", page: 1, count: 20 });
   });
 
   it("marks a total that is only an upper bound with a plus", () => {
@@ -167,9 +224,27 @@ describe("Index everything", () => {
     renderTab();
     await choose(user, "Content type", "Link");
     await user.click(screen.getByRole("button", { name: "Index everything" }));
-    expect(mocks.start).toHaveBeenCalledWith({ contentType: "external", contentSubtype: "", maxCount: undefined, retryFailed: false });
+    expect(mocks.start).toHaveBeenCalledWith({ contentType: "external", contentSubtype: "", maxCount: undefined, retryFailed: false, visibility: "" });
     expect(await screen.findByText(/Started! We'll index everything matching these filters/)).toBeInTheDocument();
     expect(last()).toMatchObject({ status: "in_progress", page: 1 });
+  });
+
+  it("starts it only for the visibility chosen", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Visibility", "Published");
+    await user.click(screen.getByRole("button", { name: "Index everything" }));
+    expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ visibility: "published", retryFailed: false }));
+  });
+
+  it("retries only the failed ones of the visibility chosen, and says so", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Visibility", "Hidden");
+    await choose(user, "Status", "Failed");
+    expect(screen.getByText(/matching the type, subtype and visibility filters/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Index everything" }));
+    expect(mocks.start).toHaveBeenLastCalledWith(expect.objectContaining({ visibility: "hidden", retryFailed: true }));
   });
 
   it("says a run is already going when the backend says none started", async () => {
@@ -202,10 +277,51 @@ describe("Index everything", () => {
     const user = userEvent.setup();
     renderTab();
     await choose(user, "Status", "Failed");
-    expect(screen.getByText(/will retry every failed item matching the type and subtype filters/)).toBeInTheDocument();
+    expect(screen.getByText(/will retry every failed item matching the type, subtype and visibility filters/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Index everything" }));
     expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({ retryFailed: true }));
     expect(await screen.findByText(/retry every failed item/)).toBeInTheDocument();
+  });
+
+  it("shows loading, not the rows kept from the last request, and holds the button, until the preview's own rows arrive", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText("Content 1")).not.toBeInTheDocument();
+    expect(screen.queryByText(/in this batch/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+  });
+
+  it("does the same on the very first load, when there are no earlier rows at all", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    mocks.status = q({ isPending: true, isFetching: true });
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+  });
+
+  it("does the same when retrying failed items with a maximum", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Status", "Failed");
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    await user.type(screen.getByRole("spinbutton", { name: /max to index/i }), "5");
+    expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
+    expect(screen.queryByText(/Showing the first 5 failed items/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Content 1")).not.toBeInTheDocument();
+  });
+
+  it("still shows the rows of the last request, dimmed, while an ordinary filter loads", async () => {
+    const user = userEvent.setup();
+    mocks.status = q({ data: page(), isPlaceholderData: true, isFetching: true });
+    renderTab();
+    await choose(user, "Content type", "Salesforce");
+    expect(screen.getByText("Content 1")).toBeInTheDocument();
   });
 
   it("previews the failed ones, not the unstarted ones, when retrying with a maximum", async () => {

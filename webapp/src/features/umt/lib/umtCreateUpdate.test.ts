@@ -127,24 +127,30 @@ describe("resolveCreateUpdateProductId", () => {
       product({ id: 11, version: "4.9.0", latestVersion: "4.9.0" }),
     ],
     asgardeo: [product({ id: 20, name: "asgardeo", version: "1.0.0", latestVersion: "1.0.0" })],
+    wso2am: [
+      product({ id: 30, name: "wso2am", version: "4.6.0.0.full", latestVersion: "4.6.0.13.full", isLatest: false }),
+      product({ id: 31, name: "wso2am", version: "4.6.0.12.full", latestVersion: "4.6.0.13.full", isLatest: false }),
+      product({ id: 32, name: "wso2am", version: "4.6.0.13.full", latestVersion: "4.6.0.13.full", isLatest: true }),
+    ],
   };
 
-  it("matches latestVersion when showAllVersions is false", () => {
-    expect(resolveCreateUpdateProductId(products, "carbon-kernel", "4.9.0", false, false)).toBe(11);
+  it("resolves the row whose version is the one picked", () => {
+    expect(resolveCreateUpdateProductId(products, "carbon-kernel", "4.9.0", false)).toBe(11);
+    expect(resolveCreateUpdateProductId(products, "carbon-kernel", "4.8.0", false)).toBe(10);
   });
 
-  it("matches the source version when showAllVersions is true", () => {
-    expect(resolveCreateUpdateProductId(products, "carbon-kernel", "4.8.0", true, false)).toBe(10);
+  it("resolves the latest level's row, not the first row sharing its latestVersion", () => {
+    expect(resolveCreateUpdateProductId(products, "wso2am", "4.6.0.13.full", false)).toBe(32);
   });
 
   it("returns null when nothing matches", () => {
-    expect(resolveCreateUpdateProductId(products, "carbon-kernel", "9.9.9", false, false)).toBeNull();
-    expect(resolveCreateUpdateProductId(products, null, "4.9.0", false, false)).toBeNull();
-    expect(resolveCreateUpdateProductId(products, "carbon-kernel", null, false, false)).toBeNull();
+    expect(resolveCreateUpdateProductId(products, "carbon-kernel", "9.9.9", false)).toBeNull();
+    expect(resolveCreateUpdateProductId(products, null, "4.9.0", false)).toBeNull();
+    expect(resolveCreateUpdateProductId(products, "carbon-kernel", null, false)).toBeNull();
   });
 
   it("resolves Cloud Support from the product's first row, without needing a version", () => {
-    expect(resolveCreateUpdateProductId(products, "asgardeo", null, false, true)).toBe(20);
+    expect(resolveCreateUpdateProductId(products, "asgardeo", null, true)).toBe(20);
   });
 });
 

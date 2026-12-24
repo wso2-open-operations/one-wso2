@@ -20,7 +20,9 @@ import type { FlightDeckSection } from "../api/flightDeckTypes";
 import { BLANK_SECTION_FORM, createSectionPayload, formFromSection, SECTION_TAG_MAX, SECTION_TITLE_MAX, SECTION_TYPES, sectionTypeName, updateSectionPayload, validateSectionForm, type SectionForm } from "./sectionAdmin";
 import { serverReason } from "./serverReason";
 import ImageCropper from "./ImageCropper";
+import RichNoteField from "./RichNoteField";
 import StyleControls from "./StyleControls";
+import { hasRichFormatting, plainToNoteHtml, richHtmlToPlain } from "../util/richText";
 import { useCreateSection, useUpdateSection } from "./useStructureAdmin";
 
 export default function SectionDialog({ section, routeId, pageName, onClose, onDone }: { section: FlightDeckSection | null; routeId: number; pageName: string; onClose: () => void; onDone: (message: string) => void }) {
@@ -66,8 +68,8 @@ export default function SectionDialog({ section, routeId, pageName, onClose, onD
           <TextField select size="small" label="Kind" value={form.sectionType} onChange={(e) => set({ sectionType: e.target.value })} helperText={form.sectionType === "image" ? "A banner picture that can lead somewhere." : "A group of contents with a title."}>
             {types.map((t) => <MenuItem key={t.value} value={t.value}>{t.label}</MenuItem>)}
           </TextField>
-          <TextField size="small" label="Title" value={form.title} onChange={(e) => set({ title: e.target.value })} error={Boolean(errors.title)} helperText={errors.title ?? `${form.title.trim().length}/${SECTION_TITLE_MAX}`} />
-          <TextField size="small" label="Description (optional)" value={form.description} onChange={(e) => set({ description: e.target.value })} multiline minRows={2} maxRows={5} />
+          <RichNoteField variant="full" label="Title" value={form.titleHtml || plainToNoteHtml(form.title)} onChange={(html) => set({ titleHtml: hasRichFormatting(html) ? html : "", title: richHtmlToPlain(html, "join") })} minHeight={56} placeholder="Section title (select words to format them)" helperText={errors.title ?? `${form.title.trim().length}/${SECTION_TITLE_MAX}`} />
+          <RichNoteField variant="full" label="Description (optional)" value={form.descriptionHtml || plainToNoteHtml(form.description)} onChange={(html) => set({ descriptionHtml: hasRichFormatting(html) ? html : "", description: richHtmlToPlain(html) })} minHeight={80} placeholder="Section description (select words to format them)" />
           <StyleControls label="Title style" sample={form.title.trim() || "Section title"} value={form.titleStyle} onChange={(titleStyle) => set({ titleStyle })} />
           <StyleControls label="Description style" sample={form.description.trim() || "Section description"} value={form.descriptionStyle} onChange={(descriptionStyle) => set({ descriptionStyle })} />
           {form.sectionType === "image" && (

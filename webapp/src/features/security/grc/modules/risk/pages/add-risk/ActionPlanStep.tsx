@@ -386,7 +386,7 @@ export default function ActionPlanStep({
                 >
                   {/* Hidden while required; selectable (to clear a choice) once optional. */}
                   <ComplexSelect.MenuItem value="" disabled={isHighRisk} sx={isHighRisk ? { display: "none" } : undefined}>
-                    {isHighRisk ? "Select a management approver" : "None"}
+                    {isHighRisk ? "Select a management approver" : "N/A"}
                   </ComplexSelect.MenuItem>
                   {managementApprovers.map((u) => (
                     <ComplexSelect.MenuItem key={u.id} value={u.id}>

@@ -17,7 +17,6 @@
 import { useMemo } from "react";
 import { Box, Chip, DataGrid, IconButton, Stack, TextField, Tooltip, Typography } from "@wso2/oxygen-ui";
 import {
-  DownloadIcon,
   InfoIcon,
   ListFilterIcon,
   PencilIcon,
@@ -375,7 +374,7 @@ const MASTER_DATA_COLUMNS: Record<MasterDataTab, DataGrid.GridColDef[]> = {
 };
 
 /**
- * Columns, Column Search, Export and an always-visible search box.
+ * Columns, Column Search and an always-visible search box.
  *
  * "Column Search" rather than "Filters": on a reference table you filter a
  * column to find a record, and that label says so directly. The columns
@@ -410,10 +409,6 @@ function MasterDataToolbar({
             Column Search
           </DataGrid.FilterPanelTrigger>
         )}
-        <DataGrid.ExportCsv render={<DataGrid.ToolbarButton />}>
-          <DownloadIcon size={16} style={{ marginRight: 6 }} />
-          Export
-        </DataGrid.ExportCsv>
         <Box sx={{ flex: 1 }} />
         {/* `expanded`, so the field is on screen rather than behind a
             magnifier the reader has to click first. Hidden on the tabs that

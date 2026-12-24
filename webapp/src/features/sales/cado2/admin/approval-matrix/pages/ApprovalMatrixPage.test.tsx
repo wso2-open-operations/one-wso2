@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
@@ -68,9 +68,15 @@ vi.mock("@features/sales/cado2/approvals/api/useApprovalApi", () => ({
   useMatrixChanges: () => ({ data: [], isPending: false, error: null, refetch: vi.fn() }),
   useSaveApprovalMatrix: () => ({ mutate, isPending: false, error: null }),
   useMatrixProducts: () => ({ data: [], isPending: false, error: null, refetch: vi.fn() }),
+  useMatrixAccountSearch: () => ({ data: [], isFetching: false, error: null }),
 }));
 
 describe("ApprovalMatrixPage", () => {
+  // A test that adds exceptions to the shared matrix mustn't leave them for the next, even when it fails.
+  afterEach(() => {
+    Object.assign(matrix.settings, { paymentTermsExceptions: undefined });
+  });
+
   // D118: the confirmation counts the quotes in approval; nothing is recalled.
   it("checks first, then saves on confirmation without recalling", async () => {
     const user = userEvent.setup();
@@ -112,6 +118,55 @@ describe("ApprovalMatrixPage", () => {
     expect(screen.getByText("Short-term deals")).toBeInTheDocument();
     expect(screen.getByLabelText("Above Net (days)")).toHaveValue("45");
     expect(screen.queryByText(/pending Sales' approval/)).toBeNull();
+  });
+
+  // D202: the exceptions sit in the Payment terms card and save with the matrix.
+  it("removes a payment-terms exception and saves the rest of the matrix with it", async () => {
+    const user = userEvent.setup();
+    Object.assign(matrix.settings, {
+      paymentTermsExceptions: [{ accountId: "001A0000001abcdAAA", accountName: "Acme Ltd", maxDays: 60, validUntil: null, reference: "MSA 2026 §5" }],
+    });
+    render(
+      <MemoryRouter>
+        <ApprovalMatrixPage />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Commercial rules" }));
+    const table = within(screen.getByRole("table", { name: "Payment terms exceptions" }));
+    expect(table.getByText("Acme Ltd")).toBeInTheDocument();
+    expect(table.getByText("Net 60")).toBeInTheDocument();
+    expect(table.getByText("No end date")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Remove the exception for Acme Ltd" }));
+    expect(screen.getByText("No exceptions yet. For every account, payment terms above Net 45 need the CFO.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mutate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ confirm: false, matrix: expect.objectContaining({ settings: expect.objectContaining({ paymentTermsExceptions: [] }) }) }),
+      expect.anything(),
+    );
+  });
+
+  it("holds Save while the limit for everyone has caught up with an exception", async () => {
+    const user = userEvent.setup();
+    Object.assign(matrix.settings, {
+      paymentTermsExceptions: [{ accountId: "001A0000001abcdAAA", accountName: "Acme Ltd", maxDays: 60, validUntil: null, reference: "Contract 42" }],
+    });
+    render(
+      <MemoryRouter>
+        <ApprovalMatrixPage />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("tab", { name: "Commercial rules" }));
+    const limit = screen.getByLabelText("Above Net (days)");
+    await user.clear(limit);
+    await user.type(limit, "90");
+    expect(screen.getByText("Below the limit")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+
+    await user.clear(limit);
+    await user.type(limit, "50"); // still a change, and below the exception's Net 60
+    expect(screen.queryByText("Below the limit")).toBeNull();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
   // D89: the admin chooses which billing frequencies need the CFO.

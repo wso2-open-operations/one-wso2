@@ -55,9 +55,8 @@ import {
   type UmtUpdateSummary,
 } from "../api/umtUpdates";
 import { useUmtUpdates } from "../api/useUmtUpdates";
-import { formatCalendarDate, formatDate } from "../lib/umtDates";
+import { formatCalendarDate, umtReleasedDate } from "../lib/umtDates";
 import { gridCellContentSx, UMT_FROSTED_HEADER_SX, UMT_GRID_PAPER_BLUR_RESET_SX } from "../lib/umtGrid";
-import { umtLifecycleState } from "../lib/umtLifecycleState";
 import { writePersistedSelectedTab } from "../lib/umtLocalState";
 import { umtPaths } from "../lib/umtPaths";
 import type { UmtBackLinkState } from "../lib/umtBackLink";
@@ -448,7 +447,7 @@ function renderCell(row: UmtUpdateSummary, key: ColumnKey): ReactNode {
     case "issues": return <LinkList values={row.issues} />;
     case "pullRequests": return <LinkList values={row.pullRequests} />;
     case "artifacts": return <Artifacts values={row.artifacts ?? []} />;
-    case "releasedDate": return umtLifecycleState(row.lifecycleState) === "Released" ? formatDate(row.lastUpdatedTimestamp) : <NA />;
+    case "releasedDate": return umtReleasedDate(row) ?? <NA />;
   }
 }
 
@@ -574,7 +573,7 @@ function csvValue(row: UmtUpdateSummary, key: ColumnKey): string {
     case "issues": return (row.issues ?? []).join("; ");
     case "pullRequests": return (row.pullRequests ?? []).join("; ");
     case "artifacts": return (row.artifacts ?? []).join("; ");
-    case "releasedDate": return umtLifecycleState(row.lifecycleState) === "Released" ? formatDate(row.lastUpdatedTimestamp) : "";
+    case "releasedDate": return umtReleasedDate(row) ?? "";
   }
 }
 

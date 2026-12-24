@@ -492,6 +492,8 @@ export default function ControlsTable({
     { id: "ownerName", label: "Process Owner", minWidth: 150, sortField: "ownerName",
       filterKey: "ownerName", filterOptions: ownerOptions, searchableFilter: true,
       render: (c) => userCell(c.ownerName) },
+    { id: "populationOwnerName", label: "Population Owner", minWidth: 160, sortField: "populationOwnerName", defaultHidden: true,
+      render: (c) => userCell(c.populationOwnerName) },
     { id: "teamName", label: "Team", minWidth: 130, sortField: "teamName",
       filterKey: "teamName", filterOptions: teamOptions, searchableFilter: true,
       render: (c) => textCell(c.teamName) },
@@ -518,10 +520,16 @@ export default function ControlsTable({
     { id: "delayLog", label: "Delay Log", minWidth: 180, sortField: "delayed", defaultHidden: true,
       render: (c) => delayLogCell(c) },
     // ── New population-phase columns (hidden by default) ──
+    { id: "populationDescription", label: "Population Requirement", minWidth: 260, sortField: "populationDescription", defaultHidden: true,
+      render: (c) => (
+        <Tooltip title={c.populationDescription ?? ""} arrow placement="top-start" slotProps={{ tooltip: { sx: { maxWidth: 460 } } }}>
+          <Typography variant="body2" sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", maxWidth: 320 }}>
+            {c.populationDescription || "—"}
+          </Typography>
+        </Tooltip>
+      ) },
     { id: "populationDueDate", label: "Population Due Date", minWidth: 150, sortField: "populationDueDate", defaultHidden: true,
       render: (c) => dateCell(c.populationDueDate, isPopulationOverdue(c)) },
-    { id: "populationOwnerName", label: "Population Owner", minWidth: 160, sortField: "populationOwnerName", defaultHidden: true,
-      render: (c) => userCell(c.populationOwnerName) },
     { id: "populationTeamName", label: "Population Team", minWidth: 150, sortField: "populationTeamName", defaultHidden: true,
       render: (c) => textCell(c.populationTeamName) },
   ];

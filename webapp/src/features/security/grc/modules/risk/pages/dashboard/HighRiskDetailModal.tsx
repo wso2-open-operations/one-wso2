@@ -27,7 +27,7 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import type { JSX } from "react";
-import { useNavigate } from "react-router";
+import { Link as RouterLink } from "react-router";
 import type { HighRiskItem } from "../../api/riskApi";
 import { formatDate } from "../risk-registers/utils";
 import { TREATMENT_COLORS, TREATMENT_LABELS } from "./constants";
@@ -52,8 +52,6 @@ function Field({ label, value }: { label: string; value: string }): JSX.Element 
 // HighRisksTable. Editing/workflow actions live only on the Risk Registers
 // page, which this links out to via a riskId deep link.
 export default function HighRiskDetailModal({ risk, onClose }: HighRiskDetailModalProps): JSX.Element {
-  const navigate = useNavigate();
-
   return (
     <Dialog open={risk !== null} onClose={onClose} maxWidth="sm" fullWidth>
       {risk && (
@@ -89,7 +87,8 @@ export default function HighRiskDetailModal({ risk, onClose }: HighRiskDetailMod
             <Button onClick={onClose}>Close</Button>
             <Button
               variant="contained"
-              onClick={() => navigate(`/security/risk/registers?riskId=${risk.id}`)}
+              component={RouterLink}
+              to={`/security/risk/registers?riskId=${risk.id}`}
             >
               Open in Risk Registers
             </Button>

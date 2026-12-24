@@ -18,7 +18,9 @@
 
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { localIsoDate } from "@utils/localDate";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RULE_CSV_COLUMNS, rulesToCsvRows } from "./ccTaggingRuleCsv";
 import type { CcCreditCard, CcTaggingRule } from "./ccTypes";
 
 const rule = (over: Partial<CcTaggingRule> = {}): CcTaggingRule => ({
@@ -76,9 +78,15 @@ vi.mock("./useCc", () => ({
   }),
 }));
 
+const { downloadCsv } = vi.hoisted(() => ({ downloadCsv: vi.fn() }));
+vi.mock("@utils/csv", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@utils/csv")>()),
+  downloadCsv,
+}));
+
 const { CcTaggingRules } = await import("./CcTaggingRules");
 
-const handlers = { onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onHowItWorks: vi.fn() };
+const handlers = { onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onHowItWorks: vi.fn(), onImport: vi.fn() };
 const renderList = () => render(<CcTaggingRules {...handlers} />);
 
 /** The supplier of each rule row, top to bottom. */
@@ -309,6 +317,48 @@ describe("CcTaggingRules", () => {
     expect(screen.queryByText("No rules yet.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Rule" })).toBeInTheDocument();
   });
+
+  it("Export downloads every rule as a dated CSV", async () => {
+    state.rules = [rule({ id: 1, supplier: "Uber" }), rule({ id: 2, supplier: "AWS", active: false })];
+    renderList();
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith(
+      `autofill-rules-${localIsoDate()}.csv`,
+      RULE_CSV_COLUMNS,
+      rulesToCsvRows(state.rules),
+    );
+    expect(downloadCsv.mock.calls[0][2]).toHaveLength(2);
+  });
+
+  it("Export downloads only the header when there are no rules", async () => {
+    renderList();
+    await userEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(downloadCsv).toHaveBeenCalledExactlyOnceWith(expect.any(String), RULE_CSV_COLUMNS, []);
+  });
+
+  it("Import and Export are disabled while the rules load", () => {
+    state.loading = true;
+    renderList();
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export" })).toBeDisabled();
+  });
+
+  it("picking a CSV calls onImport with the file", async () => {
+    const { container } = renderList();
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    expect(input).toHaveAttribute("accept", ".csv,text/csv");
+    const file = new File(["x"], "autofill-rules.csv", { type: "text/csv" });
+    await userEvent.upload(input, file);
+    expect(handlers.onImport).toHaveBeenCalledExactlyOnceWith(file);
+  });
+
+  it("orders the toolbar How it works, Import, Export, then Add Rule", () => {
+    renderList();
+    const names = screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent);
+    const toolbar = names.filter((n) => ["How it works", "Import", "Export", "Add Rule"].includes(n ?? ""));
+    expect(toolbar).toEqual(["How it works", "Import", "Export", "Add Rule"]);
+  });
 });
 
 describe("CcTaggingRules search and filters", () => {
@@ -468,4 +518,5 @@ describe("CcTaggingRules search and filters", () => {
     expect(screen.getByRole("textbox", { name: "Search rules" })).toHaveValue("");
     expect(suppliers()).toEqual(["Uber", "Uber Eats", "AWS"]);
   });
+
 });

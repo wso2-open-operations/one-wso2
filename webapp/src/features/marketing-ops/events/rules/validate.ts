@@ -60,6 +60,8 @@ export type Row = Record<string, string>
 
 /** A state that isn't one of Salesforce's states for the row's country. */
 export const UNKNOWN_STATE = 'unknown_state'
+/** The same email on more than one row of a tab. */
+export const DUPLICATE = 'duplicate'
 
 /** A state finding's context: the country whose states it was checked against. */
 export const stateContext = (country: string | undefined): string => `country is ${country ?? ''}`
@@ -467,6 +469,9 @@ export function validateRow(row: Row, tab: Tab, ref: Reference, config: EventsCo
  *  "mailto:". The same pattern the server checks at submit; keep the two in step. */
 export const EMAIL_RE = /^[^@\s:<>,;"()[\]]+@[^@\s.,;:<>"()[\]]+(\.[^@\s.,;:<>"()[\]]+)+$/
 
+/** How many rows a duplicate message names before it gives just a count. */
+const MAX_NAMED_ROWS = 6
+
 export function validateRows(rows: Row[], tab: Tab, ref: Reference,
                              config: EventsConfig): Issue[][] {
   const issues = rows.map(r => validateRow(r, tab, ref, config))
@@ -475,17 +480,29 @@ export function validateRows(rows: Row[], tab: Tab, ref: Reference,
   // a cross-row rule, so it lives here rather than in validateRow. Said in the grid, so
   // it is fixed alongside everything else instead of surfacing only at Review. The server
   // refuses the same thing at review; both ignore case and surrounding spaces.
-  const first = new Map<string, number>()
+  //
+  // Every row with the email is flagged, the first too: which one to keep is the
+  // question (DuplicateDialog), and it may well not be the first.
+  const byEmail = new Map<string, number[]>()
   rows.forEach((r, i) => {
     const email = get(r, SPECIAL.email).toLowerCase()
     if (!email) return
-    const seen = first.get(email)
-    if (seen === undefined) {
-      first.set(email, i)
-    } else {
-      issues[i].push({ field: SPECIAL.email, code: 'duplicate', bucket: 'needs_you', value: get(r, SPECIAL.email),
-                       message: `Same email as row ${seen + 1}.` })
-    }
+    const at = byEmail.get(email)
+    if (at) at.push(i)
+    else byEmail.set(email, [i])
   })
+  for (const at of byEmail.values()) {
+    if (at.length < 2) continue
+    // One message for the whole group, so the review's list of problems gives one line per
+    // email rather than one per row. A big group is named by its size: the message is
+    // rebuilt on every edit, and the dialog shows every row anyway.
+    const message = at.length > MAX_NAMED_ROWS
+      ? `Same email on ${at.length} rows.`
+      : `Same email on rows ${at.map(i => i + 1).join(', ')}.`
+    for (const i of at) {
+      issues[i].push({ field: SPECIAL.email, code: DUPLICATE, bucket: 'needs_you',
+                       value: get(rows[i], SPECIAL.email), message })
+    }
+  }
   return issues
 }

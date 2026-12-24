@@ -60,6 +60,8 @@ export default function UmtUpdateViewSections({
 }) {
   const lifecycleState = umtLifecycleState(update.lifecycleState);
   const viewData = useUmtUpdateViewData(id, lifecycleState, Boolean(update.isHotfix));
+  // "N/A" means the update has no public issue; the backend accepts only URLs.
+  const publicIssues = (update.issues ?? []).filter((issue) => issue.trim() !== "N/A");
   const publicPullRequests = update.publicPullRequests ?? [];
   const gate = useUmtGate();
   const saveIssues = useUmtSaveIssues(id);
@@ -80,7 +82,7 @@ export default function UmtUpdateViewSections({
             ariaLabel="Public GitHub issues"
             columnLabel="Public Git Issues"
             emptyText="No Public GitHub Issues Available"
-            items={update.issues ?? []}
+            items={publicIssues}
             canAdd={canAddLinks}
             canDelete={canDeleteLinks}
             requireAtLeastOne

@@ -122,7 +122,7 @@ describe("action labels", () => {
     expect(POINT_ACTION_LABELS.OWN_POST_AMPLIFIED).toBe("Own post featured (total)");
   });
 
-  it("orders the actions as Amplify Admin lists them, unknown ones last", () => {
+  it("orders the actions as the Amplify settings list them, unknown ones last", () => {
     expect(pointActionOrder("REPOST")).toBeLessThan(pointActionOrder("OWN_POST"));
     expect(pointActionOrder("SOMETHING_NEW")).toBeGreaterThan(pointActionOrder("CHALLENGE_WINNER"));
   });

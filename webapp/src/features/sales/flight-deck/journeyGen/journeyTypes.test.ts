@@ -21,11 +21,11 @@ const text = { type: "text", paragraphs: ["Hello"], sources: [1] };
 const sources = [{ contentId: "12", title: "Guide", truncated: false }];
 const section = (over: Record<string, unknown> = {}) => ({ sectionId: 5, stage: "product", title: "What it is", sortOrder: 0, contents: [{ contentId: 12, title: "Guide" }], status: "published", outOfDate: false, linksChanged: false, draft: null, published: { blocks: [text], sources, publishedBy: "a@x.com", publishedAt: "2026-12-08 10:00:00" }, ...over });
 
-describe("the ten fixed stages", () => {
+describe("the nine fixed stages", () => {
   it("are in the order of the Flight Deck design, with their numbers", () => {
-    expect(STAGES.map((s) => s.number)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
-    expect(STAGES.map((s) => s.key)).toEqual(["product", "problems", "icp", "positioning", "discovery", "stories", "plays", "battlecards", "pricing", "certify"]);
-    expect(STAGES[0]).toMatchObject({ title: "Product and platform", subtitle: "What it is" });
+    expect(STAGES.map((s) => s.number)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9"]);
+    expect(STAGES.map((s) => s.key)).toEqual(["product", "problems", "icp", "positioning", "discovery", "stories", "battlecards", "pricing", "certify"]);
+    expect(STAGES[0]).toMatchObject({ title: "Product overview", subtitle: "What it is" });
   });
 });
 

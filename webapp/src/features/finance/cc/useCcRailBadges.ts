@@ -17,19 +17,24 @@
  */
 
 import type { RailBadgeMap } from "@components/side-rail/railBadge";
+import { isMappingUnconfigured } from "./ccSupplierMappingForm";
 import { groupRules } from "./ccTaggingRuleList";
 import { ccHasAccess } from "./ccTypes";
-import { CC_RULE_BADGE } from "./ccUiText";
-import { useCcTaggingRules, useCcUserInfo } from "./useCc";
+import { CC_RULE_BADGE, CC_SUPPLIER_BADGE } from "./ccUiText";
+import { useCcSupplierMappings, useCcTaggingRules, useCcUserInfo } from "./useCc";
 
 /**
  * The card holder's Autofill Rules badge, shown on its row and on the closed Credit Card Expenses group. Outdated
  * rules win over unconfigured ones: they have stopped filling in what they used to.
  *
+ * Finance's Admin badge, on its row only, while any supplier mapping needs a supplier name. The mappings are
+ * fetched for finance users, sharing their cache with the Supplier Names tab.
+ *
  * `/user-info`'s flags decide until the rules have loaded; from then on the rules do, as the flags can lag behind
  * them. The rules are fetched for card holders, sharing their cache with the Autofill Rules page.
  *
- * @param enabled - Whether to ask `/user-info` and the rules. Off makes no request and shows no badge.
+ * @param enabled - Whether to ask `/user-info`, the rules and the supplier mappings. Off makes no request and shows
+ *   no badge.
  */
 export function useCcRailBadges(enabled: boolean): RailBadgeMap {
   // A disabled query still returns what's cached, which would badge a row outside Finance.
@@ -40,5 +45,13 @@ export function useCcRailBadges(enabled: boolean): RailBadgeMap {
   const outdated = groups ? groups.outdated.length > 0 : user?.taggingRulesOutdated;
   const unconfigured = groups ? groups.unconfigured.length > 0 : user?.taggingRulesUnconfigured;
   const badge = outdated ? CC_RULE_BADGE.fix : unconfigured ? CC_RULE_BADGE.new : null;
-  return badge ? { "cc-autofill-rules": { ...badge, showOnGroup: true } } : {};
+
+  const financeUser = enabled && ccHasAccess(user, "finance");
+  const mappings = useCcSupplierMappings(financeUser).data;
+  const mappingsNeedName = financeUser && Boolean(mappings?.some(isMappingUnconfigured));
+
+  return {
+    ...(badge && { "cc-autofill-rules": { ...badge, showOnGroup: true } }),
+    ...(mappingsNeedName && { "cc-admin": CC_SUPPLIER_BADGE.rail }),
+  };
 }

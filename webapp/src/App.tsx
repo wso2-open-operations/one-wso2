@@ -28,6 +28,7 @@ import MeetingDetailPage from "@features/sales/pages/MeetingDetailPage";
 import SalesDealsPage from "@features/sales/pages/SalesDealsPage";
 import DealPage from "@features/sales/pages/DealPage";
 import EchoStatsPage from "@features/sales/pages/EchoStatsPage";
+import TrackersPage from "@features/sales/trackers/pages/TrackersPage";
 import PromotionHistoryPage from "@features/promotion/pages/PromotionHistoryPage";
 import PromotionRequiresEmployeeRoute from "@features/promotion/components/PromotionRequiresEmployeeRoute";
 import PromotionRequiresLeadRoute from "@features/promotion/components/PromotionRequiresLeadRoute";
@@ -71,10 +72,11 @@ import PromotionCycleHistoryPage, {
 import CycleHistoryTab from "@features/promotion/pages/CycleHistoryTab";
 import PeopleHrArchiveTab from "@features/promotion/pages/PeopleHrArchiveTab";
 import AuthGuard from "@layouts/AuthGuard";
+import { useSalesPreviewMembership } from "@hooks/usePreviewEnabled";
 import { isEngagementAppBackendConfigured } from "@config/apiConfig";
 import { EMBEDDED_APPS } from "@config/microfrontends";
 import { isPreviewEnabled } from "@config/previewFeatures";
-import { SMART_SEARCH_LIBRARY_PATH } from "@features/sales/smartSearch/smartSearchPaths";
+import { smartSearchLibraryPath } from "@features/sales/smartSearch/smartSearchPaths";
 import AppLayout from "@layouts/AppLayout";
 import ActiveEmployeesReportPage from "@features/people-ops/pages/ActiveEmployeesReportPage";
 import GroupRedirect from "@features/people-ops/components/GroupRedirect";
@@ -151,13 +153,12 @@ import ParticipationPage from "@features/amplify/pages/dashboards/ParticipationB
 import ScorecardPage from "@features/amplify/pages/dashboards/ScorecardBoard";
 import InfluencePage from "@features/amplify/pages/dashboards/InfluenceBoard";
 import {
-  AmplifyAdminRoute,
   AmplifyCanAdminRoute,
   AmplifyPointsRoute,
 } from "@components/route-guards/AmplifyGrantRoute";
 import PointsCorrectionsPage from "@features/amplify/pages/PointsCorrectionsPage";
-import AmplifyAdminPage from "@features/amplify/pages/AmplifyAdminPage";
 import { isAmplifyPhase3Enabled, isAmplifyReferralEnabled } from "@features/amplify/util/phase3";
+import { AMPLIFY_SETTINGS_PATH } from "@constants/perspectives";
 import MasterDataRoute from "@components/route-guards/MasterDataRoute";
 import AdCampaignsAnalyticsPage from "@features/marketing-ops/ad-campaigns/pages/AdCampaignsAnalyticsPage";
 import CampaignTrackerPage from "@features/marketing-ops/ad-campaigns/pages/CampaignTrackerPage";
@@ -261,14 +262,7 @@ import ExpenseDashboardScreen from "@features/finance/expense/dashboard/ExpenseD
 import OpdClaimsTab from "@features/finance/opd/pages/OpdHistoryPage";
 import FinanceOverviewPage from "@features/finance/overview/FinanceOverviewPage";
 import { FINANCE_OVERVIEW_ROUTE } from "@features/finance/overview/financeOverviewPaths";
-import CcDashboardPage from "@features/finance/cc/pages/CcDashboardPage";
-import CcNewTransactionsPage from "@features/finance/cc/pages/CcNewTransactionsPage";
-import CcPendingPage from "@features/finance/cc/pages/CcPendingPage";
-import CcApprovePage from "@features/finance/cc/pages/CcApprovePage";
-import CcHistoryPage from "@features/finance/cc/pages/CcHistoryPage";
-import CcAdminPage from "@features/finance/cc/pages/CcAdminPage";
-import CcAutofillRulesPage from "@features/finance/cc/pages/CcAutofillRulesPage";
-import { ccPaths } from "@features/finance/cc/ccPaths";
+import { ccRoutes } from "@features/finance/cc/routes";
 import SubsidiariesPage from "@features/finance/masterdata/pages/SubsidiariesPage";
 import DepartmentsPage from "@features/finance/masterdata/pages/DepartmentsPage";
 import ExpenseTypesPage from "@features/finance/masterdata/pages/ExpenseTypesPage";
@@ -339,6 +333,11 @@ import InfraReviewRequestsPage, {
 const EmbeddedAppPage = lazy(() => import("@/remotes/EmbeddedAppPage"));
 
 export default function App() {
+  // Not compiled: the compiler would build the route table once and keep it, and a flag set to
+  // "preview" turns on only after sign-in. Subscribing re-renders the table when the signed-in
+  // person's Sales preview membership becomes known.
+  "use no memo";
+  useSalesPreviewMembership();
   return (
     <Routes>
       <Route element={<AuthGuard />}>
@@ -569,18 +568,7 @@ export default function App() {
               linked straight to one of them (a bookmark, `cc-dashboard`'s old
               rail favourite) should go dead. */}
           <Route path={FINANCE_OVERVIEW_ROUTE} element={<FinanceOverviewPage />} />
-          {/* Moved here out of the plain cc routes below: this is the same
-              screen the "Dashboard" item used to point at when it lived
-              inside Credit Card Expenses. */}
-          <Route path="finance/cc/dashboard" element={<CcDashboardPage />} />
-          <Route path="finance/cc/new" element={<CcNewTransactionsPage />} />
-          <Route path="finance/cc/pending" element={<CcPendingPage />} />
-          <Route path="finance/cc/approve" element={<CcApprovePage />} />
-          <Route path="finance/cc/history" element={<CcHistoryPage />} />
-          <Route path="finance/cc/admin" element={<CcAdminPage />} />
-          <Route path="finance/cc/autofill-rules" element={<CcAutofillRulesPage />} />
-          {/* Old Settings bookmarks */}
-          <Route path="finance/cc/settings" element={<Navigate to={ccPaths.admin} replace />} />
+          {ccRoutes}
           <Route path="finance/opd/dashboard" element={<OpdDashboardScreen />} />
           <Route path="finance/expense/dashboard" element={<ExpenseDashboardScreen />} />
           {/* Finance → Master Data: the reference tables the other finance
@@ -1315,9 +1303,12 @@ export default function App() {
               opens the address is told it is for admins, and the ONE_WSO2_ECHO_BACKEND_URL
               backend refuses them (403) on its own account. */}
           <Route path="sales/echo-stats" element={<EchoStatsPage />} />
+          {/* Echo → Trackers, behind the `smartTrackers` flag: the team's trackers and the calls where each
+              one's keywords came up. Without the flag the address does not exist. */}
+          {isPreviewEnabled("smartTrackers") && <Route path="sales/trackers" element={<TrackersPage />} />}
           {/* Sales → Ask Sales. Under Flight Deck while the `flightDeck` flag is on, at its old address otherwise. */}
           <Route
-            path={SMART_SEARCH_LIBRARY_PATH.slice(1)}
+            path={smartSearchLibraryPath().slice(1)}
             element={
               <Suspense fallback={<Skeleton variant="rectangular" height={260} sx={{ borderRadius: 1.5 }} />}>
                 <LibraryPage />
@@ -1512,6 +1503,11 @@ export default function App() {
               {/* Dashboarding: CAN_DASHBOARD only (GET /me).
                   AmplifyDashboardRoute sends everyone else to Celebrate. */}
               <Route path="amplify/dashboards" element={<Navigate to="/amplify/dashboards/glance" replace />} />
+              {/* Own Posts is now a view of Post Performance; old links land on it. */}
+              <Route
+                path="amplify/dashboards/own-posts"
+                element={<Navigate to="/amplify/dashboards/posts?view=own-posts" replace />}
+              />
               {(
                 [
                   ["glance", GlancePage],
@@ -1534,9 +1530,10 @@ export default function App() {
                 />
               ))}
               {/* The PO team's screens, each on its own grant (GET /me):
-                  Points & corrections CAN_ADJUST_POINTS, Amplify Admin
-                  CAN_POINT_RULES or CAN_ADMIN. Each guard sends everyone else
-                  to Celebrate. Phase 3, behind the `amplifyPhase3` preview
+                  Points & corrections CAN_ADJUST_POINTS; its guard sends
+                  everyone else to Celebrate. Amplify's settings moved to
+                  Settings (shown by grant), so the old Amplify Admin address
+                  goes there. Phase 3, behind the `amplifyPhase3` preview
                   flag: without it these paths are unknown routes. */}
               {isAmplifyPhase3Enabled() && (
                 <>
@@ -1548,14 +1545,7 @@ export default function App() {
                       </AmplifyPointsRoute>
                     }
                   />
-                  <Route
-                    path="amplify/admin"
-                    element={
-                      <AmplifyAdminRoute>
-                        <AmplifyAdminPage />
-                      </AmplifyAdminRoute>
-                    }
-                  />
+                  <Route path="amplify/admin" element={<Navigate to={AMPLIFY_SETTINGS_PATH} replace />} />
                 </>
               )}
               <Route path="amplify/connect/callback" element={<LinkedInCallbackPage />} />

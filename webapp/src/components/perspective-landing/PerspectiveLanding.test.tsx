@@ -43,6 +43,14 @@ const perspective: { current: PerspectiveDef } = {
 vi.mock("@components/side-rail/usePerspectiveVisibility", () => ({
   usePerspectiveVisibility: () => visibility.current,
 }));
+const calendarUrl: { current: string | undefined } = { current: undefined };
+vi.mock("@features/security/api/useComplianceCalendarUrl", () => ({
+  useComplianceCalendarUrl: () => ({ data: calendarUrl.current ? { url: calendarUrl.current } : undefined }),
+}));
+const complianceUrl: { current: string | undefined } = { current: undefined };
+vi.mock("@features/security/api/useComplianceUrl", () => ({
+  useComplianceUrl: () => ({ data: complianceUrl.current ? { url: complianceUrl.current } : undefined }),
+}));
 vi.mock("@context/perspective/PerspectiveContext", () => ({
   useActivePerspective: () => perspective.current,
 }));
@@ -80,6 +88,8 @@ function renderLanding() {
 const leaf = (id: string, path: string): PerspectiveSection => ({ id, label: id, path });
 
 beforeEach(() => {
+  calendarUrl.current = undefined;
+  complianceUrl.current = undefined;
   visibility.current = {
     resolveVisible: () => true,
     isResolving: false,
@@ -222,6 +232,84 @@ describe("a perspective landing that forwards to the first item", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalled();
+  });
+
+  // The Compliance Calendar is fetched by the rail itself, so the registry-based
+  // links never include it. Someone with no GRC access must not be told the
+  // perspective is empty while the rail leads with the calendar.
+  it("lists the Calendar instead of saying nothing is open", () => {
+    calendarUrl.current = "https://calendar.example";
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/security"]}>
+          <Routes>
+            <Route path="/security" element={<PerspectiveLanding />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByText("Nothing here for you yet")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Only links to other apps here for you" })).toBeInTheDocument();
+    expect(within(screen.getByRole("list")).getByRole("link", { name: /^Calendar/ })).toHaveAttribute(
+      "href",
+      "https://calendar.example",
+    );
+  });
+
+  // Same for the SOP-Governance Compliance link, which the rail fetches itself.
+  it("lists Compliance instead of saying nothing is open", () => {
+    complianceUrl.current = "https://compliance.example";
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/security"]}>
+          <Routes>
+            <Route path="/security" element={<PerspectiveLanding />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByText("Nothing here for you yet")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("list")).getByRole("link", { name: /^Compliance/ })).toHaveAttribute(
+      "href",
+      "https://compliance.example",
+    );
+  });
+
+  it("does not list a cached Compliance link on another perspective", () => {
+    complianceUrl.current = "https://compliance.example";
+    perspective.current = { ...perspective.current, key: "engineering", path: "/engineering" } as PerspectiveDef;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/engineering"]}>
+          <Routes>
+            <Route path="/engineering" element={<PerspectiveLanding />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByRole("link", { name: /Compliance/ })).not.toBeInTheDocument();
+  });
+
+  // A disabled query still returns cached data, so a calendar URL loaded in
+  // Security must not appear on another perspective's card.
+  it("does not list a cached Calendar on another perspective", () => {
+    calendarUrl.current = "https://calendar.example";
+    perspective.current = { ...perspective.current, key: "engineering", path: "/engineering" } as PerspectiveDef;
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/engineering"]}>
+          <Routes>
+            <Route path="/engineering" element={<PerspectiveLanding />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByRole("link", { name: /Calendar/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Nothing here for you yet")).toBeInTheDocument();
   });
 
   // The rail can show links to other apps (they never become a landing's

@@ -15,11 +15,28 @@
 // under the License.
 
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import BrandBar from "./BrandBar";
+
+const originalConfig = window.config;
+const setFlightDeck = (on: boolean | undefined) => {
+  window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: on === undefined ? {} : { flightDeck: on } } as Window["config"];
+};
+afterEach(() => {
+  window.config = originalConfig;
+});
+
+describe("the brand bar with Flight Deck off", () => {
+  it.each([false, undefined])("shows nothing: no Flight Deck mark or name, and no Choreo Labs logo (flag %s)", (flag) => {
+    setFlightDeck(flag);
+    const { container } = render(<BrandBar />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});
 
 describe("the Flight Deck brand bar", () => {
   it("shows the Flight Deck mark and name, with no 'by Choreo Labs' line under it", () => {
+    setFlightDeck(true);
     render(<BrandBar />);
     const mark = screen.getByRole("img", { name: "Flight Deck mark" });
     expect(mark).toHaveAttribute("width", "36");
@@ -29,6 +46,7 @@ describe("the Flight Deck brand bar", () => {
   });
 
   it("puts the Choreo Labs logo last, pushed to the right edge, with no divider before it", () => {
+    setFlightDeck(true);
     const { container } = render(<BrandBar />);
     const header = container.querySelector("header") as HTMLElement;
     const logo = screen.getByRole("img", { name: "Choreo Labs" });

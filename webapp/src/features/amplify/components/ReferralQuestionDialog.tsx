@@ -53,8 +53,10 @@ import { ClosableDialogTitle } from "./ShareDialog";
 
 
 /**
- * "How did you hear about Amplify?" (#2576), opened once after an Amplify for someone who hasn't answered. Skip is
- * an answer too, so it never comes back. Who was named is visible only to Amplify's dashboard users.
+ * "How did you hear about Amplify?" (#2576), asked once of a newcomer: when they first link LinkedIn, or after an
+ * Amplify if they haven't answered yet. amplify-api decides who is asked (`answered` false only for newcomers who
+ * haven't answered). Skip is an answer too, so it never comes back. Who was named is visible only to Amplify's
+ * dashboard users.
  */
 export default function ReferralQuestionDialog({
   open,
@@ -63,7 +65,7 @@ export default function ReferralQuestionDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  /** What happened to the repost, shown above the question in place of the usual toast. */
+  /** What just happened (the repost was queued, LinkedIn was linked), shown above the question in place of a toast. */
   queuedMessage: string;
 }) {
   const save = useSaveReferral();

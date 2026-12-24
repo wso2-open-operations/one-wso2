@@ -57,6 +57,7 @@ import type {
   RiskScoreInfo,
   UserOption,
 } from "../../api/riskApi";
+import { TREATMENT_LABELS } from "../dashboard/constants";
 import { likelihoodBasis } from "../add-risk/suggestionBasis";
 import { dialogPaperSx } from "../cardStyles";
 import RiskScoreGrid from "./RiskScoreGrid";
@@ -78,7 +79,7 @@ interface ReassessmentDialogProps {
   open: boolean;
   riskCode: string;
   // The risk being assessed — source of the current owner, approver,
-  // assigner, action owner and implementation date the "Risk details" section
+  // assigner, action owner, treatment strategy and implementation date the "Risk details" section
   // starts from.
   detail: RiskDetail;
   // Only used to show the current Action Owner's name — RiskDetail carries the
@@ -105,6 +106,14 @@ interface ReassessmentDialogProps {
   onSubmit: (payload: CreateAssessmentPayload) => Promise<void>;
 }
 
+// Reassessment date defaults to today (local midnight, so it passes the
+// "not in the past" check).
+function startOfToday(): Date {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d;
+}
+
 export default function ReassessmentDialog({
   open,
   riskCode,
@@ -122,7 +131,7 @@ export default function ReassessmentDialog({
   const [likelihood, setLikelihood] = useState(0);
   const [impact, setImpact] = useState(0);
   const [progress, setProgress] = useState("");
-  const [reassessmentDate, setReassessmentDate] = useState<Date | null>(null);
+  const [reassessmentDate, setReassessmentDate] = useState<Date | null>(startOfToday);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState("");
@@ -130,6 +139,7 @@ export default function ReassessmentDialog({
   const [ownerId, setOwnerId] = useState(detail.owner_id);
   const [managementApproverId, setManagementApproverId] = useState(detail.management_approver_id);
   const [assignerId, setAssignerId] = useState(detail.assigner_id);
+  const [treatmentStrategy, setTreatmentStrategy] = useState(detail.treatment_strategy ?? "");
   const [implementationDate, setImplementationDate] = useState<Date | null>(parseDateOnly(detail.implementation_date));
   const [assignerCandidates, setAssignerCandidates] = useState<UserOption[]>([]);
   const [ownerCandidates, setOwnerCandidates] = useState<UserOption[]>([]);
@@ -182,6 +192,7 @@ export default function ReassessmentDialog({
     setOwnerId(detail.owner_id);
     setManagementApproverId(detail.management_approver_id);
     setAssignerId(detail.assigner_id);
+    setTreatmentStrategy(detail.treatment_strategy ?? "");
     setImplementationDate(parseDateOnly(detail.implementation_date));
     setActionOwnerId(detail.action_plan?.action_owner_id ?? null);
     setActionOwnerSelected(currentActionOwnerOption);
@@ -191,6 +202,13 @@ export default function ReassessmentDialog({
     setActionOwnerResolving(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when the dialog opens on a risk; re-running when the users list arrives would wipe the user's unsaved picks
   }, [open, detail]);
+
+  // "Today" is re-read each time the dialog opens, so a page left open past
+  // midnight does not pre-fill yesterday. Depends on `open` only, so changes
+  // to `detail` never overwrite a date the user picked.
+  useEffect(() => {
+    if (open) setReassessmentDate(startOfToday());
+  }, [open]);
 
   // Fill in the current Action Owner's name if the users list lands after the
   // dialog opened, without touching a replacement the user already picked.
@@ -308,10 +326,11 @@ export default function ReassessmentDialog({
     setLikelihood(0);
     setImpact(0);
     setProgress("");
-    setReassessmentDate(null);
+    setReassessmentDate(startOfToday());
     setOwnerId(detail.owner_id);
     setManagementApproverId(detail.management_approver_id);
     setAssignerId(detail.assigner_id);
+    setTreatmentStrategy(detail.treatment_strategy ?? "");
     setImplementationDate(parseDateOnly(detail.implementation_date));
     setActionOwnerId(currentActionOwnerId);
     setActionOwnerSelected(currentActionOwnerOption);
@@ -384,6 +403,7 @@ export default function ReassessmentDialog({
         if (ownerId !== detail.owner_id) payload.owner_id = ownerId;
         if (managementApproverId !== detail.management_approver_id) payload.management_approver_id = managementApproverId;
         if (assignerId !== detail.assigner_id) payload.assigner_id = assignerId;
+        if (treatmentStrategy && treatmentStrategy !== (detail.treatment_strategy ?? "")) payload.treatment_strategy = treatmentStrategy;
         if (actionOwnerId !== null && actionOwnerId !== currentActionOwnerId) payload.action_owner_id = actionOwnerId;
         const nextDate = toDateOnlyString(implementationDate);
         if (nextDate && nextDate !== currentImplementationDate) payload.implementation_date = nextDate;
@@ -561,7 +581,9 @@ export default function ReassessmentDialog({
                   }}
                 >
                   {/* A LOW/MEDIUM risk may have none; it cannot be re-picked once chosen. */}
-                  {!detail.management_approver_id && <MenuItem value={0}>None</MenuItem>}
+                  {!detail.management_approver_id && (
+                    <MenuItem value={0}>{becomesHigh ? "Select a management approver" : "N/A"}</MenuItem>
+                  )}
                   {approverOptions.map((u) => <MenuItem key={u.id} value={u.id}>{u.display_name}</MenuItem>)}
                 </Select>
                 {(errors.approver || approverMissing) && (
@@ -631,6 +653,20 @@ export default function ReassessmentDialog({
                   />
                 )}
               />
+              <FormControl fullWidth disabled={submitting || !canEditRiskDetails}>
+                <InputLabel id="assess-treatment-strategy-label">Treatment Strategy</InputLabel>
+                <Select
+                  labelId="assess-treatment-strategy-label"
+                  label="Treatment Strategy"
+                  value={treatmentStrategy}
+                  onChange={(e) => setTreatmentStrategy(String(e.target.value))}
+                >
+                  {!detail.treatment_strategy && <MenuItem value="">Unspecified</MenuItem>}
+                  {(["REMEDIATE", "ACCEPT", "TRANSFER", "AVOID"] as const).map((t) => (
+                    <MenuItem key={t} value={t}>{TREATMENT_LABELS[t]}</MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
               <LocalizationProvider dateAdapter={AdapterDateFns}>
                 <DatePicker
                   label="Implementation Date"

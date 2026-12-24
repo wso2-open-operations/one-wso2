@@ -308,6 +308,12 @@ export default function SummaryPanel({ values: v, legalEntityName, totals, prici
               : null}
           </Field>
           <Field label="PO number">{v.poNumber.trim() || null}</Field>
+          {/* D205: shown only when another company than the bill-to signs. */}
+          {!v.signatorySameAsBillTo && v.signatoryName.trim() ? (
+            <Field label="Signing party" detail="Different from the bill-to company">
+              {v.signatoryName.trim()}
+            </Field>
+          ) : null}
           <Field label="Billing contact" detail={contactDetail(v.billingContact)}>
             {hasContact(v.billingContact) ? contactName(v.billingContact) : null}
           </Field>

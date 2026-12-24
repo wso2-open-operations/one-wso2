@@ -15,17 +15,20 @@
 // under the License.
 
 import { Box } from "@wso2/oxygen-ui";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import { useLiveScheme } from "@components/charts/useLiveScheme";
 import FlightVars, { FD } from "../flight/palette";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 const BASE = `${import.meta.env.BASE_URL}flight-deck/wingman/`;
 const FONT = "'Sora Variable', Sora, Inter, Arial, sans-serif";
 const LOGO_ON_DARK = `${BASE}choreo-labs-logo.png`;
 const LOGO_ON_LIGHT = `${BASE}choreo-labs-logo-navy.png`;
 
-/** The top of every Flight Deck page: the Flight Deck mark and name on the left, and the Choreo Labs logo at the right edge. */
+/** The top of every Flight Deck page: the Flight Deck mark and name on the left, and the Choreo Labs logo at the right edge. With Flight Deck off (the Library on its own) there is no bar at all. */
 export default function BrandBar() {
   const dark = useLiveScheme() === "dark";
+  if (!isPreviewEnabled("flightDeck")) return null;
   return (
     <Box component="header" sx={{ WebkitFontSmoothing: "auto", MozOsxFontSmoothing: "auto", display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", pt: 0, pb: 0.5, mb: 0.5, fontFamily: FONT }}>
       <FlightVars />
@@ -39,6 +42,7 @@ export default function BrandBar() {
           <ellipse cx="50" cy="58" rx="7" ry="3.8" style={{ fill: FD.mark }} />
         </svg>
         <Box component="span" sx={{ fontFamily: FONT, fontSize: 20, fontWeight: 700, letterSpacing: "-0.3px", lineHeight: 1, color: FD.ink }}>Flight Deck</Box>
+        <PreviewBadge feature="flightDeck" />
       </Box>
       <Box component="img" src={dark ? LOGO_ON_DARK : LOGO_ON_LIGHT} alt="Choreo Labs" sx={{ height: 20, ml: "auto", display: "block" }} />
     </Box>

@@ -24,6 +24,8 @@ export interface IsacMe {
   email?: string | null;
   name?: string | null;
   role: "admin" | "user";
+  /** Missing from an ISAC that predates the check; treated as not allowed. */
+  can_sync_salesforce?: boolean;
 }
 
 /** One row of GET /lead-enrichment/status. */

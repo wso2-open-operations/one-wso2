@@ -79,6 +79,7 @@ vi.mock("../components/PostCard", () => ({
   PriorityChip: () => null,
 }));
 vi.mock("../components/PostCarousel", () => ({ default: () => null }));
+vi.mock("../components/CelebrateTeamBoard", () => ({ default: () => null }));
 vi.mock("../components/LeaderboardPanels", () => ({
   TeamLeaderboardPanel: () => null,
   TopAmplifiersPanel: () => null,

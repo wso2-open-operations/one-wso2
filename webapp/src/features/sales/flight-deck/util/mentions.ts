@@ -14,13 +14,12 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { escapeRegExp } from "../../util/escapeRegExp";
 
 export interface PickedMention {
   name: string;
   email: string;
 }
-
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * The mentions still in the text: for each name, as many of the latest picks as the text has "@name" in it. Two people with the same
@@ -32,7 +31,7 @@ export function retainedMentions(text: string, picked: readonly PickedMention[])
   const found = new Map<string, number>();
   let rest = text;
   for (const name of [...names].sort((a, b) => b.length - a.length)) {
-    const mention = new RegExp(`@${escaped(name)}(?![\\p{L}\\p{N}])`, "gu");
+    const mention = new RegExp(`@${escapeRegExp(name)}(?![\\p{L}\\p{N}])`, "gu");
     found.set(name, (rest.match(mention) ?? []).length);
     rest = rest.replace(mention, " ");
   }

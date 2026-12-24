@@ -111,6 +111,7 @@ vi.mock("../components/PointsTiles", () => ({
   default: ({ historyTo }: { historyTo?: string }) => <div>points tiles → {historyTo}</div>,
 }));
 vi.mock("../components/OwnPostPanel", () => ({ default: () => <div>own post panel</div> }));
+vi.mock("../components/CelebrateTeamBoard", () => ({ default: () => null }));
 vi.mock("../components/LeaderboardPanels", () => ({
   TeamLeaderboardPanel: () => null,
   TopAmplifiersPanel: () => null,

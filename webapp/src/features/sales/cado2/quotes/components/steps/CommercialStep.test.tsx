@@ -169,3 +169,30 @@ describe("CommercialStep — legal entity", () => {
     expect(screen.queryByText(NO_LEGAL_NAME)).toBeNull();
   });
 });
+
+// D205: the bill-to signs unless the AM names another company.
+describe("CommercialStep — signing party", () => {
+  it("is the bill-to by default, and asks for a name once unticked", async () => {
+    const user = userEvent.setup();
+    render(<Harness lines={[line("0")]} values={{ billTo: { ...emptyDraftForm().billTo, companyName: "Acme Inc" } }} />);
+
+    const same = screen.getByRole("checkbox", { name: "Same as bill to (Acme Inc)" });
+    expect(same).toBeChecked();
+    expect(screen.queryByRole("textbox", { name: "Signing party" })).toBeNull();
+
+    await user.click(same);
+    await user.type(screen.getByRole("textbox", { name: "Signing party" }), "Acme Marketplace");
+    expect(screen.getByRole("textbox", { name: "Signing party" })).toHaveValue("Acme Marketplace");
+  });
+
+  it("opens with the name when the saved quote has one", () => {
+    render(
+      <Harness
+        lines={[line("0")]}
+        values={{ billTo: { ...emptyDraftForm().billTo, companyName: "Acme Inc" }, signatorySameAsBillTo: false, signatoryName: "Acme Marketplace" }}
+      />,
+    );
+    expect(screen.getByRole("checkbox", { name: "Same as bill to (Acme Inc)" })).not.toBeChecked();
+    expect(screen.getByRole("textbox", { name: "Signing party" })).toHaveValue("Acme Marketplace");
+  });
+});

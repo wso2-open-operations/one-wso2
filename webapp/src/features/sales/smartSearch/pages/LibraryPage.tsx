@@ -17,10 +17,12 @@
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Alert, Box, Typography } from "@wso2/oxygen-ui";
+import PerspectiveHeader from "@components/perspective-header/PerspectiveHeader";
 import BrandBar from "@features/sales/flight-deck/components/BrandBar";
 import { PageHero } from "@features/sales/flight-deck/components/WingmanHero";
 import { NIGHT_CANVAS_SX } from "@features/sales/flight-deck/flight/bold";
 import { isSmartSearchBackendConfigured } from "@config/apiConfig";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import LibraryResults from "../components/LibraryResults";
 import LibraryStart from "../components/LibraryStart";
 import { isRefreshOfThisAddress, markRefreshHandled } from "../util/libraryReload";
@@ -28,9 +30,10 @@ import { useRecentSearches } from "../util/useLibraryStorage";
 import {
   LIBRARY_MAX_QUERY_LENGTH,
   LIBRARY_QUERY_PARAM,
-  SMART_SEARCH_LIBRARY_PATH,
+  smartSearchLibraryPath,
   libraryPath,
-  SMART_SEARCH_SOURCE_NAME,
+  smartSearchIntro,
+  smartSearchProductName,
 } from "../smartSearchPaths";
 import { withFlightScope } from "@features/sales/flight-deck/flight/FlightScope";
 
@@ -38,7 +41,9 @@ import { withFlightScope } from "@features/sales/flight-deck/flight/FlightScope"
 const PAGE_MAX_WIDTH = 1200;
 
 function PageFrame({ children }: { readonly children: ReactNode }): JSX.Element {
-  // The same frame as the Flight Deck pages: its colours, round controls and the logo row.
+  // On its own (Flight Deck off) the page is the plain Ask Sales page it always was.
+  if (!isPreviewEnabled("flightDeck")) return <Box sx={{ width: "100%", maxWidth: PAGE_MAX_WIDTH, mx: "auto" }}>{children}</Box>;
+  // With Flight Deck on: the same frame as the Flight Deck pages, with its colours, round controls and the logo row.
   return (
     <Box sx={{ position: "relative", flex: "1 0 auto", m: -3, p: 3, pb: 6, minWidth: 0, overflowX: "clip", ...NIGHT_CANVAS_SX }}>
       <BrandBar />
@@ -61,7 +66,7 @@ function LibraryContent(): JSX.Element {
   useEffect(() => {
     if (refreshedOn === null) return;
     markRefreshHandled();
-    navigate(SMART_SEARCH_LIBRARY_PATH, { replace: true });
+    navigate(smartSearchLibraryPath(), { replace: true });
   }, [refreshedOn, navigate]);
 
   const search = (question: string) => {
@@ -71,7 +76,7 @@ function LibraryContent(): JSX.Element {
 
   // Keyed by the question, so a new one starts with a clean filter and selection.
   return query ? (
-    <LibraryResults key={query} query={query} onSearch={search} onBack={() => navigate(SMART_SEARCH_LIBRARY_PATH)} />
+    <LibraryResults key={query} query={query} onSearch={search} onBack={() => navigate(smartSearchLibraryPath())} />
   ) : (
     <LibraryStart onSearch={search} />
   );
@@ -85,11 +90,15 @@ function LibraryPage(): JSX.Element {
   if (!isSmartSearchBackendConfigured()) {
     return (
       <PageFrame>
-        <PageHero title="Ask Sales" scene="hud">
-          <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)" }}>{`Ask a question in plain language. Ask Sales finds the exact page, slide, sheet or video moment in ${SMART_SEARCH_SOURCE_NAME} content that answers it.`}</Typography>
-        </PageHero>
+        {isPreviewEnabled("flightDeck") ? (
+          <PageHero eyebrow="" title={smartSearchProductName()} scene="hud">
+            <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)" }}>{smartSearchIntro()}</Typography>
+          </PageHero>
+        ) : (
+          <PerspectiveHeader title={smartSearchProductName()} subtitle={smartSearchIntro()} />
+        )}
         <Alert severity="info" sx={{ mt: 1.5 }}>
-          Ask Sales isn&apos;t connected yet. Set <code>ONE_WSO2_SMART_SEARCH_BACKEND_URL</code> in{" "}
+          {smartSearchProductName()} isn&apos;t connected yet. Set <code>ONE_WSO2_SMART_SEARCH_BACKEND_URL</code> in{" "}
           <code>public/config.js</code> and reload.
         </Alert>
       </PageFrame>
@@ -102,4 +111,9 @@ function LibraryPage(): JSX.Element {
   );
 }
 
-export default withFlightScope(LibraryPage);
+const FlightDeckLibraryPage = withFlightScope(LibraryPage);
+
+/** The Library page: in the Flight Deck look (with its dialogs and menus) only while Flight Deck is on. */
+export default function LibraryRoute(): JSX.Element {
+  return isPreviewEnabled("flightDeck") ? <FlightDeckLibraryPage /> : <LibraryPage />;
+}

@@ -36,12 +36,19 @@ vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess: state.showSuccess, showError: vi.fn(), showWarning: state.showWarning }),
 }));
 
-const product = (id: number, name: string, version: string, latestVersion: string, publicRepoUrl: string) => ({
+const product = (
+  id: number,
+  name: string,
+  version: string,
+  latestVersion: string,
+  publicRepoUrl: string,
+  isLatest = true,
+) => ({
   id,
   name,
   version,
   latestVersion,
-  isLatest: true,
+  isLatest,
   leadMail: "",
   edMail: "",
   supportRepoUrl: "",
@@ -55,9 +62,14 @@ vi.mock("../api/useUmtMeta", () => ({
         // Offered at its base level.
         wso2am: [product(7, "wso2am", "4.2.0.0.full", "4.2.0.0.full", "https://github.com/wso2/product-apim")],
         // Offered at a later level.
-        wso2is: [product(8, "wso2is", "7.0.0.0.full", "7.0.0.3.full", "https://github.com/wso2/product-is")],
+        wso2is: [product(8, "wso2is", "7.0.0.3.full", "7.0.0.3.full", "https://github.com/wso2/product-is")],
         // Offered at a later level, with no public repository known.
-        wso2mi: [product(9, "wso2mi", "4.3.0.0.full", "4.3.0.2.full", "")],
+        wso2mi: [product(9, "wso2mi", "4.3.0.2.full", "4.3.0.2.full", "")],
+        // Offered at an older level and at its latest level.
+        wso2ei: [
+          product(10, "wso2ei", "6.6.0.1.full", "6.6.0.5.full", "https://github.com/wso2/product-ei", false),
+          product(11, "wso2ei", "6.6.0.5.full", "6.6.0.5.full", "https://github.com/wso2/product-ei"),
+        ],
       },
     },
     isPending: false,
@@ -184,12 +196,29 @@ describe("an update at a product's base level", () => {
   });
 });
 
+describe("the Version list", () => {
+  it("offers only the latest level until Show all versions is checked, and sends the chosen level's product id", async () => {
+    renderDialog();
+    await fillUpdate({ productName: "wso2ei", version: "6.6.0.5.full" });
+
+    await userEvent.click(screen.getByRole("combobox", { name: "Version" }));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["6.6.0.5.full"]);
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(screen.getByLabelText("Show all versions"));
+    await choose("Version", "6.6.0.1.full");
+    await userEvent.click(createButton());
+
+    await waitFor(() => expect(state.createUpdate).toHaveBeenCalledWith(expect.objectContaining({ productId: 10 })));
+  });
+});
+
 describe("a new hotfix", () => {
   const isHotfixOf = (productId: number, name: string, version: string) =>
     hotfixUpdate({ products: [{ productId, product: { name, version } }] });
 
   it("is given its product branch, from the product's public repository, once it is created", async () => {
-    state.created = [isHotfixOf(8, "wso2is", "7.0.0.0.full")];
+    state.created = [isHotfixOf(8, "wso2is", "7.0.0.3.full")];
     renderDialog();
     await fillUpdate({ productName: "wso2is", version: "7.0.0.3.full", hotfix: true });
 
@@ -201,12 +230,12 @@ describe("a new hotfix", () => {
       hotfix: true,
       request: {
         publicRepoUrl: "https://github.com/wso2/product-is",
-        releaseTag: "7.0.0.0",
+        releaseTag: "7.0.0.3",
         channel: "full",
         productName: "wso2is",
         branchType: "ProductBranch",
-        productVersion: "7.0.0.0",
-        jiraId: "SUPPORT-123",
+        productVersion: "7.0.0.3",
+        jiraId: "SUPPORT",
         wso2CaseId: "CS0012345",
       },
     });
@@ -215,7 +244,7 @@ describe("a new hotfix", () => {
   });
 
   it("is still created, with a warning, when its branch cannot be requested", async () => {
-    state.created = [isHotfixOf(8, "wso2is", "7.0.0.0.full")];
+    state.created = [isHotfixOf(8, "wso2is", "7.0.0.3.full")];
     state.requestBranch.mockRejectedValue(new Error("The request failed"));
     renderDialog();
     await fillUpdate({ productName: "wso2is", version: "7.0.0.3.full", hotfix: true });
@@ -230,7 +259,7 @@ describe("a new hotfix", () => {
   });
 
   it("is left to the Branch tab, with a warning, when the product has no public repository", async () => {
-    state.created = [isHotfixOf(9, "wso2mi", "4.3.0.0.full")];
+    state.created = [isHotfixOf(9, "wso2mi", "4.3.0.2.full")];
     renderDialog();
     await fillUpdate({ productName: "wso2mi", version: "4.3.0.2.full", hotfix: true });
 
@@ -243,7 +272,7 @@ describe("a new hotfix", () => {
   });
 
   it("holds the dialog on Requesting branch… until the branch is requested, so no second update is created", async () => {
-    state.created = [isHotfixOf(8, "wso2is", "7.0.0.0.full")];
+    state.created = [isHotfixOf(8, "wso2is", "7.0.0.3.full")];
     let finish: () => void = () => {};
     state.requestBranch.mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)));
     renderDialog();

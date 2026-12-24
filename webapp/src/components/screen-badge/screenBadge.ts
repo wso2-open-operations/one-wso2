@@ -25,4 +25,9 @@ export interface ScreenBadge {
   label: string;
   /** Why the pill is there, shown on hover and read by screen readers. Without it, there's no hover text. */
   reason?: string;
+  /**
+   * How the pill reads. `attention` (the default) is a filled pill: something on the screen is
+   * waiting for the person. `info` is an outlined, neutral pill that only describes the screen.
+   */
+  tone?: "attention" | "info";
 }

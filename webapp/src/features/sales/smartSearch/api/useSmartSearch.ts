@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
 import { authedGet } from "@api/http";
 import { httpRetry } from "@api/errors";
@@ -32,21 +32,41 @@ function useSmartSearchBasis() {
   return { getAccessToken, subState, retryIdentity, userSub, ready };
 }
 
+/** The query for one search's matching documents, shared so one keyword is cached once however it is asked for. */
+function sourcesQuery(
+  query: string,
+  basis: Pick<ReturnType<typeof useSmartSearchBasis>, "getAccessToken" | "userSub" | "ready">,
+) {
+  return {
+    queryKey: ["smart-search", basis.userSub, "sources", query],
+    enabled: basis.ready && query !== "",
+    queryFn: async () =>
+      authedGet<SmartSearchResponse>(smartSearchServiceUrls.search(query, false), await basis.getAccessToken()),
+    staleTime: 60 * 1000,
+    retry: httpRetry,
+  };
+}
+
 /**
  * The matching documents, fetched without the answer so they show first. Keyed by subject too, so a refusal
  * cached for one account never reaches the next. A 4xx is never retried (httpRetry).
  */
 export function useSmartSearchSources(query: string) {
-  const { getAccessToken, subState, retryIdentity, userSub, ready } = useSmartSearchBasis();
-  const result = useQuery<SmartSearchResponse>({
-    queryKey: ["smart-search", userSub, "sources", query],
-    enabled: ready && query !== "",
-    queryFn: async () =>
-      authedGet<SmartSearchResponse>(smartSearchServiceUrls.search(query, false), await getAccessToken()),
-    staleTime: 60 * 1000,
-    retry: httpRetry,
+  const basis = useSmartSearchBasis();
+  const result = useQuery<SmartSearchResponse>(sourcesQuery(query, basis));
+  return foldIdentityError(result, basis.subState, basis.retryIdentity);
+}
+
+/**
+ * One search per query, each the same query as useSmartSearchSources (same key and options, so the cache is
+ * shared with it), in the order given.
+ */
+export function useSmartSearchSourcesFor(queries: readonly string[]) {
+  const basis = useSmartSearchBasis();
+  const results = useQueries({
+    queries: queries.map((query) => sourcesQuery(query, basis)),
   });
-  return foldIdentityError(result, subState, retryIdentity);
+  return results.map((r) => foldIdentityError(r, basis.subState, basis.retryIdentity));
 }
 
 /**

@@ -26,7 +26,7 @@ describe("initialsOf", () => {
     expect(initialsOf("marty@wso2.com")).toBe("MA");
   });
 
-  it("is empty for an empty e-mail", () => {
-    expect(initialsOf("")).toBe("");
+  it("is a question mark for an empty e-mail", () => {
+    expect(initialsOf("")).toBe("?");
   });
 });

@@ -45,6 +45,24 @@ export function needsTranscript(type: string, subtype: string): boolean {
   return (type === "external" && subtype === "video") || type === "lms" || type === "salesforce";
 }
 
+/** A web page Smart Search reads directly. A stand-in Google Doc is only for a site it can't open, such as a private or internal one. */
+export function allowsOptionalTranscript(type: string, subtype: string): boolean {
+  return type === "external" && subtype === "generic";
+}
+
+/** Whether the form has a stand-in document field at all: asked for by some material, and offered, optionally, for a web page. */
+export const hasTranscriptField = (type: string, subtype: string): boolean => needsTranscript(type, subtype) || allowsOptionalTranscript(type, subtype);
+
+/** A Google Docs or Drive link: the only kind a stand-in document can be read from. */
+export function isGoogleDriveLink(value: string): boolean {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && (url.hostname === "docs.google.com" || url.hostname === "drive.google.com");
+  } catch {
+    return false;
+  }
+}
+
 const URL_RULE = /^(https?|ftp|smtp):\/\/(?:www\.)?[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}(?:\/\S*)?$/;
 export const isValidLink = (value: string): boolean => URL_RULE.test(value.trim());
 
@@ -135,8 +153,9 @@ export function validateForm(form: ContentForm, mode: "add" | "edit", isTile = f
   else if (form.description.trim().length > TITLE_MAX_LENGTH) errors.description = `Keep the title under ${TITLE_MAX_LENGTH} characters.`;
   if (form.contentLink.trim() === "") errors.contentLink = "Add the link.";
   else if (form.contentLink.trim() !== original?.contentLink.trim() && !isValidLink(form.contentLink)) errors.contentLink = "That doesn't look like a web address, such as https://example.com/page.";
-  if (!isTile && needsTranscript(form.contentType, form.contentSubtype) && form.transcriptLink.trim() !== "" && form.transcriptLink.trim() !== original?.transcriptLink.trim() && !isValidLink(form.transcriptLink)) {
-    errors.transcriptLink = "That doesn't look like a web address.";
+  if (!isTile && hasTranscriptField(form.contentType, form.contentSubtype) && form.transcriptLink.trim() !== "" && form.transcriptLink.trim() !== original?.transcriptLink.trim()) {
+    if (!isValidLink(form.transcriptLink)) errors.transcriptLink = "That doesn't look like a web address.";
+    else if (allowsOptionalTranscript(form.contentType, form.contentSubtype) && !isGoogleDriveLink(form.transcriptLink)) errors.transcriptLink = "Use a Google Docs or Drive link.";
   }
   // A picture saved before this check was stricter stays as it is, so it never blocks an edit of something else.
   const pictureUnchanged = original?.thumbnail !== undefined && form.thumbnail.trim() === original.thumbnail.trim();
@@ -151,7 +170,7 @@ export function createPayload(form: ContentForm, page: { routeId: number | null 
     contentLink: form.contentLink.trim(),
     contentType: tile ? "route_content" : form.contentType,
     ...(!tile && form.contentType === "external" ? { contentSubtype: form.contentSubtype } : {}),
-    ...(!tile && needsTranscript(form.contentType, form.contentSubtype) && form.transcriptLink.trim() ? { transcriptLink: form.transcriptLink.trim() } : {}),
+    ...(!tile && hasTranscriptField(form.contentType, form.contentSubtype) && form.transcriptLink.trim() ? { transcriptLink: form.transcriptLink.trim() } : {}),
     description: form.description.trim(),
     ...(form.thumbnail.trim() ? { thumbnail: form.thumbnail.trim() } : {}),
     ...(isBlankNote(form.noteHtml) ? {} : { note: noteHtmlToPlain(form.noteHtml), customContentTheme: themeWithNote({}, form.noteHtml) }),
@@ -170,7 +189,7 @@ export function updatePayload(row: AdminContentRow, originalTranscript: string, 
   if (!tile) {
     if (form.contentType !== original.contentType) payload.contentType = form.contentType;
     if (form.contentType === "external" && (form.contentSubtype !== original.contentSubtype || form.contentType !== original.contentType)) payload.contentSubtype = form.contentSubtype;
-    if (needsTranscript(form.contentType, form.contentSubtype) && form.transcriptLink.trim() !== original.transcriptLink.trim()) payload.transcriptLink = form.transcriptLink.trim();
+    if (hasTranscriptField(form.contentType, form.contentSubtype) && form.transcriptLink.trim() !== original.transcriptLink.trim()) payload.transcriptLink = form.transcriptLink.trim();
   }
   if (form.thumbnail.trim() !== original.thumbnail.trim()) payload.thumbnail = form.thumbnail.trim();
   if (canonicalNote(form.noteHtml) !== canonicalNote(original.noteHtml)) {

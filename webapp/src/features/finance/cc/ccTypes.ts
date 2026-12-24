@@ -181,6 +181,33 @@ export type CcTaggingRuleInput = Pick<
 /** The body that changes a rule: only the fields that changed, with `null` clearing one. */
 export type CcTaggingRulePatch = Partial<CcTaggingRuleInput>;
 
+// ---- supplier mappings -----------------------------------------------------
+
+/** Maps statement supplier text that contains `matchValue` to a standard supplier name. */
+export interface CcSupplierMapping {
+  /** The mapping's ID. */
+  id: number;
+  /** The text a statement's supplier must contain, ignoring case. */
+  matchValue: string;
+  /** The standard supplier name. `null` until Finance configures the mapping. */
+  supplierName: string | null;
+  /** Whether the mapping is applied. Only a mapping with a supplier name can be. */
+  active: boolean;
+}
+
+/** The body that adds a mapping. The backend adds it as active. */
+export interface CcSupplierMappingInput {
+  /** The text a statement's supplier must contain, ignoring case. */
+  matchValue: string;
+  /** The standard supplier name. */
+  supplierName: string;
+}
+
+/** The body that configures an unconfigured mapping, or enables or disables a configured one. */
+export type CcSupplierMappingPatch =
+  | { matchValue?: string; supplierName: string; active?: never }
+  | { active: boolean; matchValue?: never; supplierName?: never };
+
 // ---- menu / configuration data --------------------------------------------
 
 export interface CcExpenseTypeList {
@@ -420,11 +447,11 @@ export interface CcLeadTeamCardHolder {
 }
 
 /** The Billing Email Processor's inbox. A constant, not runtime config, since no backend this app calls owns it. */
-const CC_BILLS_INBOX = "card-invoices@wso2.com";
+const CC_BILLS_INBOX = "card-invoices@choreolabs.com";
 
 /**
  * The address a card holder's bills go to: the bills inbox with their user name as a plus alias, such as
- * `card-invoices+jane@wso2.com`.
+ * `card-invoices+jane@choreolabs.com`.
  */
 export function ccBillsAddress(workEmail: string): string {
   const [local, domain] = CC_BILLS_INBOX.split("@");

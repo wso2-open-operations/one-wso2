@@ -355,7 +355,7 @@ describe("the perspectives' rails", () => {
     expect(PERSPECTIVES.some((perspective) => perspective.key === "digital-operations")).toBe(false);
   });
 
-  it("link Sales Pitstop from its own group, after AI Wingman", async () => {
+  it("link Sales Pitstop from its own group, after Ask Sales", async () => {
     vi.resetModules();
     window.config = {
       ...(window.config ?? {}),

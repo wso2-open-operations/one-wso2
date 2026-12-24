@@ -35,6 +35,7 @@ import { useGetTrail, type TrailEntry, type TrailDetails } from "@features/secur
 import { useGetEvidence } from "@features/security/grc/modules/audit/api/useGetEvidence";
 import { useGetPopulation } from "@features/security/grc/modules/audit/api/useGetPopulation";
 import { useGetComments, type AuditComment } from "@features/security/grc/modules/audit/api/useComments";
+import { dropRejectionCommentCopies } from "@features/security/grc/modules/audit/utils/timelineDedupe";
 import {
   aiValidationQueryKey,
   populationAIValidationQueryKey,
@@ -61,6 +62,8 @@ interface TimelineEvent {
   to?: ControlStatus;
   body?: string;
   badge?: { label: string; color: string };
+  /** Login of the actor, used to match a rejection to its generated comment. */
+  authorId?: string;
 }
 
 // Tone → icon + colour. Colours mirror the status palette in controlStatus.ts so
@@ -96,7 +99,7 @@ function trailToEvent(e: TrailEntry, fileNamesByEvidenceId: Map<number, string[]
   const from = asStatus(d.from);
   const to = asStatus(d.to);
   const viaNote = typeof d.via === "string" && VIA_LABELS[d.via] ? `via ${VIA_LABELS[d.via]}` : undefined;
-  const base = { id: `t-${e.id}`, at: e.createdAt, actor: trailActor(e) };
+  const base = { id: `t-${e.id}`, at: e.createdAt, actor: trailActor(e), authorId: e.createdBy };
 
   // New UPLOADED/RESUBMITTED entries carry file names directly (d.files);
   // older ones predate that and only have {via, issuer}, so fall back to
@@ -188,6 +191,7 @@ function commentToEvent(c: AuditComment): TimelineEvent {
     tone: "comment",
     at: c.createdAt,
     actor: c.createdByName || c.createdBy,
+    authorId: c.createdBy,
     title: c.isInternal ? "Internal note" : "Comment",
     body: c.content,
     badge: c.isInternal ? { label: "Internal", color: "#b45309" } : undefined,
@@ -317,7 +321,7 @@ export default function ControlHistoryTimeline({
       }
     }
     // Oldest first: the tab reads as the control's journey from creation onward.
-    return out.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+    return dropRejectionCommentCopies(out).sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
   }, [trail.data, comments.data, aiResults, populationAiResults, fileNamesByEvidenceId]);
 
   if (trail.isLoading) {

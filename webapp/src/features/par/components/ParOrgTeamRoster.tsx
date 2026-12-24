@@ -199,7 +199,7 @@ export default function ParOrgTeamRoster({
               <PencilIcon size={18} />
             </IconButton>
           </Tooltip>
-          <Tooltip title="View summary of PAR history" arrow>
+          <Tooltip title="Par History" arrow>
             <IconButton
               onClick={() => setHistoryTarget({ email: params.row.parEmployeeEmail, name: params.row.parEmployeeName })}
             >

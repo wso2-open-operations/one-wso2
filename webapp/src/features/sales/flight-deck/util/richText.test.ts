@@ -15,7 +15,7 @@
 // under the License.
 
 import { describe, expect, it, vi } from "vitest";
-import { canonicalNote, isBlankNote, noteHtmlToPlain, normaliseLists, plainToNoteHtml, sanitizeNoteHtml } from "./richText";
+import { canonicalNote, canonicalRich, hasRichFormatting, isBlankNote, isBlankRich, noteHtmlToPlain, normaliseLists, plainToNoteHtml, richHtmlOf, richHtmlToPlain, sanitizeNoteHtml, sanitizeRichHtml } from "./richText";
 
 describe("sanitizeNoteHtml: what is kept", () => {
   it("keeps the formatting a note can have", () => {
@@ -153,5 +153,136 @@ describe("reading a note before it is cleaned", () => {
   it("still ends with the markup that could run removed", () => {
     const clean = sanitizeNoteHtml('<ol><li data-list="bullet">one</li></ol><img src="x" onerror="alert(1)">');
     expect(clean).toBe("<ul><li>one</li></ul>");
+  });
+});
+
+describe("sanitizeRichHtml: a section's title and description", () => {
+  it("keeps everything the full editor writes: headings, strikethrough, fonts, sizes, alignment and indent", () => {
+    const html = '<h1>Big</h1><h2>Mid</h2><h3>Small</h3><p class="ql-align-center ql-font-roboto ql-size-18px"><s>Gone</s> <strong>Bold</strong></p><ul><li class="ql-indent-2">Deep</li></ul>';
+    expect(sanitizeRichHtml(html)).toBe(html);
+  });
+
+  it("keeps the note's formatting too, and a colour and a background", () => {
+    const html = '<p><span style="color: #ff0000; background-color: #ffff00">Red</span> H<sub>2</sub>O <u>u</u> <em>i</em></p><blockquote>Q</blockquote><ol><li>One</li></ol><a href="https://example.com/x" target="_blank" rel="noopener noreferrer">link</a>';
+    expect(sanitizeRichHtml(html)).toBe(html);
+  });
+
+  it("drops what is not on the list, however it is written", () => {
+    const dirty = '<h1 onclick="alert(1)">Hi</h1><script>alert(1)</script><img src=x onerror="alert(1)"><iframe src="https://evil.example"></iframe><p style="position: fixed; color: red; background-image: url(https://evil.example/a.png)" class="evil ql-font-roboto ql-font-<b>">Text</p><a href="javascript:alert(1)">bad</a><h4>four</h4><table><tr><td>cell</td></tr></table>';
+    const clean = sanitizeRichHtml(dirty);
+    expect(clean).not.toMatch(/script|onclick|onerror|<img|iframe|javascript:|position|url\(|evil|<table|<h4/i);
+    expect(clean).toContain("<h1>Hi</h1>");
+    expect(clean).toContain("ql-font-roboto");
+    expect(clean).toContain("color: red");
+    expect(clean).toContain("four");
+    expect(clean).toContain("cell");
+  });
+
+  it("drops a dangerous value even under a property the list allows", () => {
+    for (const value of ["url(https://evil.example/a.png)", "red; background: url(https://evil.example/a.png)", "expression(alert(1))", "EXPRESSION(alert(1))", "javascript:alert(1)", "@import 'https://evil.example/x.css'", "red\\00 75rl(x)", "red<script>", "red>"]) {
+      for (const prop of ["color", "background-color"]) {
+        const clean = sanitizeRichHtml(`<p style="${prop}: ${value}">Text</p>`);
+        expect(clean, `${prop}: ${value}`).not.toMatch(/url\(|expression\(|javascript:|@import|<script|\\/i);
+        expect(clean).toContain("Text");
+      }
+    }
+    expect(sanitizeRichHtml('<p style="color: red; background-color: URL(https://evil.example/a.png)">Text</p>')).toBe('<p style="color: red">Text</p>');
+  });
+
+  it("drops the handlers, links and tags that the notes' sanitizer also refuses", () => {
+    expect(sanitizeRichHtml('<p onclick="alert(1)" onmouseover="x()" onfocus="y()">ok</p>')).toBe("<p>ok</p>");
+    for (const href of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", " JaVaScRiPt:alert(1)", "ftp://example.com/x"]) {
+      expect(sanitizeRichHtml(`<p><a href="${href}">link</a></p>`), href).not.toMatch(/href/i);
+    }
+    expect(sanitizeRichHtml('<p><a href="https://example.com/x">link</a></p>')).toContain('target="_blank"');
+    expect(sanitizeRichHtml('<p><a href="https://example.com/x">link</a></p>')).toContain("noopener noreferrer");
+    expect(sanitizeRichHtml('<p data-x="1" aria-label="y">ok</p>')).toBe("<p>ok</p>");
+  });
+
+  it("keeps an alignment the editor wrote as a style, as the class the page draws", () => {
+    expect(sanitizeRichHtml('<p style="text-align: center;">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
+    expect(sanitizeRichHtml('<p style="text-align: RIGHT">Title</p>')).toBe('<p class="ql-align-right">Title</p>');
+    expect(sanitizeRichHtml('<h2 style="color: red; text-align: justify">Title</h2>')).toBe('<h2 style="color: red" class="ql-align-justify">Title</h2>');
+    expect(sanitizeRichHtml('<p class="ql-font-roboto" style="text-align: center">Title</p>')).toBe('<p class="ql-font-roboto ql-align-center">Title</p>');
+    // Both given: the style is kept and the class that says otherwise is dropped, whichever comes first in the markup.
+    expect(sanitizeRichHtml('<p class="ql-align-right" style="text-align: center">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
+    expect(sanitizeRichHtml('<p style="text-align: center" class="ql-align-right">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
+    expect(sanitizeRichHtml('<p class="ql-align-right" style="text-align: left">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p style="text-align: left" class="ql-align-right">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p class="ql-align-right" style="text-align: nonsense">Title</p>')).toBe('<p class="ql-align-right">Title</p>');
+  });
+
+  it("takes no alignment that is not one of the editor's, and leaves left, the default, plain", () => {
+    expect(sanitizeRichHtml('<p style="text-align: left">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p style="text-align: url(https://evil.example/a.png)">Title</p>')).toBe("<p>Title</p>");
+    expect(sanitizeRichHtml('<p style="text-align: center; position: fixed">Title</p>')).toBe('<p class="ql-align-center">Title</p>');
+  });
+
+  it("does not change what a note keeps: its sanitizer still drops an alignment style", () => {
+    expect(sanitizeNoteHtml('<p style="text-align: center">Title</p>')).toBe("<p>Title</p>");
+  });
+
+  it("limits a size written as a style to a sensible range", () => {
+    expect(sanitizeRichHtml('<p><span style="font-size: 18px">ok</span></p>')).toContain("font-size: 18px");
+    expect(sanitizeRichHtml('<p><span style="font-size: 900px">huge</span></p>')).not.toContain("font-size");
+    expect(sanitizeRichHtml('<p><span style="font-size: 2em">em</span></p>')).not.toContain("font-size");
+  });
+
+  it("keeps a note's list unchanged: a note still drops headings, fonts and alignment", () => {
+    const html = '<h1>Big</h1><p class="ql-align-center ql-font-roboto">Words</p>';
+    expect(sanitizeNoteHtml(html)).toBe("Big<p>Words</p>");
+    expect(sanitizeNoteHtml(html)).not.toMatch(/h1|ql-font|ql-align/);
+  });
+
+  it("writes the editor's bullets as <ul>, like a note", () => {
+    expect(sanitizeRichHtml('<ol><li data-list="bullet"><span class="ql-ui" contenteditable="false"></span>A</li></ol>')).toBe("<ul><li>A</li></ul>");
+  });
+
+  it("gives nothing for nothing, or for a value that is not text", () => {
+    for (const nothing of ["", "   ", null, undefined]) expect(sanitizeRichHtml(nothing)).toBe("");
+  });
+});
+
+describe("rich text as plain words", () => {
+  it("joins blocks with line breaks, or with spaces for a one-line title", () => {
+    const html = "<h2>First</h2><p>Second<br>third</p><ul><li>Item</li></ul>";
+    expect(richHtmlToPlain(html)).toBe("First\nSecond\nthird\nItem");
+    expect(richHtmlToPlain(html, "join")).toBe("First Second third Item");
+  });
+
+  it("turns a non-breaking space into a space, and never returns markup", () => {
+    expect(richHtmlToPlain("<p>Two&nbsp;words <b>bold</b></p>")).toBe("Two words bold");
+    expect(richHtmlToPlain('<p>a</p><script>alert(1)</script>')).toBe("a");
+  });
+
+  it("knows when there is nothing in it", () => {
+    for (const blank of ["", "<p><br></p>", "<p>  </p>", "<h1></h1>", null, undefined]) {
+      expect(isBlankRich(blank)).toBe(true);
+      expect(canonicalRich(blank)).toBe("");
+    }
+    expect(isBlankRich("<p>x</p>")).toBe(false);
+    expect(canonicalRich("<p>x</p><script>1</script>")).toBe("<p>x</p>");
+  });
+});
+
+describe("hasRichFormatting", () => {
+  it("is false for words typed plainly, however the editor wrapped them", () => {
+    for (const plain of ["", "<p><br></p>", "<p>Playbooks</p>", "<p>Tom &amp; Jerry</p>", "<p>Two&nbsp;words&nbsp;</p>", '<p>The "Choreo" story</p>', "<p>The &quot;Choreo&quot; story</p>", "<p>It's a &lt;b&gt; test</p>"]) expect(hasRichFormatting(plain)).toBe(false);
+  });
+
+  it("is true for anything that formats the words", () => {
+    for (const formatted of ["<p><strong>Bold</strong></p>", "<h1>Big</h1>", '<p class="ql-align-center">x</p>', '<p class="ql-font-serif">x</p>', "<p>a</p><p>b</p>", "<ul><li>a</li></ul>", "<p><s>x</s></p>"]) expect(hasRichFormatting(formatted)).toBe(true);
+  });
+});
+
+describe("richHtmlOf: the rich text a stored style holds", () => {
+  it("gives the cleaned text only when the style says it is rich text", () => {
+    expect(richHtmlOf({ richText: true, htmlContent: "<p><b>Hi</b><script>1</script></p>" })).toBe("<p><b>Hi</b></p>");
+    expect(richHtmlOf({ richText: false, htmlContent: "<p>Hi</p>" })).toBeNull();
+    expect(richHtmlOf({ htmlContent: "<p>Hi</p>" })).toBeNull();
+    expect(richHtmlOf({ richText: true, htmlContent: "<p><br></p>" })).toBeNull();
+    expect(richHtmlOf({ richText: true })).toBeNull();
+    expect(richHtmlOf(null)).toBeNull();
+    expect(richHtmlOf(undefined)).toBeNull();
   });
 });

@@ -87,6 +87,10 @@ export const VIEWS_OF_QUOTAS = [
   "par-admin-teams",
 ] as const;
 
+/** Admin View's Employee PAR Summary of one employee, keyed by their address: their PAR in every cycle, so it isn't
+ * cycle-scoped like the lists above. */
+const EMPLOYEE_SUMMARY = "par-admin-employee-summary";
+
 const refresh = (qc: QueryClient, views: readonly string[], parCycleId?: number) =>
   Promise.all(
     views.map((view) => qc.invalidateQueries({ queryKey: parCycleId === undefined ? [view] : [view, parCycleId] })),
@@ -101,6 +105,7 @@ export function refresh360Requests(qc: QueryClient, parCycleId: number | undefin
 export function refreshPars(qc: QueryClient, parCycleId: number | undefined, employeeEmails: string[]) {
   return Promise.all([
     ...employeeEmails.map((email) => qc.invalidateQueries({ queryKey: ["par-rating", parCycleId, email] })),
+    ...employeeEmails.map((email) => qc.invalidateQueries({ queryKey: [EMPLOYEE_SUMMARY, email] })),
     refresh(qc, VIEWS_OF_PARS, parCycleId),
   ]);
 }
@@ -113,6 +118,8 @@ export function refreshCycles(qc: QueryClient) {
     refresh(qc, VIEWS_OF_PARS),
     refresh(qc, VIEWS_OF_PARTICIPANTS),
     qc.invalidateQueries({ queryKey: ["par-rating"] }),
+    // Every employee's summary shows the cycles' names, dates and status.
+    qc.invalidateQueries({ queryKey: [EMPLOYEE_SUMMARY] }),
   ]);
 }
 

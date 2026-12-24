@@ -73,7 +73,11 @@ vi.mock("@wso2/oxygen-ui", async (importActual) => {
           <input
             aria-label={label}
             disabled={disabled}
-            defaultValue={value ? value.toISOString().slice(0, 10) : ""}
+            defaultValue={
+              value
+                ? `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`
+                : ""
+            }
             onChange={(e) => onChange(e.target.value ? new Date(`${e.target.value}T00:00:00`) : null)}
           />
           {slotProps?.textField?.helperText && <span>{slotProps.textField.helperText}</span>}
@@ -122,6 +126,44 @@ async function fillAssessment(u: ReturnType<typeof userEvent.setup>) {
   await u.type(screen.getByLabelText(/Progress/), "on track");
   fireEvent.change(screen.getByLabelText("Reassessment Date *"), { target: { value: "2031-06-01" } });
 }
+
+describe("ReassessmentDialog reassessment date", () => {
+  it("re-reads today when reopened after midnight", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2031, 5, 1, 23, 59));
+      const props = {
+        riskCode: "R-1",
+        detail: riskDetail({ implementation_date: "2035-01-01" }),
+        users: [],
+        canEditRiskDetails: true,
+        isRiskAssigner: true,
+        riskScores: [],
+        previousScore: null,
+        previousIsInitial: true,
+        onClose: vi.fn(),
+        onSubmit: vi.fn<(p: CreateAssessmentPayload) => Promise<void>>().mockResolvedValue(),
+      };
+      const { rerender } = render(<ReassessmentDialog open={false} {...props} />);
+
+      // The page stays open past midnight, then the dialog is opened.
+      vi.setSystemTime(new Date(2031, 5, 2, 0, 1));
+      rerender(<ReassessmentDialog open {...props} />);
+
+      expect((screen.getByLabelText("Reassessment Date *") as HTMLInputElement).value).toBe("2031-06-02");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("defaults to today", () => {
+    renderDialog(true);
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    expect((screen.getByLabelText("Reassessment Date *") as HTMLInputElement).value).toBe(today);
+  });
+});
 
 describe("ReassessmentDialog risk details", () => {
   it("lets the assigner change owner, approver and implementation date, sending only what changed", async () => {
@@ -245,6 +287,85 @@ describe("ReassessmentDialog risk details", () => {
     expect(payload).not.toHaveProperty("owner_id");
     expect(payload).not.toHaveProperty("management_approver_id");
     expect(payload).not.toHaveProperty("implementation_date");
+  });
+
+  it("lets the assigner change the treatment strategy, sending it with the assessment", async () => {
+    const u = userEvent.setup();
+    const onSubmit = renderDialog(true);
+    await fillAssessment(u);
+
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveTextContent("To be Remediated");
+    await u.click(screen.getByRole("combobox", { name: "Treatment Strategy" }));
+    await u.click(within(await screen.findByRole("listbox")).getByText("Risk Accepted"));
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ treatment_strategy: "ACCEPT" });
+  });
+
+  it("does not send the treatment strategy when it is left alone", async () => {
+    const u = userEvent.setup();
+    const onSubmit = renderDialog(true);
+    await fillAssessment(u);
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("treatment_strategy");
+  });
+
+  it("does not send a treatment strategy for a risk that has none when it is left unspecified", async () => {
+    const u = userEvent.setup();
+    const onSubmit = renderDialog(true, { treatment_strategy: null });
+    await fillAssessment(u);
+
+    await u.click(screen.getByRole("combobox", { name: "Treatment Strategy" }));
+    expect(within(await screen.findByRole("listbox")).getByText("Unspecified")).toBeInTheDocument();
+    await u.keyboard("{Escape}");
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("treatment_strategy");
+  });
+
+  it("lets the assigner set a treatment strategy on a risk that has none", async () => {
+    const u = userEvent.setup();
+    const onSubmit = renderDialog(true, { treatment_strategy: null });
+    await fillAssessment(u);
+
+    await u.click(screen.getByRole("combobox", { name: "Treatment Strategy" }));
+    await u.click(within(await screen.findByRole("listbox")).getByText("Risk Accepted"));
+    await u.click(screen.getByRole("button", { name: "Save Assessment" }));
+
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled());
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ treatment_strategy: "ACCEPT" });
+  });
+
+  it("shows the new risk's treatment strategy when the dialog moves to another risk", () => {
+    const dialog = (detail: RiskDetail) => (
+      <ReassessmentDialog
+        open
+        riskCode="R-1"
+        detail={detail}
+        users={[]}
+        canEditRiskDetails
+        isRiskAssigner
+        riskScores={[]}
+        previousScore={null}
+        previousIsInitial
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+      />
+    );
+    const { rerender } = render(dialog(riskDetail({ treatment_strategy: "REMEDIATE" })));
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveTextContent("To be Remediated");
+
+    rerender(dialog(riskDetail({ treatment_strategy: "ACCEPT" })));
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveTextContent("Risk Accepted");
+  });
+
+  it("shows the treatment strategy read-only to anyone who is not the assigner", () => {
+    renderDialog(false);
+    expect(screen.getByRole("combobox", { name: "Treatment Strategy" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows them read-only to anyone who is not the assigner, and never fetches candidates", async () => {

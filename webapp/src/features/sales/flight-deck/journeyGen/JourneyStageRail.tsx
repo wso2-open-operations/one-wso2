@@ -21,7 +21,7 @@ import { STAGES, type StageKey } from "./journeyTypes";
 /** The id of the panel that the stage tabs control. */
 export const STAGE_PANEL_ID = "journey-stage-panel";
 
-/** The ten stages, one under the other on a wide screen and in a row to scroll on a narrow one. A filled ring says the stage has sections. */
+/** The nine stages, one under the other on a wide screen and in a row to scroll on a narrow one. A filled ring says the stage has sections. */
 export default function JourneyStageRail({ counts, active, onChange }: { counts: Readonly<Record<StageKey, number>>; active: StageKey; onChange: (stage: StageKey) => void }) {
   // The same breakpoint as the layout below: a column from "md" up, a row under it.
   const theme = useTheme();

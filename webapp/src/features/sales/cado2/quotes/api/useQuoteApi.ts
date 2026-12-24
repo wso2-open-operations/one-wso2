@@ -174,11 +174,24 @@ export function useLegalConfig() {
   });
 }
 
-/** Legal writes the non-standard terms (and may override the special terms, D139) during their approval. */
+/**
+ * What Legal writes (D139, D204): the texts, and which blocks are standard or
+ * their own, and whether there are special terms; an omitted field is left as it is.
+ */
+export interface LegalTermsInput {
+  onPremTerms?: string;
+  saasTerms?: string;
+  specialTerms?: string;
+  onPremNonStandard?: boolean;
+  saasNonStandard?: boolean;
+  specialTermsOn?: boolean;
+}
+
+/** Legal writes the governing and special terms during their approval, on the submitted version (D139, D204). */
 export function useWriteLegalTerms(quoteId: number, versionNumber: number) {
   const { getToken, key } = useCado2Basis();
   const queryClient = useQueryClient();
-  return useMutation<DraftResponse, Error, { onPremTerms?: string; saasTerms?: string; specialTerms?: string }>({
+  return useMutation<DraftResponse, Error, LegalTermsInput>({
     mutationFn: async (body) =>
       cado2Send<DraftResponse>("PUT", cado2ServiceUrls.legalTerms(quoteId, versionNumber), await getToken(), body),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key() }),

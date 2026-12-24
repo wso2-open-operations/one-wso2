@@ -29,13 +29,15 @@ import {
   UsersIcon,
   type LucideIcon,
 } from "@wso2/oxygen-ui-icons-react";
+import PerspectiveHeader from "@components/perspective-header/PerspectiveHeader";
 import { PageHero } from "@features/sales/flight-deck/components/WingmanHero";
+import { isPreviewEnabled } from "@config/previewFeatures";
 import { usePinnedEntries, useTogglePin } from "@features/pinned/usePinned";
 import { LIBRARY_TOPICS, type LibraryTopic } from "../util/libraryTopics";
 import { belongsToSomethingElse } from "../util/libraryKeys";
 import { rise } from "../util/libraryMotion";
 import { useRecentSearches } from "../util/useLibraryStorage";
-import { SMART_SEARCH_LIBRARY_PATH, SMART_SEARCH_SOURCE_NAME } from "../smartSearchPaths";
+import { smartSearchIntro, smartSearchLibraryPath, smartSearchProductName, smartSearchSourceName } from "../smartSearchPaths";
 import SearchBox from "./SearchBox";
 import WelcomeCard from "./WelcomeCard";
 
@@ -78,14 +80,21 @@ export default function LibraryStart({ onSearch }: LibraryStartProps): JSX.Eleme
   const recent = useRecentSearches();
   const togglePin = useTogglePin();
   const pinnedSearches = usePinnedEntries().filter(
-    (entry) => entry.kind === "search" && entry.href.startsWith(`${SMART_SEARCH_LIBRARY_PATH}?`),
+    (entry) => entry.kind === "search" && entry.href.startsWith(`${smartSearchLibraryPath()}?`),
   );
+
+  // The AI Wingman hero belongs to Flight Deck; on its own the page opens with the plain Ask Sales header it always had.
+  const flightDeck = isPreviewEnabled("flightDeck");
 
   return (
     <Box ref={page}>
-      <PageHero eyebrow="" label="AI Wingman on standby" title={<>AI Wingman{" "}<br />on standby</>} scene="hud">
-        <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)" }}>{`Ask a question in plain language. AI Wingman finds the exact page, slide, sheet or video moment in ${SMART_SEARCH_SOURCE_NAME} content that answers it.`}</Typography>
-      </PageHero>
+      {flightDeck ? (
+        <PageHero eyebrow="" label="AI Wingman on standby" title={<>AI Wingman{" "}<br />on standby</>} scene="hud">
+          <Typography sx={{ maxWidth: 560, color: "rgba(226,232,240,.82)" }}>{smartSearchIntro()}</Typography>
+        </PageHero>
+      ) : (
+        <PerspectiveHeader title={smartSearchProductName()} subtitle={smartSearchIntro()} />
+      )}
       <Box>
         <SearchBox
           autoFocus
@@ -98,7 +107,7 @@ export default function LibraryStart({ onSearch }: LibraryStartProps): JSX.Eleme
         <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", mt: 1, ml: 1, color: "text.secondary" }}>
           <LockIcon size={13} />
           <Typography variant="caption">
-            Searches {SMART_SEARCH_SOURCE_NAME} content only, and shows only what you are allowed to see.
+            Searches {smartSearchSourceName()} content only, and shows only what you are allowed to see.
           </Typography>
         </Stack>
 

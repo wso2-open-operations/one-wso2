@@ -21,8 +21,8 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
 import { useParAdminParticipants, useParAllRatings } from "../api/useParAdmin";
 import { ParGridSearch, ParGridToolbar } from "./parGridToolbar";
+import ParEmployeeSummaryDialog from "./ParEmployeeSummaryDialog";
 import ParEmptyState from "./ParEmptyState";
-import ParLeadHistoryModal from "./ParLeadHistoryModal";
 import ParPersonAvatar from "./ParPersonAvatar";
 import type { ParCycle, ParParticipant } from "../api/types";
 
@@ -143,12 +143,11 @@ export default function ParOrgEmployeeViewTab({
       />
 
       {historyTarget && (
-        <ParLeadHistoryModal
+        <ParEmployeeSummaryDialog
           open
           onClose={() => setHistoryTarget(undefined)}
           employeeEmail={historyTarget.email}
           employeeName={historyTarget.name}
-          asAdmin
         />
       )}
     </Stack>

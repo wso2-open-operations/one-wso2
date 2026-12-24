@@ -18,11 +18,13 @@
 
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CcEmployee, CcTaggingRule } from "./ccTypes";
+import type { CcEmployee, CcSupplierMapping, CcTaggingRule } from "./ccTypes";
 
 const userInfo = { data: undefined as Partial<CcEmployee> | undefined, enabled: [] as boolean[] };
 /** The rules in the shared cache, once the Autofill Rules page has loaded them; `undefined` before. */
 const cachedRules = { data: undefined as CcTaggingRule[] | undefined, enabled: [] as boolean[] };
+/** The supplier mappings in the shared cache, as the Supplier Names tab loads them. */
+const cachedMappings = { data: undefined as CcSupplierMapping[] | undefined, enabled: [] as boolean[] };
 
 vi.mock("./useCc", () => ({
   // Like React Query, a disabled query still returns what's cached.
@@ -33,6 +35,10 @@ vi.mock("./useCc", () => ({
   useCcTaggingRules: (enabled: boolean) => {
     cachedRules.enabled.push(enabled);
     return { data: cachedRules.data };
+  },
+  useCcSupplierMappings: (enabled: boolean) => {
+    cachedMappings.enabled.push(enabled);
+    return { data: cachedMappings.data };
   },
 }));
 
@@ -71,6 +77,8 @@ beforeEach(() => {
   userInfo.enabled = [];
   cachedRules.data = undefined;
   cachedRules.enabled = [];
+  cachedMappings.data = undefined;
+  cachedMappings.enabled = [];
 });
 
 describe("useCcRailBadges", () => {
@@ -134,5 +142,46 @@ describe("useCcRailBadges, once the rules are loaded", () => {
   it("doesn't ask for rules for someone without a card", () => {
     badges({ privileges: ["employee", "finance"] });
     expect(cachedRules.enabled).not.toContain(true);
+  });
+});
+
+describe("useCcRailBadges, for supplier mappings", () => {
+  const mapping = (id: number, supplierName: string | null): CcSupplierMapping => ({
+    id,
+    matchValue: `MATCH ${id}`,
+    supplierName,
+    active: supplierName !== null,
+  });
+  const newBadge = { label: "New", reason: "Some supplier mappings need a supplier name" };
+
+  it("flags Admin for a finance user while mappings need a supplier name", () => {
+    cachedMappings.data = [mapping(1, "Contoso"), mapping(2, null), mapping(3, null)];
+    expect(badges({ privileges: ["employee", "finance"] })).toEqual({ "cc-admin": newBadge });
+    expect(cachedMappings.enabled).toContain(true);
+  });
+
+  it("shows nothing when every mapping has a supplier name", () => {
+    cachedMappings.data = [mapping(1, "Contoso")];
+    expect(badges({ privileges: ["finance"] })).toEqual({});
+  });
+
+  it("shows nothing, and asks for no mappings, without the finance role", () => {
+    cachedMappings.data = [mapping(2, null)];
+    expect(badges({ privileges: ["employee", "cc_owner"] })).toEqual({});
+    expect(cachedMappings.enabled).not.toContain(true);
+  });
+
+  it("shows nothing, and asks for no mappings, outside Finance", () => {
+    cachedMappings.data = [mapping(2, null)];
+    expect(badges({ privileges: ["finance"] }, false)).toEqual({});
+    expect(cachedMappings.enabled).not.toContain(true);
+  });
+
+  it("gives a card holder who is also in finance both badges", () => {
+    cachedMappings.data = [mapping(2, null)];
+    expect(badges({ privileges: ["cc_owner", "finance"], taggingRulesUnconfigured: true })).toEqual({
+      "cc-autofill-rules": { label: "New", reason: "Some autofill rules need setting up", showOnGroup: true },
+      "cc-admin": newBadge,
+    });
   });
 });

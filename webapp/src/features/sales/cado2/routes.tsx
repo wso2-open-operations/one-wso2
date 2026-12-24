@@ -36,6 +36,8 @@ import VolumeDiscountsPage from "./admin/volume-discounts/pages/VolumeDiscountsP
 import QuoteAccessPage from "./admin/quote-access/pages/QuoteAccessPage";
 import SalesforceSyncPage from "./admin/salesforce-sync/pages/SalesforceSyncPage";
 import EmailNotificationsPage from "./admin/email-notifications/pages/EmailNotificationsPage";
+import ApprovalRemindersPage from "./admin/approval-reminders/pages/ApprovalRemindersPage";
+import ApproversPage from "./admin/approvers/pages/ApproversPage";
 import QuoteVersionsPage from "./admin/quote-versions/pages/QuoteVersionsPage";
 import PricingFormulasPage from "./admin/pricing-formulas/pages/PricingFormulasPage";
 import PricingFormulaHistoryPage from "./admin/pricing-formulas/pages/PricingFormulaHistoryPage";
@@ -101,6 +103,8 @@ export const cado2Routes = (
       <Route index element={<Navigate to={cado2Paths.adminSection(FIRST_ADMIN_SECTION)} replace />} />
       <Route path="approval-matrix" element={<ApprovalMatrixPage />} />
       <Route path="approval-slas" element={<ApprovalSlasPage />} />
+      <Route path="approval-reminders" element={<ApprovalRemindersPage />} />
+      <Route path="approvers" element={<ApproversPage />} />
       <Route path="legal-entities" element={<LegalEntitiesPage />} />
       <Route path="product-classifications" element={<ProductClassificationsPage />} />
       <Route path="support-plans" element={<SupportPlansPage />} />

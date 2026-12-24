@@ -19,7 +19,7 @@ import { useAsgardeo } from "@asgardeo/react";
 import { ccServiceUrls, isCcBackendConfigured } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
-import { useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { financeRetry } from "../util/financeError";
 import { daysAgoIso, tomorrowIso } from "../util/financeFormat";
@@ -37,6 +37,7 @@ import type {
   CcLeadTeamUnsubmittedSummary,
   CcProductAndBusinessUnitList,
   CcSubRegionList,
+  CcSupplierMapping,
   CcTaggingRule,
   CcTransaction,
   CcTransactionSummary,
@@ -177,6 +178,42 @@ export function useCcTaggingRule(id: number, enabled = true) {
   return foldIdentityError(query, subState, retryIdentity);
 }
 
+/** The request options for every supplier mapping read and write. */
+export const CC_SUPPLIER_MAPPING_REQUEST = { timeoutMs: 10_000 } as const;
+
+/**
+ * GET /supplier-mappings — every supplier mapping, in ID order. Finance only. Asked again, once stale, when a
+ * page using them opens or the tab regains focus.
+ *
+ * @param enabled - Whether to fetch. Off makes no request.
+ */
+export function useCcSupplierMappings(enabled = true) {
+  const { isSignedIn } = useAsgardeo();
+  const getAccessToken = useAccessToken();
+  const { state: subState, retry: retryIdentity } = useAsgardeoSub();
+  const userSub = subState.status === "ready" ? subState.sub : undefined;
+  const configured = isCcBackendConfigured();
+  const query = useQuery<CcSupplierMapping[]>({
+    queryKey: ["cc-supplier-mappings", userSub],
+    enabled: enabled && isSignedIn && configured && Boolean(userSub),
+    queryFn: async () =>
+      authedGet<CcSupplierMapping[]>(
+        ccServiceUrls.supplierMappings,
+        await getAccessToken(),
+        undefined,
+        CC_SUPPLIER_MAPPING_REQUEST,
+      ),
+    staleTime: 30 * 1000,
+    // Fails offline instead of pausing, so a refresh never waits for the connection to return.
+    networkMode: "always",
+    // Statement uploads add unconfigured mappings; the page picks them up without a reload.
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    retry: financeRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
 // GET /transactions?dateFrom&dateTo&includeInactive — scoped server-side by
 // the caller's privileges + email. The backend REQUIRES dateFrom/dateTo.
 //
@@ -283,12 +320,14 @@ export function useCcJobNumberDetails(jobNumber: string | undefined) {
   const configured = isCcBackendConfigured();
   return useQuery<CcJobNumberDetails>({
     queryKey: ["cc-job-number-details", jobNumber ?? null],
-    enabled: isSignedIn && configured && Boolean(jobNumber),
-    queryFn: async () =>
-      authedGet<CcJobNumberDetails>(
-        ccServiceUrls.jobNumberDetails(jobNumber!),
-        await getAccessToken(),
-      ),
+    queryFn:
+      isSignedIn && configured && jobNumber
+        ? async () =>
+            authedGet<CcJobNumberDetails>(
+              ccServiceUrls.jobNumberDetails(jobNumber),
+              await getAccessToken(),
+            )
+        : skipToken,
     staleTime: 10 * 60 * 1000,
     retry: financeRetry,
   });

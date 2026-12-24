@@ -68,7 +68,7 @@ describe("Amplify Dashboarding menu", () => {
 });
 
 describe("Amplify PO team rows", () => {
-  it("sit after Current Posts, with Amplify Admin last, each on its own path", async () => {
+  it("sit after Current Posts, each on its own path", async () => {
     const m = await load();
     const amplify = m.PERSPECTIVES.find((p) => p.key === "amplify");
     expect(amplify?.sections?.map((s) => s.label)).toEqual([
@@ -79,12 +79,12 @@ describe("Amplify PO team rows", () => {
       "Points & corrections",
       "Past Leaderboards",
       "Dashboarding",
-      "Amplify Admin",
     ]);
     const byId = new Map((amplify?.sections ?? []).map((s) => [s.id, s.path]));
     expect(byId.has("amplify-review")).toBe(false);
     expect(byId.get(m.AMPLIFY_POINTS_ITEM_ID)).toBe("/amplify/points");
-    expect(byId.get(m.AMPLIFY_ADMIN_ITEM_ID)).toBe("/amplify/admin");
+    // Amplify's settings moved to the Settings page; there is no rail row for them.
+    expect(byId.has("amplify-admin")).toBe(false);
   });
 });
 

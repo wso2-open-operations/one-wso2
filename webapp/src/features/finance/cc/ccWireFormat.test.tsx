@@ -16,7 +16,7 @@
  * under the License.
  */
 
-import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { localIsoDateOffset } from "@utils/localDate";
 import type { ReactNode } from "react";
@@ -27,49 +27,89 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // fired, returned 200 and was discarded passed 42 of them.
 
 const requests: { method: string; url: string; body?: unknown }[] = [];
+/** The `timeoutMs` each request was sent with, by method and URL. */
+const timeouts = new Map<string, number | undefined>();
+type Options = { timeoutMs?: number } | undefined;
 const responses = {
   cards: [] as unknown[],
   userInfo: {} as unknown,
   cardsFail: false,
   rules: [] as unknown[],
   rule: {} as unknown,
+  /** What each POST or PATCH does in turn: rejects with the error, or resolves when there is none. */
+  writeFailures: [] as (Error | undefined)[],
+  /** Set to hold back the answer to every POST after the first `n`. */
+  writesAnswered: Number.POSITIVE_INFINITY,
+  /** Answers the POST last held back. */
+  answerHeldWrite: () => {},
+  /** The access token a request is sent with. */
+  token: () => Promise.resolve("token"),
+  mappings: [] as unknown[],
+  mapping: {} as unknown,
+  /** Set to leave every GET of the supplier mappings unanswered. */
+  holdMappings: false,
 };
 
 // A 4xx, which `financeRetry` doesn't retry, so a failure shows at once.
 const { MockHttpError } = vi.hoisted(() => ({
   MockHttpError: class extends Error {
-    constructor(public status: number) {
+    /** An HTTP failure with `status`, and the body the server sent, if any. */
+    constructor(
+      public status: number,
+      public responseBody = "",
+    ) {
       super(`HTTP ${status}`);
     }
   },
 }));
 
 vi.mock("@api/http", () => ({
-  authedGet: (url: string) => {
+  authedGet: (url: string, _token: string, _headers: unknown, options: Options) => {
     requests.push({ method: "GET", url });
+    timeouts.set(`GET ${url}`, options?.timeoutMs);
     if (url.endsWith("/user-info")) return Promise.resolve(responses.userInfo);
     if (url.endsWith("/tagging-rules")) return Promise.resolve(responses.rules);
     if (url.includes("/tagging-rules/")) return Promise.resolve(responses.rule);
+    if (url.endsWith("/supplier-mappings")) {
+      return responses.holdMappings ? new Promise(() => {}) : Promise.resolve(responses.mappings);
+    }
     if (responses.cardsFail) return Promise.reject(new MockHttpError(403));
     return Promise.resolve(responses.cards);
   },
-  authedPost: (url: string, _token: string, body: unknown) => {
+  authedPost: (url: string, _token: string, body: unknown, _headers: unknown, options: Options) => {
     requests.push({ method: "POST", url, body });
-    return Promise.resolve(responses.rule);
+    timeouts.set(`POST ${url}`, options?.timeoutMs);
+    if (url.includes("/supplier-mappings")) return Promise.resolve(responses.mapping);
+    if (responses.writesAnswered-- <= 0) {
+      return new Promise((resolve) => {
+        responses.answerHeldWrite = () => resolve(responses.rule);
+      });
+    }
+    const failure = responses.writeFailures.shift();
+    return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
   },
-  authedPatch: (url: string, _token: string, body: unknown) => {
+  authedPatch: (url: string, _token: string, body: unknown, _headers: unknown, options: Options) => {
     requests.push({ method: "PATCH", url, body });
-    return Promise.resolve(responses.rule);
+    timeouts.set(`PATCH ${url}`, options?.timeoutMs);
+    if (url.includes("/supplier-mappings")) return Promise.resolve(responses.mapping);
+    const failure = responses.writeFailures.shift();
+    return failure ? Promise.reject(failure) : Promise.resolve(responses.rule);
   },
-  authedDelete: (url: string) => {
+  authedPostText: (url: string, _token: string, body: unknown) => {
+    requests.push({ method: "POST", url, body });
+    return Promise.resolve("");
+  },
+  authedDelete: (url: string, _token: string, _headers: unknown, options: Options) => {
     requests.push({ method: "DELETE", url });
-    return Promise.resolve(undefined);
+    timeouts.set(`DELETE ${url}`, options?.timeoutMs);
+    const failure = responses.writeFailures.shift();
+    return failure ? Promise.reject(failure) : Promise.resolve(undefined);
   },
   fetchWithReauth: vi.fn(),
   HttpError: MockHttpError,
 }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
-vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
+vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => () => responses.token() }));
 vi.mock("@hooks/useAsgardeoSub", () => ({
   useAsgardeoSub: () => ({ state: { status: "ready", sub: "sub-1" }, retry: vi.fn() }),
   foldIdentityError: (q: unknown) => q,
@@ -85,6 +125,9 @@ vi.mock("@config/apiConfig", () => ({
     jobNumberDetails: (j: string) => `https://cc.test/travels/${encodeURIComponent(j)}`,
     taggingRules: "https://cc.test/tagging-rules",
     taggingRule: (id: number) => `https://cc.test/tagging-rules/${id}`,
+    supplierMappings: "https://cc.test/supplier-mappings",
+    supplierMapping: (id: number) => `https://cc.test/supplier-mappings/${id}`,
+    uploadTransactions: (bank: string, file: string) => `https://cc.test/transactions/upload/${bank}/${file}`,
     transactionSummary: "https://cc.test/transactions/new-transaction-summary",
     submittedByCategory: "https://cc.test/transactions/submitted-transaction-summary",
     cardHolderCompliance: "https://cc.test/transactions/card-holder-compliance-summary",
@@ -100,10 +143,19 @@ const {
   useCcOwnCards,
   useCcTaggingRules,
   useCcTaggingRule,
+  useCcSupplierMappings,
 } = await import("./useCc");
-const { useCcCreateTaggingRule, useCcUpdateTaggingRule, useCcDeleteTaggingRule } = await import(
-  "./useCcMutations"
-);
+const {
+  useCcCreateTaggingRule,
+  useCcUpdateTaggingRule,
+  useCcDeleteTaggingRule,
+  useCcImportTaggingRules,
+  useCcCreateSupplierMapping,
+  useCcUpdateSupplierMapping,
+  useCcDeleteSupplierMapping,
+  useCcRefreshSupplierMappings,
+  useCcUploadTransactions,
+} = await import("./useCcMutations");
 
 function wrapper({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -115,11 +167,18 @@ const closed = { id: 2, ccNumber: "2222", label: "Old", status: "Inactive" };
 
 beforeEach(() => {
   requests.length = 0;
+  timeouts.clear();
   responses.cards = [active, closed];
   responses.userInfo = {};
   responses.cardsFail = false;
   responses.rules = [];
   responses.rule = {};
+  responses.writeFailures = [];
+  responses.writesAnswered = Number.POSITIVE_INFINITY;
+  responses.token = () => Promise.resolve("token");
+  responses.mappings = [];
+  responses.mapping = {};
+  responses.holdMappings = false;
 });
 
 // creditCard.ts:57-62 keeps only active cards unless asked otherwise. The flag
@@ -397,7 +456,7 @@ describe("the autofill rule changes", () => {
       Object.entries(cached)
         .filter(([, key]) => client.getQueryState(key)?.isInvalidated)
         .map(([name]) => name);
-    return { result, invalidated };
+    return { result, invalidated, client };
   }
 
   beforeEach(() => {
@@ -443,5 +502,346 @@ describe("the autofill rule changes", () => {
     const { result, invalidated } = withClient(() => useCcDeleteTaggingRule());
     await act(() => result.current.mutateAsync(7));
     expect(invalidated()).toEqual(["rules", "rule", "userInfo", "transactions"]);
+  });
+
+  const overlapBody = JSON.stringify({
+    message: "A tagging rule with the same card, supplier and account has an overlapping amount range.",
+  });
+
+  it("useCcImportTaggingRules sends creates and updates in order and skips skips", async () => {
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const outcome = await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "update", id: 7, patch: { comment: "Taxi" } },
+          { rowNumber: 3, kind: "skip", id: 8 },
+          { rowNumber: 4, kind: "create", input: input },
+          { rowNumber: 5, kind: "update", id: 9, patch: { active: false } },
+        ],
+      }),
+    );
+    expect(requests).toEqual([
+      { method: "PATCH", url: "https://cc.test/tagging-rules/7", body: { comment: "Taxi" } },
+      { method: "POST", url: "https://cc.test/tagging-rules", body: input },
+      { method: "PATCH", url: "https://cc.test/tagging-rules/9", body: { active: false } },
+    ]);
+    expect(outcome).toEqual({ created: 1, updated: 2, skipped: 1, failed: [] });
+  });
+
+  it("useCcImportTaggingRules records a failed row with its message and sends the rest", async () => {
+    responses.writeFailures = [undefined, new MockHttpError(409, overlapBody)];
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const outcome = await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "create", input: input },
+          { rowNumber: 3, kind: "create", input: { ...input, supplier: "Lyft" } },
+          { rowNumber: 4, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+      }),
+    );
+    expect(requests).toHaveLength(3);
+    expect(requests[2]).toEqual({ method: "PATCH", url: "https://cc.test/tagging-rules/7", body: { comment: "Taxi" } });
+    expect(outcome).toEqual({
+      created: 1,
+      updated: 1,
+      skipped: 0,
+      failed: [
+        { rowNumber: 3, message: "A rule with the same card, supplier and account has an overlapping amount range." },
+      ],
+    });
+  });
+
+  it("useCcImportTaggingRules refreshes the rules once, after the last request", async () => {
+    responses.writeFailures = [new MockHttpError(409, overlapBody)];
+    const { result, client } = withClient(() => useCcImportTaggingRules());
+    const requestsAtRefresh: number[] = [];
+    vi.spyOn(client, "invalidateQueries").mockImplementation(async (filters) => {
+      if (filters?.queryKey?.[0] === "cc-tagging-rules") requestsAtRefresh.push(requests.length);
+    });
+    await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "create", input: input },
+          { rowNumber: 3, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+      }),
+    );
+    expect(requestsAtRefresh).toEqual([2]);
+  });
+
+  // The dialog leaves its importing phase from this callback, so a slow refresh must not hold it back.
+  it("useCcImportTaggingRules delivers the result while the rules refresh is still pending", async () => {
+    const { result, client } = withClient(() => useCcImportTaggingRules());
+    const refresh = vi.spyOn(client, "invalidateQueries").mockReturnValue(new Promise<void>(() => {}));
+    const onSuccess = vi.fn();
+    act(() => result.current.mutate({ steps: [{ rowNumber: 2, kind: "create", input: input }] }, { onSuccess }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(onSuccess.mock.calls[0][0]).toEqual({ created: 1, updated: 0, skipped: 0, failed: [] });
+    expect(refresh).toHaveBeenCalledWith({ queryKey: ["cc-tagging-rules"] });
+  });
+
+  it("useCcImportTaggingRules sends no further row once stopped", async () => {
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const stopper = new AbortController();
+    const outcome = await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "create", input: input },
+          { rowNumber: 3, kind: "create", input: { ...input, supplier: "Lyft" } },
+          { rowNumber: 4, kind: "skip", id: 8 },
+          { rowNumber: 5, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+        onProgress: () => stopper.abort(),
+        signal: stopper.signal,
+      }),
+    );
+    expect(requests).toHaveLength(1);
+    expect(outcome).toEqual({ created: 1, updated: 0, skipped: 1, failed: [], stopped: { unsent: 2 } });
+  });
+
+  it("useCcImportTaggingRules doesn't wait for a request with no answer once stopped", async () => {
+    responses.writesAnswered = 1;
+    const { result, client } = withClient(() => useCcImportTaggingRules());
+    const refresh = vi.spyOn(client, "invalidateQueries").mockResolvedValue();
+    const stopper = new AbortController();
+    const importing = result.current.mutateAsync({
+      steps: [
+        { rowNumber: 2, kind: "create", input: input },
+        { rowNumber: 3, kind: "create", input: { ...input, supplier: "Lyft" } },
+        { rowNumber: 4, kind: "create", input: { ...input, supplier: "Bolt" } },
+      ],
+      signal: stopper.signal,
+    });
+    await waitFor(() => expect(requests).toHaveLength(2));
+    stopper.abort();
+    const outcome = await act(() => importing);
+    expect(requests).toHaveLength(2);
+    expect(outcome).toEqual({
+      created: 1,
+      updated: 0,
+      skipped: 0,
+      failed: [],
+      stopped: { unsent: 1, pendingRow: 3 },
+    });
+    // The held write can still land, so the rules are refreshed again when it answers.
+    const rulesRefreshes = () =>
+      refresh.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === "cc-tagging-rules");
+    await waitFor(() => expect(rulesRefreshes()).toHaveLength(1));
+    responses.answerHeldWrite();
+    await waitFor(() => expect(rulesRefreshes()).toHaveLength(2));
+  });
+
+  it("useCcImportTaggingRules doesn't send a row whose token arrives after a stop", async () => {
+    let giveToken: ((token: string) => void) | undefined;
+    responses.token = () =>
+      new Promise((resolve) => {
+        giveToken = resolve;
+      });
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const stopper = new AbortController();
+    const importing = result.current.mutateAsync({
+      steps: [{ rowNumber: 2, kind: "create", input: input }],
+      signal: stopper.signal,
+    });
+    await waitFor(() => expect(giveToken).toBeDefined());
+    stopper.abort();
+    const outcome = await act(() => importing);
+    await act(async () => giveToken?.("token"));
+    expect(requests).toHaveLength(0);
+    expect(outcome).toEqual({ created: 0, updated: 0, skipped: 0, failed: [], stopped: { unsent: 1 } });
+  });
+
+  it("useCcImportTaggingRules reports progress excluding skips", async () => {
+    responses.writeFailures = [undefined, new MockHttpError(409, overlapBody)];
+    const { result } = withClient(() => useCcImportTaggingRules());
+    const onProgress = vi.fn();
+    await act(() =>
+      result.current.mutateAsync({
+        steps: [
+          { rowNumber: 2, kind: "skip", id: 8 },
+          { rowNumber: 3, kind: "create", input: input },
+          { rowNumber: 4, kind: "create", input: { ...input, supplier: "Lyft" } },
+          { rowNumber: 5, kind: "skip", id: 9 },
+          { rowNumber: 6, kind: "update", id: 7, patch: { comment: "Taxi" } },
+        ],
+        onProgress,
+      }),
+    );
+    expect(onProgress.mock.calls).toEqual([
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
+  });
+});
+
+describe("the supplier mapping data", () => {
+  it("asks for the supplier mappings, and returns them", async () => {
+    responses.mappings = [{ id: 3, matchValue: "CONTOSO", supplierName: "Contoso", active: true }];
+    const { result } = renderHook(() => useCcSupplierMappings(), { wrapper });
+    await waitFor(() => expect(result.current.data).toEqual(responses.mappings));
+    expect(requests).toEqual([{ method: "GET", url: "https://cc.test/supplier-mappings" }]);
+  });
+
+  it("does not ask for them while disabled", async () => {
+    renderHook(() => useCcSupplierMappings(false), { wrapper });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).toHaveLength(0);
+  });
+});
+
+describe("the supplier mapping changes", () => {
+  const input = { matchValue: "CONTOSO", supplierName: "Contoso" };
+  const saved = { ...input, id: 3, active: true };
+
+  // The keys the queries in useCc.ts use, for user `sub-1`.
+  const cached = {
+    mappings: ["cc-supplier-mappings", "sub-1"],
+    transactions: ["cc-transactions", "sub-1", "2026-01-01", "2026-01-08", false],
+    rules: ["cc-tagging-rules", "sub-1"],
+  };
+
+  /** Renders a hook against a client holding every cached query, and reports which were invalidated. */
+  function withClient<T>(hook: () => T) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    for (const key of Object.values(cached)) client.setQueryData(key, {});
+    const { result } = renderHook(hook, {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    const invalidated = () =>
+      Object.entries(cached)
+        .filter(([, key]) => client.getQueryState(key)?.isInvalidated)
+        .map(([name]) => name);
+    return { result, invalidated };
+  }
+
+  beforeEach(() => {
+    responses.mapping = saved;
+  });
+
+  it("adds a mapping with the body given, and resolves to it", async () => {
+    const { result } = withClient(() => useCcCreateSupplierMapping());
+    const mapping = await act(() => result.current.mutateAsync(input));
+    expect(requests).toEqual([{ method: "POST", url: "https://cc.test/supplier-mappings", body: input }]);
+    expect(mapping).toEqual(saved);
+  });
+
+  it("configures a mapping with exactly the patch given, and resolves to it", async () => {
+    const { result } = withClient(() => useCcUpdateSupplierMapping());
+    const mapping = await act(() => result.current.mutateAsync({ id: 3, patch: { supplierName: "Contoso" } }));
+    expect(requests).toEqual([
+      { method: "PATCH", url: "https://cc.test/supplier-mappings/3", body: { supplierName: "Contoso" } },
+    ]);
+    expect(mapping).toEqual(saved);
+  });
+
+  it("enables or disables a mapping with exactly the patch given", async () => {
+    const { result } = withClient(() => useCcUpdateSupplierMapping());
+    await act(() => result.current.mutateAsync({ id: 3, patch: { active: false } }));
+    expect(requests).toEqual([
+      { method: "PATCH", url: "https://cc.test/supplier-mappings/3", body: { active: false } },
+    ]);
+  });
+
+  it("deletes a mapping by its ID", async () => {
+    const { result } = withClient(() => useCcDeleteSupplierMapping());
+    await act(() => result.current.mutateAsync(3));
+    expect(requests).toEqual([{ method: "DELETE", url: "https://cc.test/supplier-mappings/3" }]);
+  });
+
+  it("gives up on every supplier mapping request after 10 seconds", async () => {
+    const { result } = withClient(() => ({
+      mappings: useCcSupplierMappings(),
+      create: useCcCreateSupplierMapping(),
+      update: useCcUpdateSupplierMapping(),
+      remove: useCcDeleteSupplierMapping(),
+    }));
+    await act(() => result.current.create.mutateAsync(input));
+    await act(() => result.current.update.mutateAsync({ id: 3, patch: { active: false } }));
+    await act(() => result.current.remove.mutateAsync(3));
+    await waitFor(() => expect(timeouts.has("GET https://cc.test/supplier-mappings")).toBe(true));
+    expect(Object.fromEntries(timeouts)).toEqual({
+      "GET https://cc.test/supplier-mappings": 10_000,
+      "POST https://cc.test/supplier-mappings": 10_000,
+      "PATCH https://cc.test/supplier-mappings/3": 10_000,
+      "DELETE https://cc.test/supplier-mappings/3": 10_000,
+    });
+  });
+
+  // Adding or configuring a mapping renames the supplier on matching new transactions.
+  it("refreshes the mappings and transactions after adding a mapping", async () => {
+    const { result, invalidated } = withClient(() => useCcCreateSupplierMapping());
+    await act(() => result.current.mutateAsync(input));
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  it("refreshes the mappings and transactions after changing a mapping", async () => {
+    const { result, invalidated } = withClient(() => useCcUpdateSupplierMapping());
+    await act(() => result.current.mutateAsync({ id: 3, patch: { active: true } }));
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  it("leaves the lists alone when told not to refresh, for a bulk save to refresh once at its end", async () => {
+    const { result, invalidated } = withClient(() => ({
+      create: useCcCreateSupplierMapping({ refresh: false }),
+      update: useCcUpdateSupplierMapping({ refresh: false }),
+      refresh: useCcRefreshSupplierMappings(),
+    }));
+    await act(() => result.current.create.mutateAsync(input));
+    await act(() => result.current.update.mutateAsync({ id: 3, patch: { supplierName: "Contoso" } }));
+    expect(invalidated()).toEqual([]);
+    await act(() => result.current.refresh());
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  it("refreshes the mappings after a delete fails, since it may have happened", async () => {
+    responses.writeFailures = [new Error("The server did not answer within 10 seconds. Try again.")];
+    const { result, invalidated } = withClient(() => useCcDeleteSupplierMapping());
+    await act(() => result.current.mutateAsync(3).catch(() => undefined));
+    expect(invalidated()).toEqual(["mappings"]);
+  });
+
+  it("sends supplier mapping requests while offline instead of pausing them", async () => {
+    onlineManager.setOnline(false);
+    try {
+      const { result } = withClient(() => ({
+        mappings: useCcSupplierMappings(),
+        create: useCcCreateSupplierMapping(),
+        update: useCcUpdateSupplierMapping(),
+        remove: useCcDeleteSupplierMapping(),
+      }));
+      await act(() => result.current.create.mutateAsync(input));
+      await act(() => result.current.update.mutateAsync({ id: 3, patch: { active: false } }));
+      await act(() => result.current.remove.mutateAsync(3));
+      await waitFor(() => expect(result.current.mappings.isSuccess).toBe(true));
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("refreshes only the mappings after deleting a mapping", async () => {
+    const { result, invalidated } = withClient(() => useCcDeleteSupplierMapping());
+    await act(() => result.current.mutateAsync(3));
+    expect(invalidated()).toEqual(["mappings"]);
+  });
+
+  // Saving a statement adds an unconfigured mapping for each new supplier.
+  it("refreshes the mappings after a statement is saved", async () => {
+    const { result, invalidated } = withClient(() => useCcUploadTransactions());
+    const group = { newItems: [], duplicateItems: [], invalidItems: [] };
+    await act(() => result.current.mutateAsync({ bankCode: "amex", fileName: "statement.csv", group }));
+    expect(invalidated()).toEqual(["mappings", "transactions"]);
+  });
+
+  // The Admin tabs keep the mappings query active, so the refresh refetches it.
+  it("answers a saved statement without waiting for the mappings to load again", async () => {
+    const { result } = withClient(() => ({ mappings: useCcSupplierMappings(), upload: useCcUploadTransactions() }));
+    responses.holdMappings = true;
+    const group = { newItems: [], duplicateItems: [], invalidItems: [] };
+    await act(() => result.current.upload.mutateAsync({ bankCode: "amex", fileName: "statement.csv", group }));
+    expect(requests.filter((r) => r.url.endsWith("/supplier-mappings"))).not.toEqual([]);
   });
 });

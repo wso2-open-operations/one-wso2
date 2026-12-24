@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
 // Everything around the tabs is stubbed: these tests are about which pane opens, and
@@ -22,12 +22,16 @@ import type { ReactNode } from "react";
 type Part = { id: number; startTime: string | null; endTime: string | null; state: "ATTACHED" };
 const state: {
   echoConfigured: boolean;
+  trackersOn: boolean;
+  trackersStale: boolean;
   recordings: Part[];
   smartNotes: Part[];
   links: Record<string, string | null>;
   callContext: unknown;
 } = {
   echoConfigured: true,
+  trackersOn: false,
+  trackersStale: false,
   recordings: [],
   smartNotes: [],
   links: {},
@@ -64,6 +68,31 @@ vi.mock("../api/useSalesData", () => ({
 vi.mock("../meddpicc/api/useCallMeddpicc", () => ({
   useCallMeddpicc: () => ({ configured: state.echoConfigured, opportunityId: "006X", insight: { markers: [] } }),
 }));
+// Smart Trackers: on or off as a test says, and what the tab is handed.
+const refetchTrackers = vi.hoisted(() => vi.fn());
+vi.mock("../trackers/api/useTrackers", () => ({
+  useTrackersOn: () => state.trackersOn,
+  useCallTrackers: () => ({
+    data: { meetingId: 7, trackers: [] },
+    isLoading: false,
+    isFetching: false,
+    isStale: state.trackersStale,
+    error: null,
+    refetch: refetchTrackers,
+  }),
+}));
+// The pane offers one mention to play, at the second a test sets.
+const mention = { offsetSeconds: 0 };
+vi.mock("../trackers/components/CallTrackersTab", () => ({
+  default: ({ onSeek }: { onSeek: (m: { offsetSeconds: number }) => void }) => (
+    <div>
+      trackers pane
+      <button type="button" onClick={() => onSeek(mention)}>
+        play mention
+      </button>
+    </div>
+  ),
+}));
 // Who the caller is to the sales backend, and the re-analysis request, as the page wires them.
 const caller = { isAdmin: false, workEmail: null as string | null, isPending: false };
 const mutateAsync = vi.fn(async () => ({}));
@@ -78,11 +107,21 @@ vi.mock("../api/useSalesGate", () => ({
 vi.mock("@context/notifications/NotificationsContext", () => ({
   useNotifications: () => ({ showSuccess, showError }),
 }));
-vi.mock("../components/RecordingPlayer", () => ({
-  default: ({ recordingId, startAt }: { recordingId?: number; startAt?: number }) => (
-    <div>player {recordingId ?? "default"}{startAt ? ` at ${startAt}` : ""}</div>
-  ),
-}));
+// The player's handle is what a seek goes through: the spy records the second asked for.
+const seekTo = vi.hoisted(() => vi.fn());
+vi.mock("../components/RecordingPlayer", async () => {
+  const { forwardRef, useImperativeHandle } = await import("react");
+  const Player = forwardRef<
+    { seekTo: (seconds: number) => void },
+    { recordingId?: number; startAt?: number; playOnStart?: boolean }
+  >(function Player({ recordingId, startAt, playOnStart }, ref) {
+    useImperativeHandle(ref, () => ({ seekTo }), []);
+    return (
+      <div>player {recordingId ?? "default"}{startAt ? ` at ${startAt}` : ""}{playOnStart ? " playing" : ""}</div>
+    );
+  });
+  return { default: Player };
+});
 vi.mock("../components/SpeakerTimeline", () => ({ default: () => <div>timeline</div> }));
 vi.mock("../components/SmartNotesPanel", () => ({
   default: ({ smartNoteId }: { smartNoteId?: number }) => <div>smart notes {smartNoteId ?? "default"}</div>,
@@ -108,9 +147,26 @@ vi.mock("../meddpicc/components/CallMeddpiccTab", () => ({
   ),
 }));
 
+// The rail badges read the active perspective and which rail rows the person may see.
+vi.mock("@components/side-rail/usePerspectiveVisibility", () => ({
+  usePerspectiveVisibility: () => ({
+    resolveVisible: () => true,
+    isResolving: false,
+    visibleLeaves: [],
+    isError: false,
+    retry: () => {},
+  }),
+}));
+vi.mock("@context/perspective/PerspectiveContext", () => ({
+  useActivePerspective: () => ({ key: "sales", label: "Sales", icon: () => null, access: true, path: "/sales" }),
+}));
+
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { RailBadgeProvider } from "@components/side-rail/RailBadgeProvider";
+import { setSalesPreviewMembership } from "@config/salesPreview";
 import MeetingDetailPage from "./MeetingDetailPage";
 
 function Where() {
@@ -120,16 +176,25 @@ function Where() {
 
 const renderAt = (path: string) =>
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Where />
-      <Routes>
-        <Route path="/sales/meetings/:meetingId" element={<MeetingDetailPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <RailBadgeProvider>
+          <Where />
+          <Routes>
+            <Route path="/sales/meetings/:meetingId" element={<MeetingDetailPage />} />
+          </Routes>
+        </RailBadgeProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 beforeEach(() => {
   state.echoConfigured = true;
+  state.trackersOn = false;
+  state.trackersStale = false;
+  refetchTrackers.mockClear();
+  seekTo.mockClear();
+  mention.offsetSeconds = 0;
   state.recordings = [];
   state.smartNotes = [];
   state.links = {};
@@ -149,6 +214,17 @@ describe("MeetingDetailPage tabs", () => {
     renderAt("/sales/meetings/7");
     expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("smart notes default")).toBeInTheDocument();
+  });
+
+  // Older meetings can list a choreolabs.com colleague with the external participants.
+  it("lists choreolabs.com colleagues with Choreo Labs, not with the external participants", () => {
+    state.links = { internalParticipants: "", externalParticipants: "se@choreolabs.com, buyer@customer.example.com" };
+    renderAt("/sales/meetings/7");
+    const ours = screen.getByText("Choreo Labs participants").parentElement as HTMLElement;
+    const theirs = screen.getByText("External participants").parentElement as HTMLElement;
+    expect(within(ours).getByText("se@choreolabs.com")).toBeInTheDocument();
+    expect(within(theirs).queryByText("se@choreolabs.com")).not.toBeInTheDocument();
+    expect(within(theirs).getByText("buyer@customer.example.com")).toBeInTheDocument();
   });
 
   // The meetings table sends a row here: the call's analysis, at a Letter from a circle.
@@ -202,6 +278,145 @@ describe("MeetingDetailPage tabs", () => {
 });
 
 // A call stopped and started again has a recording and notes for each part.
+describe("MeetingDetailPage's Trackers tab", () => {
+  it("is left out while Smart Trackers is off, and its address opens Summary", () => {
+    renderAt("/sales/meetings/7?tab=trackers");
+    expect(screen.queryByRole("tab", { name: "Trackers" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Summary" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText("trackers pane")).not.toBeInTheDocument();
+  });
+
+  it("sits between MEDDPICC and Transcript when it is on, and opens from the URL", () => {
+    state.trackersOn = true;
+    renderAt("/sales/meetings/7?tab=trackers");
+    const tabs = screen.getAllByRole("tab").map((t) => t.textContent);
+    expect(tabs.slice(0, 4)).toEqual(["Summary", "MEDDPICC", "Trackers", "Transcript"]);
+    expect(screen.getByRole("tab", { name: "Trackers" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("trackers pane")).toBeInTheDocument();
+  });
+
+  it("looks again when Trackers is opened with answers gone stale, and not when they are fresh", async () => {
+    state.trackersOn = true;
+    state.trackersStale = true;
+    renderAt("/sales/meetings/7");
+    expect(refetchTrackers).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("tab", { name: "Trackers" }));
+    expect(refetchTrackers).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("tab", { name: "Summary" }));
+    state.trackersStale = false;
+    await userEvent.click(screen.getByRole("tab", { name: "Trackers" }));
+    expect(refetchTrackers).toHaveBeenCalledTimes(1);
+  });
+
+  it("writes the tab chosen from the bar back to the URL", async () => {
+    state.trackersOn = true;
+    renderAt("/sales/meetings/7");
+    await userEvent.click(screen.getByRole("tab", { name: "Trackers" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/sales/meetings/7?tab=trackers");
+  });
+});
+
+describe("MeetingDetailPage's Trackers tab Preview badge", () => {
+  const saved = window.config;
+  afterEach(() => {
+    window.config = saved;
+    setSalesPreviewMembership(null);
+  });
+  const open = (flag: true | "preview", member: boolean) => {
+    window.config = { ...(saved ?? {}), ONE_WSO2_PREVIEW_FEATURES: { smartTrackers: flag } } as Window["config"];
+    setSalesPreviewMembership({ sub: "user-under-test", member });
+    state.trackersOn = true;
+    renderAt("/sales/meetings/7?tab=trackers");
+    return screen.getByRole("tab", { name: /^Trackers/ });
+  };
+
+  it("marks the tab for a member of the preview group, and names it in the tab's label", () => {
+    const tab = open("preview", true);
+    expect(tab).toHaveAttribute("aria-label", "Trackers, preview");
+    expect(within(tab).getByText("Preview")).toBeInTheDocument();
+  });
+
+  it("shows no badge when the feature is released to everyone with true", () => {
+    const tab = open(true, true);
+    expect(tab).toHaveAttribute("aria-label", "Trackers");
+    expect(within(tab).queryByText("Preview")).not.toBeInTheDocument();
+  });
+});
+
+describe("MeetingDetailPage's playing a tracker mention", () => {
+  // Two recordings with nothing recorded between them: 0-600 s and 900-3600 s of the call.
+  const inParts = () => {
+    state.trackersOn = true;
+    state.recordings = [
+      { id: 11, startTime: "2026-09-24 07:30:00", endTime: "2026-09-24 07:40:00", state: "ATTACHED" },
+      { id: 12, startTime: "2026-09-24 07:45:00", endTime: "2026-09-24 08:30:00", state: "ATTACHED" },
+    ];
+  };
+
+  it("plays the part the moment falls in from its start, even when that is the very start", async () => {
+    inParts();
+    mention.offsetSeconds = 900;
+    renderAt("/sales/meetings/7?tab=trackers");
+    expect(screen.getByText("player 11")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(screen.getByText("player 12 playing")).toBeInTheDocument();
+  });
+
+  it("seeks within the part already showing, by the second counted from that part's start", async () => {
+    inParts();
+    mention.offsetSeconds = 120;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    // Part 1 starts the call, so its second is the call's second, and the part is not switched.
+    expect(seekTo).toHaveBeenCalledExactlyOnceWith(120);
+    expect(screen.getByText("player 11")).toBeInTheDocument();
+  });
+
+  it("converts a second in the part showing into its own, when that part began later in the call", async () => {
+    inParts();
+    mention.offsetSeconds = 1000;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("tab", { name: /^Part 2/ }));
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    // Part 2 starts 15 minutes (900 s) into the call: 1000 s is 100 s into it.
+    expect(seekTo).toHaveBeenCalledExactlyOnceWith(100);
+  });
+
+  it("seeks the one default recording of a call that lists none, at the call's second", async () => {
+    state.trackersOn = true;
+    mention.offsetSeconds = 300;
+    renderAt("/sales/meetings/7?tab=trackers");
+    expect(screen.getByText("player default")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(seekTo).toHaveBeenCalledExactlyOnceWith(300);
+  });
+
+  it("does not seek for a moment between recordings", async () => {
+    inParts();
+    mention.offsetSeconds = 750;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(seekTo).not.toHaveBeenCalled();
+  });
+
+  it("does not start a part that was only picked", async () => {
+    inParts();
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("tab", { name: /^Part 2/ }));
+    expect(screen.getByText("player 12")).toBeInTheDocument();
+  });
+
+  it("says so, and leaves playback alone, for a moment between two recordings", async () => {
+    inParts();
+    mention.offsetSeconds = 750;
+    renderAt("/sales/meetings/7?tab=trackers");
+    await userEvent.click(screen.getByRole("tab", { name: /^Part 2/ }));
+    await userEvent.click(screen.getByRole("button", { name: "play mention" }));
+    expect(showError).toHaveBeenCalledWith("That moment is not in any recording of this call.");
+    expect(screen.getByText("player 12")).toBeInTheDocument();
+  });
+});
+
 describe("MeetingDetailPage parts", () => {
   it("shows no part choice for a call recorded in one go", () => {
     state.recordings = [part(11)];

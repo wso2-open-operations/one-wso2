@@ -19,7 +19,8 @@ import { Avatar, Box, Button, ButtonBase, Chip, Typography } from "@wso2/oxygen-
 import { AtSignIcon, ImageIcon } from "@wso2/oxygen-ui-icons-react";
 import { useAmplifyMe, useMyOwnPosts, usePointValues } from "../api/useAmplifyData";
 import { useAmplifyPeople } from "../api/useAmplifyPeople";
-import { initials } from "../util/mentions";
+import { initials, visibleText } from "../util/mentions";
+import { draftPreview, useOwnPostDraft, type OwnPostDraftSummary } from "../util/ownPostDraft";
 import { DEFAULT_OWN_POST_RULES, ownPostAwards, postsLeftThisWeek } from "../util/ownPosts";
 import WriteOwnPostDialog from "./WriteOwnPostDialog";
 import { AMPLIFY_RADIUS } from "../util/radius";
@@ -27,11 +28,20 @@ import { AMPLIFY_RADIUS } from "../util/radius";
 /** What the prompt box says, like LinkedIn's "Start a post". */
 export const OWN_POST_PROMPT = "What do you want to talk about?";
 
+/** The prompt box while a draft is kept: the draft's first words, or that it has photos only. */
+export function draftPrompt(draft: OwnPostDraftSummary): string {
+  const words = draftPreview(visibleText(draft.text));
+  const photos = draft.photos === 1 ? "1 photo" : `${draft.photos} photos`;
+  if (!words) return `Your draft: ${photos}`;
+  return draft.photos > 0 ? `${words} · ${photos}` : words;
+}
+
 /**
  * Celebrate's own-post starter, under the points tiles: "Write your own post about Choreo Labs" with the points a post
  * earns once Amplify has posted it (GET /point-values `OWN_POST`), then the caller's photo and a prompt box like
  * LinkedIn's "Start a post", with Photos and Tag colleagues beside the posts left this week. Every part opens the
- * Write a post dialog; when the weekly limit is used up the prompt says so and stays disabled.
+ * Write a post dialog; when the weekly limit is used up the prompt says so and stays disabled. While a draft is kept
+ * the prompt shows it, marked "Draft", so it isn't forgotten.
  */
 export default function OwnPostPanel() {
   const awards = ownPostAwards(usePointValues().data);
@@ -45,6 +55,7 @@ export default function OwnPostPanel() {
   const left = postsLeftThisWeek(rules);
   const usedUp = left === 0;
   const write = () => setOpen(true);
+  const draft = useOwnPostDraft();
 
   return (
     <Box
@@ -81,7 +92,7 @@ export default function OwnPostPanel() {
         <ButtonBase
           onClick={write}
           disabled={usedUp}
-          aria-label="Write a post"
+          aria-label={draft ? "Continue your draft" : "Write a post"}
           sx={{
             flex: 1,
             minWidth: 0,
@@ -100,7 +111,21 @@ export default function OwnPostPanel() {
             "&.Mui-disabled": { opacity: 0.6 },
           }}
         >
-          {usedUp ? "You've used this week's posts. Come back in a few days." : OWN_POST_PROMPT}
+          {usedUp ? (
+            "You've used this week's posts. Come back in a few days."
+          ) : draft ? (
+            <Box component="span" sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0, width: "100%" }}>
+              <Chip size="small" color="warning" label="Draft" sx={{ fontWeight: 700, flexShrink: 0 }} />
+              <Box
+                component="span"
+                sx={{ color: "text.primary", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+              >
+                {draftPrompt(draft)}
+              </Box>
+            </Box>
+          ) : (
+            OWN_POST_PROMPT
+          )}
         </ButtonBase>
       </Box>
 

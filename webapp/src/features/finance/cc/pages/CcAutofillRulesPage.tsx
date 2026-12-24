@@ -25,13 +25,18 @@ import { useState } from "react";
 import FinanceShell from "../../components/FinanceShell";
 import { CcTaggingRuleDeleteDialog } from "../CcTaggingRuleDeleteDialog";
 import { CcTaggingRuleDialog } from "../CcTaggingRuleDialog";
+import { CcTaggingRuleImportDialog } from "../CcTaggingRuleImportDialog";
 import { CcTaggingRules } from "../CcTaggingRules";
 import { type CcTaggingRule, ccHasAccess } from "../ccTypes";
 import { CcAutofillGuideCard, CcAutofillGuideDialog } from "../components/CcAutofillGuide";
 import { useCcTaggingRules, useCcUserInfo } from "../useCc";
 
-/** The dialog open over the list: adding a rule, editing one, or deleting one. */
-type OpenDialog = { kind: "add" } | { kind: "edit"; rule: CcTaggingRule } | { kind: "delete"; rule: CcTaggingRule };
+/** The dialog open over the list: adding a rule, editing one, deleting one, or importing a file of them. */
+type OpenDialog =
+  | { kind: "add" }
+  | { kind: "edit"; rule: CcTaggingRule }
+  | { kind: "delete"; rule: CcTaggingRule }
+  | { kind: "import"; file: File };
 
 /** Finance → Credit Card Expenses → Autofill Rules: the card holder's own rules. */
 export default function CcAutofillRulesPage() {
@@ -77,6 +82,7 @@ export default function CcAutofillRulesPage() {
             onEdit={(rule) => setDialog({ kind: "edit", rule })}
             onDelete={(rule) => setDialog({ kind: "delete", rule })}
             onHowItWorks={() => setGuideOpen(true)}
+            onImport={(file) => setDialog({ kind: "import", file })}
           />
           <CcAutofillGuideDialog
             open={guideOpen}
@@ -89,6 +95,7 @@ export default function CcAutofillRulesPage() {
       {dialog?.kind === "add" && <CcTaggingRuleDialog rule={null} onClose={close} />}
       {dialog?.kind === "edit" && <CcTaggingRuleDialog rule={dialog.rule} onClose={close} />}
       {dialog?.kind === "delete" && <CcTaggingRuleDeleteDialog rule={dialog.rule} onClose={close} />}
+      {dialog?.kind === "import" && <CcTaggingRuleImportDialog file={dialog.file} onClose={close} />}
     </FinanceShell>
   );
 }

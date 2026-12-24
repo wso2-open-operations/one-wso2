@@ -166,7 +166,7 @@ describe("Creating a component branch of a mono repo", () => {
     expect(url).toBe(umtServiceUrls.createHotfixBranch("42"));
     expect(body).toMatchObject({
       branchType: "ComponentBranch",
-      jiraId: "PRODUCTAPIM-1",
+      jiraId: "PRODUCTAPIM",
       productVersion: "4.2.0.full",
       isMonoRepo: true,
       componentDirPath: "components/identity",

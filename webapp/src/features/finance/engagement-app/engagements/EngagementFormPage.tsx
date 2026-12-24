@@ -14,25 +14,33 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState, type JSX, type ReactNode } from "react";
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router";
-import { Alert, Box, Button, Card, Checkbox, FormControlLabel, Skeleton, TextField, Typography } from "@wso2/oxygen-ui";
 import { describeError } from "@api/errors";
+import { HttpError } from "@api/http";
 import { useNotifications } from "@context/notifications/NotificationsContext";
+import { useUnsavedGuard } from "@hooks/useUnsavedGuard";
+import { Alert, Box, Button, Card, Checkbox, FormControlLabel, Skeleton, TextField, Typography } from "@wso2/oxygen-ui";
+import { CheckIcon } from "@wso2/oxygen-ui-icons-react";
+import { type JSX, type ReactNode, useState } from "react";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { eaError } from "../api/engagementHttp";
 import type { Engagement, EngagementTypeId } from "../api/engagementTypes";
-import { useCreateEngagement, useIdempotencyKey, useUpdateEngagement } from "../api/useEngagementMutations";
 import { useEngagement, useEngagementTypes, useOpportunities, useReferenceData } from "../api/useEngagementApi";
+import { useCreateEngagement, useIdempotencyKey, useUpdateEngagement } from "../api/useEngagementMutations";
 import { useEngagementAccess } from "../api/useEngagementUserInfo";
+import AllocationTypeLine from "../budgets/AllocationTypeLine";
 import EaDialog from "../components/EaDialog";
 import EaPage from "../components/EaPage";
 import { Failed } from "../components/ListCard";
 import { RequestStatusChip } from "../components/StatusChips";
 import { engagementPaths } from "../engagementPaths";
+import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 import { canApprove, canEditEngagement, canEditPending, isPaidType } from "../model/engagementAccess";
 import {
   changesOf,
   END_BEFORE_START,
+  type EngagementFormState,
   engagementCode,
+  type FormErrors,
   formOf,
   inputOf,
   isCustomerForm,
@@ -41,17 +49,9 @@ import {
   subRegionLocked,
   validateForm,
   withAccount,
-  type EngagementFormState,
-  type FormErrors,
 } from "../model/engagementForm";
 import { EVENT_NATURES, NATURES } from "../model/statuses";
-import { HttpError } from "@api/http";
-import { CheckIcon } from "@wso2/oxygen-ui-icons-react";
-import { eaError } from "../api/engagementHttp";
-import { useUnsavedGuard } from "../components/useUnsavedGuard";
-import AllocationTypeLine from "../budgets/AllocationTypeLine";
 import { AccountSearchField, CampaignField, FundingSourcesField, LabelWithLock, SelectField } from "./formFields";
-import { CAMPAIGN_NONE, isNoCampaign } from "../model/campaign";
 
 /** Create Customer Engagement, or Create Internal Engagement / Marketing Event. */
 export function CreateEngagementPage(): JSX.Element {

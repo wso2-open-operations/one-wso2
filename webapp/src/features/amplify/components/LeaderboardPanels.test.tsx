@@ -16,25 +16,23 @@
 
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { Leaderboard, TopBoard } from "../api/amplifyTypes";
+import type { TeamBoard, TopBoard } from "../api/amplifyTypes";
 import { TeamLeaderboardPanel, TopAmplifiersPanel } from "./LeaderboardPanels";
 
 vi.mock("./PersonLink", () => ({ default: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
 
-function board(): Leaderboard {
+function board(): TeamBoard {
   return {
-    topN: 3,
-    company: [],
-    me: { employeeId: "e1", points: 10, rank: 1, pointsToNextRank: 0, pointsToTopN: 0, inTopN: true },
-    myTeam: {
-      teamName: "Digital Engineering",
-      headcount: 2,
-      activeCount: 2,
-      entries: [
-        { employeeId: "e1", displayName: "Ada Lovelace", email: "ada@example.com", points: 10, teamRank: 1, companyRank: 1, houseName: "Oak", isMe: true },
-        { employeeId: "e2", displayName: "Grace Hopper", email: "grace@example.com", points: 5, teamRank: 2, companyRank: 2, houseName: null, isMe: false },
-      ],
-    },
+    period: "2026-12",
+    team: "Digital/Engineering/",
+    teamName: "Digital Engineering",
+    businessUnit: "Digital",
+    headcount: 2,
+    activeCount: 2,
+    entries: [
+      { employeeId: "e1", displayName: "Ada Lovelace", email: "ada@example.com", points: 10, teamRank: 1, houseName: "Oak", isMe: true },
+      { employeeId: "e2", displayName: "Grace Hopper", email: "grace@example.com", points: 5, teamRank: 2, houseName: null, isMe: false },
+    ],
     teamStatus: "OK",
   };
 }
@@ -46,6 +44,20 @@ describe("TeamLeaderboardPanel", () => {
     const rows = screen.getAllByRole("row");
     expect(within(rows[1]).getByText("Oak")).toBeTruthy();
     expect(within(rows[2]).getByText("—")).toBeTruthy();
+  });
+
+  it("is this month's board, titled with the team", () => {
+    render(<TeamLeaderboardPanel board={board()} people={new Map()} />);
+    expect(screen.getByRole("heading", { name: "Team leaderboard this month · Digital Engineering" })).toBeTruthy();
+  });
+
+  it("says when someone else's team can't be loaded, and when the caller has no team", () => {
+    const { rerender } = render(
+      <TeamLeaderboardPanel board={{ ...board(), teamStatus: "UNAVAILABLE", team: null, teamName: null, entries: [] }} people={new Map()} isMine={false} />,
+    );
+    expect(screen.getByText("This team's board isn't available right now. Try again later.")).toBeTruthy();
+    rerender(<TeamLeaderboardPanel board={{ ...board(), teamStatus: "NO_TEAM", team: null, teamName: null, entries: [] }} people={new Map()} />);
+    expect(screen.getByText("We couldn't find your team.")).toBeTruthy();
   });
 });
 
@@ -77,6 +89,18 @@ describe("TopAmplifiersPanel", () => {
   it("follows the API's minimum when it sends one", () => {
     render(<TopAmplifiersPanel board={topBoard(250)} people={new Map()} />);
     expect(screen.getByText("250")).toBeTruthy();
+  });
+
+  it("is titled the monthly leaderboard, with a help button, on the monthly scope", () => {
+    render(<TopAmplifiersPanel board={topBoard(null)} people={new Map()} />);
+    expect(screen.getByRole("heading", { name: "Monthly leaderboard · Top three amplifiers 🏆🎉" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "How the monthly leaderboard works" })).toBeTruthy();
+  });
+
+  it("has no monthly title or help on the all-time scope", () => {
+    render(<TopAmplifiersPanel board={{ ...topBoard(null), period: "ALL" }} people={new Map()} />);
+    expect(screen.getByRole("heading", { name: "Top three amplifiers 🏆🎉" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "How the monthly leaderboard works" })).toBeNull();
   });
 
   it("gives the time they reached their points on hover, only when the API sent it", () => {

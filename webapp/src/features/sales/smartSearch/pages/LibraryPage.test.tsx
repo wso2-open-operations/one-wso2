@@ -172,6 +172,7 @@ describe("when the backend is not set", () => {
     expect(screen.getByText("ONE_WSO2_SMART_SEARCH_BACKEND_URL")).toBeInTheDocument();
     expect(screen.getByText(/isn.t connected yet/)).toBeInTheDocument();
     expect(screen.queryByRole("search")).not.toBeInTheDocument();
+    expect(screen.queryByText(/flight deck/i)).not.toBeInTheDocument();
   });
 
   it("shows the notice even when the address carries a question", () => {
@@ -182,9 +183,35 @@ describe("when the backend is not set", () => {
 });
 
 describe("the start screen", () => {
+  it("is the plain Ask Sales page while Flight Deck is off: its header, no hero picture, no logo row", () => {
+    const { container } = renderAt("/sales/library");
+    expect(screen.getByRole("heading", { name: "Ask Sales" })).toBeInTheDocument();
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+    expect(screen.queryByText(/flight deck/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Flight Deck mark" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Choreo Labs" })).not.toBeInTheDocument();
+    expect(container.querySelector("header")).toBeNull();
+    expect(container.textContent).not.toMatch(/flight deck/i);
+  });
+
+  it("is called AI Wingman only while Flight Deck is on", () => {
+    const original = window.config;
+    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: { flightDeck: true } } as Window["config"];
+    try {
+      renderAt("/sales/library");
+      expect(screen.getByRole("heading", { name: "AI Wingman on standby" })).toBeInTheDocument();
+      expect(screen.getByText("Ask a question in plain language. AI Wingman finds the exact page, slide, sheet or video moment in Flight Deck content that answers it.")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "Choreo Labs" })).toBeInTheDocument();
+    } finally {
+      window.config = original;
+    }
+  });
+
   it("offers the search box, the privacy line and five topics", () => {
     renderAt("/sales/library");
-    expect(screen.getByRole("heading", { name: "AI Wingman on standby" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Ask Sales" })).toBeInTheDocument();
+    expect(screen.getByText("Ask a question in plain language. Ask Sales finds the exact page, slide, sheet or video moment in Pitstop content that answers it.")).toBeInTheDocument();
+    expect(screen.queryByText(/AI Wingman/)).not.toBeInTheDocument();
     expect(screen.getByRole("search")).toBeInTheDocument();
     expect(screen.getByText(/Searches Pitstop content only/)).toBeInTheDocument();
     for (const topic of ["Security", "Pricing", "Competitors", "Demos", "Onboarding"]) {
@@ -414,6 +441,38 @@ describe("the results", () => {
     // Any image at all would be injected, apart from the logo row at the top of the page.
     expect(Array.from(container.querySelectorAll("img")).filter((img) => !img.closest("header"))).toHaveLength(0);
     expect(container.querySelector("b")).toBeNull();
+  });
+});
+
+describe("the name of the search", () => {
+  const withFlightDeck = (on: boolean, run: () => void) => {
+    const original = window.config;
+    window.config = { ...(original ?? {}), ONE_WSO2_PREVIEW_FEATURES: on ? { flightDeck: true } : {} } as Window["config"];
+    try {
+      run();
+    } finally {
+      window.config = original;
+    }
+  };
+
+  it("is Ask Sales on the results page while Flight Deck is off", () => {
+    withFlightDeck(false, () => {
+      renderAt(RESULTS_PATH);
+      expect(screen.getByRole("heading", { name: "Ask Sales" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Back to Ask Sales" })).toBeInTheDocument();
+      expect(screen.getByRole("search", { name: "Search Ask Sales" })).toBeInTheDocument();
+      expect(screen.queryByText(/AI Wingman/)).not.toBeInTheDocument();
+    });
+  });
+
+  it("is AI Wingman on the results page while Flight Deck is on", () => {
+    withFlightDeck(true, () => {
+      renderAt(RESULTS_PATH);
+      expect(screen.getByRole("heading", { name: "AI Wingman" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Back to AI Wingman" })).toBeInTheDocument();
+      expect(screen.getByRole("search", { name: "Search AI Wingman" })).toBeInTheDocument();
+      expect(screen.queryByText(/Ask Sales/)).not.toBeInTheDocument();
+    });
   });
 });
 

@@ -38,12 +38,14 @@ const m = vi.hoisted(() => {
   const mutation = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, isError: false, error: null });
   return {
     state: {} as Record<string, unknown>,
+    canSync: true as boolean | undefined,
     run: {} as Record<string, unknown>,
     send: mutation(),
     refresh: mutation(),
   };
 });
 vi.mock("../api/useIsac", () => ({
+  useIsacCanSyncSalesforce: () => m.canSync,
   useIsacLeadSyncState: () => m.state,
   useIsacSyncRun: (runId: string | null) => (runId ? m.run : { data: undefined, isError: false }),
   useSendIsacLeadToSalesforce: () => m.send,
@@ -51,6 +53,7 @@ vi.mock("../api/useIsac", () => ({
 }));
 
 beforeEach(() => {
+  m.canSync = true;
   m.state = { data: SENDABLE, isError: false, isFetching: false, refetch: vi.fn() };
   m.run = { data: { status: "done", counts: { queued: 1 } }, isError: false };
   m.send.mutate = vi.fn((_id: number, opts?: { onSuccess?: (r: { run_id: string }) => void }) =>
@@ -99,5 +102,11 @@ describe("LeadSalesforceSync", () => {
     rerender(<LeadSalesforceSync leadId={7} />);
     expect(screen.queryByText("Sent. Salesforce will update shortly.")).not.toBeInTheDocument();
     expect(screen.getByText("Sync failed: FIELD_INTEGRITY")).toBeInTheDocument();
+  });
+
+  it("keeps Sync to Salesforce disabled for someone outside the marketing team", () => {
+    m.canSync = false;
+    render(<LeadSalesforceSync leadId={7} />);
+    expect(screen.getByRole("button", { name: "Sync to Salesforce" })).toBeDisabled();
   });
 });

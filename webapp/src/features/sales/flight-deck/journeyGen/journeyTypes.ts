@@ -17,7 +17,7 @@
 import { asText, isRecord, readBlocks, type JourneyBlock } from "./blockShapes";
 
 /** The key of a stage, as the backend stores it. */
-export type StageKey = "product" | "problems" | "icp" | "positioning" | "discovery" | "stories" | "plays" | "battlecards" | "pricing" | "certify";
+export type StageKey = "product" | "problems" | "icp" | "positioning" | "discovery" | "stories" | "battlecards" | "pricing" | "certify";
 
 /** One of the fixed stages of a journey. */
 export interface StageDef {
@@ -33,16 +33,15 @@ export interface StageDef {
 
 /** The fixed stages of every journey, in order. The key is what the backend stores. */
 export const STAGES: readonly StageDef[] = [
-  { key: "product", number: "1", title: "Product and platform", subtitle: "What it is" },
+  { key: "product", number: "1", title: "Product overview", subtitle: "What it is" },
   { key: "problems", number: "2", title: "Business problems and outcomes", subtitle: "Why care" },
   { key: "icp", number: "3", title: "ICP and buying signals", subtitle: "Who and when" },
   { key: "positioning", number: "4", title: "Positioning and messaging", subtitle: "What to say" },
   { key: "discovery", number: "5", title: "Discovery and role play", subtitle: "The conversation" },
   { key: "stories", number: "6", title: "Customer stories", subtitle: "The proof" },
-  { key: "plays", number: "7", title: "Sales plays", subtitle: "Create pipeline" },
-  { key: "battlecards", number: "8", title: "Battlecards", subtitle: "Differentiate" },
-  { key: "pricing", number: "9", title: "Pricing", subtitle: "Price a deal" },
-  { key: "certify", number: "10", title: "Get certified", subtitle: "Prove it" },
+  { key: "battlecards", number: "7", title: "Battlecards", subtitle: "Differentiate" },
+  { key: "pricing", number: "8", title: "Pricing", subtitle: "Price a deal" },
+  { key: "certify", number: "9", title: "Get certified", subtitle: "Prove it" },
 ];
 
 /** The most characters a section title may have. The server holds the same limit. */
@@ -80,17 +79,17 @@ export type SectionFormat = "text" | "cards-static" | "cards-flip" | "cards-filt
 
 /** The ways a section can be shown, as an admin picks them. The model only ever fills in the one chosen. */
 export const FORMATS: readonly { value: SectionFormat; label: string; hint: string }[] = [
-  { value: "text", label: "Text", hint: "A heading, short paragraphs and bullets." },
-  { value: "cards-static", label: "Cards", hint: "Several parallel things side by side." },
-  { value: "cards-flip", label: "Cards that flip", hint: "Tap a card to see more on its back." },
-  { value: "cards-filter", label: "Cards with a filter", hint: "Cards the reader can filter by tag." },
-  { value: "tabs", label: "Tabs", hint: "Two to five alternatives, one tab each." },
-  { value: "steps-deck", label: "Steps as slides", hint: "One slide at a time, Back and Next." },
-  { value: "steps-stepper", label: "Steps in a path", hint: "Numbered steps, one open at a time." },
-  { value: "accordion", label: "Reveal list", hint: "Tap a question to see its answer." },
-  { value: "table", label: "Table", hint: "Short texts in rows and columns." },
-  { value: "callout", label: "Callout", hint: "One short highlighted note." },
-  { value: "quiz", label: "Knowledge check", hint: "Questions with answers the reader can try." },
+  { value: "text", label: "Written text", hint: "A heading with short paragraphs and bullet points." },
+  { value: "cards-static", label: "Cards side by side", hint: "Several separate points, each in its own card, shown together." },
+  { value: "cards-flip", label: "Flip cards", hint: "Each card shows a short title. The reader clicks it to turn it over and read the details on the back." },
+  { value: "cards-filter", label: "Cards with tag buttons", hint: "Cards with tag buttons above them, so the reader can show only one group of cards." },
+  { value: "tabs", label: "Tabs to switch between options", hint: "Two to five options, each on its own tab. The reader clicks a tab to see it." },
+  { value: "steps-deck", label: "Step-by-step slides", hint: "One step per slide. The reader moves with the Back and Next buttons." },
+  { value: "steps-stepper", label: "Numbered steps", hint: "A numbered list of steps. The reader opens one step at a time." },
+  { value: "accordion", label: "Questions and answers", hint: "A list of questions. The reader clicks one to open its answer." },
+  { value: "table", label: "Table", hint: "Short texts in rows and columns, good for comparing things." },
+  { value: "callout", label: "Highlighted note", hint: "One short note in a highlighted box, for something the reader should not miss." },
+  { value: "quiz", label: "Quiz", hint: "Questions the reader can answer to check what they learned." },
 ];
 /** A section that has no AI text: it shows the contents the admin chose (Library contents and links), large, one after another. */
 export const MEDIA_FORMAT = { value: "media", label: "Contents only (no AI)", hint: "Videos, documents and links you choose, shown large one after another. The AI is not used." } as const satisfies { value: SectionFormat; label: string; hint: string };

@@ -18,8 +18,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@api/authBridge", () => ({ refreshAccessToken: vi.fn() }));
 
-import { RequestTimeoutError, authedGet, authedPost } from "./http";
 import { httpRetry } from "./errors";
+import { authedDelete, authedGet, authedPatch, authedPost, RequestTimeoutError } from "./http";
 
 const token = "opaque-token";
 
@@ -56,6 +56,18 @@ describe("authed helpers — timeoutMs", () => {
     const err = await authedPost("https://api.test/x", token, { a: 1 }, undefined, { timeoutMs: 20 }).catch(
       (e: unknown) => e,
     );
+    expect(err).toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("authedPatch gives up after timeoutMs with RequestTimeoutError", async () => {
+    const err = await authedPatch("https://api.test/x", token, { a: 1 }, undefined, { timeoutMs: 20 }).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(RequestTimeoutError);
+  });
+
+  it("authedDelete gives up after timeoutMs with RequestTimeoutError", async () => {
+    const err = await authedDelete("https://api.test/x", token, undefined, { timeoutMs: 20 }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(RequestTimeoutError);
   });
 

@@ -80,21 +80,21 @@ describe("LegalTextsPage", () => {
   it("says which placeholders a partner text may use, and who changed a text", () => {
     const ph = ["{CONTRACT_NAME}", "{PARTNER_NAME}", "{CONTRACT_DATE}"];
     expect(textHint("TERMS_ONPREM_PARTNER", "2026-10-24T10:00:00Z", "seed", ph)).toBe(
-      "{CONTRACT_NAME}, {PARTNER_NAME} and {CONTRACT_DATE} are filled in from the deal.",
+      "{CONTRACT_NAME}, {PARTNER_NAME} and {CONTRACT_DATE} are filled in from the deal. {PARTNER_NAME} is the company that signs: the bill-to, unless the AM names another.",
     );
     expect(textHint("TERMS_ONPREM_DIRECT", "2026-10-24T10:00:00Z", "seed", ph)).toBe("");
-    expect(textHint("TERMS_SAAS_DIRECT", "2026-10-24T10:00:00Z", "priya@wso2.com", ph)).toBe("Changed 24 Oct 2026 by priya@wso2.com");
+    expect(textHint("TERMS_SAAS_DIRECT", "2026-10-24T10:00:00Z", "legal.editor@example.com", ph)).toBe("Changed 24 Oct 2026 by legal.editor@example.com");
   });
 
   // D172: every change to a text or notice, with its wording before and after.
   it("lists each change in the Change Log, with the wording before and after", async () => {
     changes.data = [
       {
-        id: 7, area: "LEGAL_TEXT", item: "TERMS_ONPREM_DIRECT", action: "CHANGED", changedByEmail: "legal@wso2.com", changedAt: "2026-11-14T09:00:00Z",
+        id: 7, area: "LEGAL_TEXT", item: "TERMS_ONPREM_DIRECT", action: "CHANGED", changedByEmail: "legal@example.com", changedAt: "2026-11-14T09:00:00Z",
         before: { body: "<p>Old terms.</p>" }, after: { body: "<p>New terms.</p>" },
       },
       {
-        id: 6, area: "LEGAL_NOTICE", item: "4", action: "DELETED", changedByEmail: "legal@wso2.com", changedAt: "2026-11-13T09:00:00Z",
+        id: 6, area: "LEGAL_NOTICE", item: "4", action: "DELETED", changedByEmail: "legal@example.com", changedAt: "2026-11-13T09:00:00Z",
         before: { title: "Export control", body: "Export rules." }, after: null,
       },
     ];

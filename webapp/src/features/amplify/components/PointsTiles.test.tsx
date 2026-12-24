@@ -48,7 +48,7 @@ const coins = {
   blockPoints: 100,
   blockCoins: 10,
   schedule: "MONTHLY" as const,
-  heldPoints: 240,
+  heldPoints: 40,
   carryPoints: 0,
   pointsTowardNext: 40,
   coinsReceived: 120,
@@ -131,5 +131,46 @@ describe("PointsTiles", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(h.all.refetch).toHaveBeenCalled();
     expect(h.month.refetch).toHaveBeenCalled();
+  });
+
+  it("shows Coins ready, not 0 / 10, when the points fill whole blocks", () => {
+    const on = loaded("ALL", 10, 12);
+    h.all = {
+      ...on,
+      data: {
+        ...on.data!,
+        coins: { ...coins, walletsEnabled: true, blockPoints: 10, blockCoins: 1, heldPoints: 10, pointsTowardNext: 0 },
+      },
+    };
+    render(<PointsTiles />);
+    expect(tile("Next Coins").textContent).toContain("1 Coin ready");
+    expect(tile("Next Coins").textContent).toContain("Sent at the next conversion · 0 / 10 toward more");
+    expect(tile("Next Coins").textContent).not.toContain("more for");
+  });
+
+  it("shows this month against the target under the monthly rule", () => {
+    const on = loaded("ALL", 1240, 12);
+    const monthly = { rule: "MONTHLY_THRESHOLD" as const, thresholdPoints: 100, monthPoints: 60, conversionDay: 5, nextConversionOn: "2027-01-05" };
+    h.all = { ...on, data: { ...on.data!, coins: { ...coins, ...monthly } } };
+    const { unmount } = render(<PointsTiles />);
+    expect(tile("Coins this month").textContent).toContain("60 / 100 points");
+    expect(tile("Coins this month").textContent).toContain("40 more this month for Coins");
+    const bar = within(tile("Coins this month")).getByRole("progressbar", { name: "Progress to this month's Coins" });
+    expect(bar.getAttribute("aria-valuenow")).toBe("60");
+    expect(screen.queryByRole("region", { name: "Next Coins" })).toBeNull();
+    unmount();
+
+    h.all = { ...on, data: { ...on.data!, coins: { ...coins, ...monthly, monthPoints: 150 } } };
+    render(<PointsTiles />);
+    expect(tile("Coins this month").textContent).toContain("15 Coins so far");
+    expect(tile("Coins this month").textContent).toContain("This month's points become Coins on Jan 5");
+  });
+
+  it("counts the carry and says when ready Coins wait for wallets", () => {
+    const off = loaded("ALL", 240, 12);
+    h.all = { ...off, data: { ...off.data!, coins: { ...coins, heldPoints: 230, carryPoints: 10, pointsTowardNext: 40 } } };
+    render(<PointsTiles />);
+    expect(tile("Next Coins").textContent).toContain("20 Coins ready");
+    expect(tile("Next Coins").textContent).toContain("Sent once Coins go to wallets · 40 / 100 toward more");
   });
 });

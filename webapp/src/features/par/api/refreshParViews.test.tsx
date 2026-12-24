@@ -92,6 +92,9 @@ const QUOTA_VIEWS = [
 const CYCLE = 7;
 const OTHER_CYCLE = 8;
 const ANA = "ana@example.com";
+const CARA = "cara@example.com";
+// Admin View's Employee PAR Summary: one employee's PAR in every cycle, so keyed by address alone.
+const summaryOf = (who: string): QueryKey => ["par-admin-employee-summary", who];
 
 const cycleScoped = [
   ...REQUEST_VIEWS,
@@ -123,6 +126,8 @@ beforeEach(() => {
   for (const view of CYCLE_VIEWS) qc.setQueryData([view, "any"], {});
   qc.setQueryData(["leadership360-my-feedback", 3], {});
   for (const k of untouched) qc.setQueryData(k, {});
+  qc.setQueryData(summaryOf(ANA), []);
+  qc.setQueryData(summaryOf(CARA), []);
 });
 
 const sorted = (list: readonly string[]) => [...new Set(list)].sort();
@@ -183,6 +188,12 @@ describe("a change to PARs refreshes the employee's PAR and every screen's copy 
     expectOnlyThisCycle(parViews);
   });
 
+  it("including that employee's Employee PAR Summary, and no one else's", async () => {
+    await hook(() => useLeadRatingUpdate(CYCLE)).mutateAsync({ employeeEmail: ANA, parRatingId: 1, payload: {} });
+    expect(stale(summaryOf(ANA))).toBe(true);
+    expect(stale(summaryOf(CARA))).toBe(false);
+  });
+
   it("not yet when a bulk update asks to refresh once at the end, then for everyone it updated", async () => {
     await hook(() => useLeadRatingUpdate(CYCLE)).mutateAsync({
       employeeEmail: ANA,
@@ -211,6 +222,8 @@ describe("other changes", () => {
   it("a synced employee refreshes the cycle's PARs, their own, and who is in the cycle", async () => {
     await hook(() => useSyncEmployee(CYCLE)).mutateAsync(ANA);
     expectOnlyThisCycle([...PAR_VIEWS, ...PARTICIPANT_VIEWS, "par-rating"]);
+    expect(stale(summaryOf(ANA))).toBe(true);
+    expect(stale(summaryOf(CARA))).toBe(false);
   });
 
   it("new quota groups refresh the groups, each lead's quotas and the slots left", async () => {
@@ -227,6 +240,9 @@ describe("other changes", () => {
     const everyCycle = sorted([...PAR_VIEWS, ...PARTICIPANT_VIEWS, "par-rating"]);
     expect(sorted(staleViews(CYCLE))).toEqual(everyCycle);
     expect(sorted(staleViews(OTHER_CYCLE))).toEqual(everyCycle);
+    // Every summary shows the cycles' names, dates and status.
+    expect(stale(summaryOf(ANA))).toBe(true);
+    expect(stale(summaryOf(CARA))).toBe(true);
     for (const k of untouched) expect(stale(k)).toBe(false);
   });
 });

@@ -19,6 +19,7 @@ import { Box, Button, ButtonBase, Chip, Table, TableBody, TableCell, TableHead, 
 import { humanizeHttpError } from "@api/http";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import type { DashboardParticipation, GroupBoard, GroupSort, SortDir } from "../../api/amplifyTypes";
+import { saveFile } from "../../util/saveFile";
 import { useDashboardExport, useDashboardParticipation, useGroupBoard } from "../../api/useAmplifyDashboards";
 import AmplifyShell from "../../components/AmplifyShell";
 import { Bar, Block, BoardState, Empty } from "../../components/DashboardParts";
@@ -247,18 +248,6 @@ const EXPORT_PERIODS: { key: ExportPeriod; label: string }[] = [
   { key: "month", label: "Month" },
   { key: "year", label: "Year" },
 ];
-
-/** Saves a CSV blob under `name` through a temporary link. */
-function saveFile(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
 
 /**
  * Export: Day / Week / Month / Year pills (to today, UTC) or a from/to calendar, then a CSV of the raw rows

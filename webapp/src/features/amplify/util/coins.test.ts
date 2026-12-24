@@ -16,6 +16,13 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  isMonthlyRule,
+  monthCoins,
+  monthlyCoins,
+  monthlyRuleSentence,
+  ordinal,
+  coinsReady,
+  readyWhen,
   COINS_NOT_CONNECTED,
   WALLETS_ON_WHEN_CONNECTED,
   walletsStatusText,
@@ -178,5 +185,75 @@ describe("walletsStatusText", () => {
     expect(walletsStatusText(true, false)).toBe("On");
     expect(walletsStatusText(false, false)).toBe("Off");
     expect(walletsStatusText(null, false)).toBe("Checking…");
+  });
+});
+
+describe("coinsReady", () => {
+  const rate = { blockPoints: 10, blockCoins: 1 };
+  it("counts whole blocks in the held points and the carry", () => {
+    expect(coinsReady({ ...rate, heldPoints: 10, carryPoints: 0 })).toBe(1);
+    expect(coinsReady({ ...rate, heldPoints: 7, carryPoints: 5 })).toBe(1);
+    expect(coinsReady({ ...rate, heldPoints: 9, carryPoints: 0 })).toBe(0);
+  });
+  it("is 0 for points below zero (reversals) or a rate without a block", () => {
+    expect(coinsReady({ ...rate, heldPoints: -20, carryPoints: 0 })).toBe(0);
+    expect(coinsReady({ blockPoints: 0, blockCoins: 1, heldPoints: 50, carryPoints: 0 })).toBe(0);
+  });
+  it("says when the ready Coins are sent", () => {
+    expect(readyWhen(true)).toBe("Sent at the next conversion");
+    expect(readyWhen(false)).toBe("Sent once Coins go to wallets");
+  });
+});
+
+describe("the monthly rule", () => {
+  const base = {
+    walletsEnabled: true,
+    blockPoints: 100,
+    blockCoins: 10,
+    schedule: "MONTHLY" as const,
+    heldPoints: 0,
+    carryPoints: 0,
+    pointsTowardNext: 0,
+    coinsReceived: 0,
+    wallet: null,
+  };
+
+  it("converts all of a month's points at the rate, in whole cents", () => {
+    expect(monthCoins(150, 100, 10)).toBe(15);
+    expect(monthCoins(37, 1, 0.01)).toBe(0.37);
+    expect(monthCoins(100, 3, 1)).toBe(33.33);
+    expect(monthCoins(25, 10, 2.5)).toBe(6.25);
+    expect(monthCoins(0, 100, 10)).toBe(0);
+    expect(monthCoins(150, 0, 10)).toBe(0);
+  });
+
+  it("reads this month against the target, and is null for the older block rule", () => {
+    expect(monthlyCoins(base)).toBeNull();
+    expect(isMonthlyRule(base)).toBe(false);
+    const below = { ...base, rule: "MONTHLY_THRESHOLD" as const, thresholdPoints: 100, monthPoints: 60, conversionDay: 5, nextConversionOn: "2027-01-05", expiredPoints: 30 };
+    expect(isMonthlyRule(below)).toBe(true);
+    expect(monthlyCoins(below)).toEqual({
+      threshold: 100,
+      monthPoints: 60,
+      toGo: 40,
+      reached: false,
+      coins: 0,
+      convertsOn: "2027-01-05",
+      conversionDay: 5,
+      expiredPoints: 30,
+    });
+    const above = monthlyCoins({ ...below, monthPoints: 150 })!;
+    expect([above.reached, above.toGo, above.coins]).toEqual([true, 0, 15]);
+    expect(monthlyCoins({ ...below, monthPoints: -10 })!.monthPoints).toBe(0);
+  });
+
+  it("says the rule in plain words", () => {
+    expect(monthlyRuleSentence(100, 100, 10, 5)).toBe(
+      "Earn 100 points in a month and all of that month's points become Coins (100 points = 10 Coins) on the 5th " +
+        "of the next month. Points don't carry over to the next month.",
+    );
+    expect([ordinal(1), ordinal(2), ordinal(3), ordinal(4), ordinal(11), ordinal(12), ordinal(13), ordinal(21), ordinal(22), ordinal(28)]).toEqual(
+      ["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "28th"],
+    );
   });
 });

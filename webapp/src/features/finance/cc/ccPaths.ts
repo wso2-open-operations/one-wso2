@@ -35,4 +35,8 @@ export const ccPaths = {
   history: `${CC_PATH}/history`,
   autofillRules: `${CC_PATH}/autofill-rules`,
   admin: `${CC_PATH}/admin`,
+  /** The Admin tab for uploading bank statements. */
+  adminStatementUpload: `${CC_PATH}/admin/statement-upload`,
+  /** The Admin tab for mapping statement supplier text to supplier names. */
+  adminSupplierNames: `${CC_PATH}/admin/supplier-names`,
 } as const;

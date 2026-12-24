@@ -44,6 +44,8 @@ describe("ReachCard", () => {
     render(<ReachCard />);
     expect(screen.getByText("See how far your reposts travel")).toBeTruthy();
     expect(screen.getByText(/Optional: everything else works without it\./)).toBeTruthy();
+    // The consent says the counts are seen per post by dashboard users, not only in team totals.
+    expect(screen.getByText(/people with Amplify dashboard access see them for each of your posts and in team totals/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Allow reach on LinkedIn" }));
     expect(h.turnOn).toHaveBeenCalledTimes(1);
   });
@@ -52,6 +54,8 @@ describe("ReachCard", () => {
     h.reach = loaded("CONNECTED");
     render(<ReachCard />);
     expect(screen.getByText("Reach is on")).toBeTruthy();
+    expect(screen.getByText(/views, likes, comments and reshares of your reposts and own posts/)).toBeTruthy();
+    expect(screen.getByText(/for each of your posts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Turn off reach" }));
     expect(h.turnOff).toHaveBeenCalledTimes(1);
   });

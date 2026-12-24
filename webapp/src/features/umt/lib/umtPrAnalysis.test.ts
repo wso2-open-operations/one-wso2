@@ -19,15 +19,15 @@ import {
   isPrAnalyzeDisabled,
   isZipDisallowedForPath,
   jarNameError,
-  manualFileNameMatchesPath,
+  joinManualFilePath,
   manualFilePathError,
+  manualFileTargetDirectory,
   pluginsFileHasMatchingBundleInfo,
   prAnalysisStatusMessage,
   relativeJarPathError,
   sourceUrlFileNameError,
   umtSvnLocationRegex,
   UmtZipRejectedError,
-  zipTargetDirectory,
 } from "./umtPrAnalysis";
 
 describe("GITHUB_PR_REGEX", () => {
@@ -127,21 +127,32 @@ describe("prAnalysisStatusMessage", () => {
     });
   });
 
-  it("splits the failure reason into readable detail lines with error tone", () => {
-    const result = prAnalysisStatusMessage("FAILED", "Clone failed: Request timed out while cloning repo");
-    expect(result).toEqual({
-      lines: ["PR Analysis task was failed.", "Clone failed", "Request timed out while cloning repo"],
+  it("shows the whole failure reason as one line under the heading, with error tone", () => {
+    const error =
+      "Exception while asynchronously analyzing the pull request: Exception occurred while invoking the Update " +
+      "Creator API during PR analysis of the update: 1234. Error:Repository not found";
+    expect(prAnalysisStatusMessage("FAILED", error)).toEqual({
+      lines: ["PR Analysis task was failed.", error],
       tone: "error",
     });
   });
 
-  it("does not split a colon inside a URL", () => {
-    const result = prAnalysisStatusMessage("FAILED", "Build failed: see https://ci.example.com/job/1");
-    expect(result.lines).toContain("see https://ci.example.com/job/1");
+  // Any colon used to split the reason, which broke URLs with a port or a
+  // colon in the query. The reason is never split now.
+  it.each([
+    ["a URL with a port", "Build failed: see https://ci.example.com:8443/job/1"],
+    ["a URL with a colon in the query", "Build failed: see https://ci.example.com/job?time=10:30"],
+    ["a reason that is only a URL", "https://ci.example.com:8443/job/1"],
+    ["capitalised wrapped errors", "A: B: C"],
+    ["a lowercase error chain", "clone failed: exit status 128: fatal: repository not found"],
+    ["a timeout", "Clone failed: Request timed out while cloning repo"],
+    ["the reason's own line breaks", "Clone failed\nfatal: repository not found"],
+  ])("keeps %s in the one line", (_, error) => {
+    expect(prAnalysisStatusMessage("FAILED", `  ${error} `).lines).toEqual(["PR Analysis task was failed.", error]);
   });
 
   it("shows only the failure line when there is no reason", () => {
-    for (const error of [null, undefined, ""]) {
+    for (const error of [null, undefined, "", "   "]) {
       expect(prAnalysisStatusMessage("FAILED", error)).toEqual({
         lines: ["PR Analysis task was failed."],
         tone: "error",
@@ -186,68 +197,64 @@ describe("isZipDisallowedForPath", () => {
   });
 });
 
-describe("manualFileNameMatchesPath", () => {
-  it("requires the file name to match the path's last segment", () => {
-    expect(manualFileNameMatchesPath("bundle.jar", "/repository/components/plugins/bundle.jar")).toBe(true);
-    expect(manualFileNameMatchesPath("other.jar", "/repository/components/plugins/bundle.jar")).toBe(false);
-  });
-
-  it("allows any file name when the path has no segments", () => {
-    expect(manualFileNameMatchesPath("bundle.jar", "")).toBe(true);
-  });
-
-  it("always allows zip files, regardless of the path's last segment", () => {
-    // A zip is a container unpacked client-side; the archive's own name has
-    // nothing to do with `relativePath`, which for a zip is the directory
-    // its entries extract into. Forcing the archive's name to appear as the
-    // path's last segment is what turned it into a stored directory segment.
-    expect(manualFileNameMatchesPath("patch.zip", "repository/components/dropins")).toBe(true);
-    expect(manualFileNameMatchesPath("patch.zip", "repository/components/dropins/patch.zip")).toBe(true);
-    expect(manualFileNameMatchesPath("patch.zip", "repository/components/dropins/unrelated.jar")).toBe(true);
-    expect(manualFileNameMatchesPath("PATCH.ZIP", "repository/components/dropins")).toBe(true);
-    expect(manualFileNameMatchesPath("patch.zip", "")).toBe(true);
-  });
-});
-
-describe("zipTargetDirectory", () => {
-  it("strips the archive's own name off the end of the path", () => {
-    expect(zipTargetDirectory("repository/components/dropins/patch.zip", "patch.zip")).toBe(
-      "repository/components/dropins",
-    );
-  });
-
-  it("matches the archive name case-insensitively", () => {
-    expect(zipTargetDirectory("repository/components/dropins/PATCH.ZIP", "patch.zip")).toBe(
-      "repository/components/dropins",
-    );
-  });
-
+describe("manualFileTargetDirectory", () => {
   it("leaves a plain directory path alone", () => {
-    expect(zipTargetDirectory("repository/components/dropins", "patch.zip")).toBe(
+    expect(manualFileTargetDirectory("repository/components/dropins", "foo.jar")).toBe(
       "repository/components/dropins",
     );
   });
 
-  it("does not strip a different archive name that happens to be last", () => {
-    expect(zipTargetDirectory("repository/components/dropins/other.zip", "patch.zip")).toBe(
+  it("treats an empty path or '/' as the pack root", () => {
+    expect(manualFileTargetDirectory("", "docker-compose.yaml")).toBe("");
+    expect(manualFileTargetDirectory("  ", "docker-compose.yaml")).toBe("");
+    expect(manualFileTargetDirectory("/", "docker-compose.yaml")).toBe("");
+  });
+
+  it("strips the file's own name off the end of the path", () => {
+    expect(manualFileTargetDirectory("repository/components/dropins/foo.jar", "foo.jar")).toBe(
+      "repository/components/dropins",
+    );
+    expect(manualFileTargetDirectory("repository/components/dropins/patch.zip", "patch.zip")).toBe(
+      "repository/components/dropins",
+    );
+  });
+
+  it("treats a path that is only the file's name as the pack root", () => {
+    expect(manualFileTargetDirectory("docker-compose.yaml", "docker-compose.yaml")).toBe("");
+    expect(manualFileTargetDirectory("patch.zip", "patch.zip")).toBe("");
+  });
+
+  it("matches the file name case-insensitively", () => {
+    expect(manualFileTargetDirectory("repository/components/dropins/PATCH.ZIP", "patch.zip")).toBe(
+      "repository/components/dropins",
+    );
+  });
+
+  it("does not strip a different name that happens to be last", () => {
+    expect(manualFileTargetDirectory("repository/components/dropins/other.zip", "patch.zip")).toBe(
       "repository/components/dropins/other.zip",
     );
   });
 
   it("ignores trailing slashes", () => {
-    expect(zipTargetDirectory("repository/components/dropins/patch.zip/", "patch.zip")).toBe(
+    expect(manualFileTargetDirectory("repository/components/dropins/patch.zip/", "patch.zip")).toBe(
       "repository/components/dropins",
     );
-    expect(zipTargetDirectory("repository/components/dropins/", "patch.zip")).toBe(
+    expect(manualFileTargetDirectory("repository/components/dropins/", "patch.zip")).toBe(
       "repository/components/dropins",
     );
   });
+});
 
-  // Only a name preceded by a separator is treated as a stray archive segment.
-  // A bare "patch.zip" is left as-is: with no directory part there is nothing
-  // to distinguish "the archive name typed by habit" from a real target.
-  it("leaves a bare archive name untouched", () => {
-    expect(zipTargetDirectory("patch.zip", "patch.zip")).toBe("patch.zip");
+describe("joinManualFilePath", () => {
+  it("puts the file under its directory", () => {
+    expect(joinManualFilePath("repository/components/dropins", "foo.jar")).toBe(
+      "repository/components/dropins/foo.jar",
+    );
+  });
+
+  it("gives the bare file name at the pack root", () => {
+    expect(joinManualFilePath("", "docker-compose.yaml")).toBe("docker-compose.yaml");
   });
 });
 

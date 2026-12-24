@@ -37,6 +37,7 @@ import { useCurrentUserId } from "@features/security/grc/modules/audit/hooks/use
 import { useAuditPrivileges } from "@features/security/grc/modules/audit/hooks/useAuditPrivileges";
 import { AuditPrivilege } from "@features/security/grc/modules/audit/privileges";
 import { formatTimestamp } from "@features/security/grc/modules/audit/utils/format";
+import { dropRejectionCommentCopies } from "@features/security/grc/modules/audit/utils/timelineDedupe";
 import { readDetails } from "@features/security/grc/modules/audit/utils/trailDetails";
 
 /** One row of the thread: a typed comment, or a rejection reason from the trail. */
@@ -51,9 +52,15 @@ interface ThreadItem {
   /** Present only for typed comments (deletable). */
   commentId?: number;
   createdBy?: string;
+  /** Login of the author, for rejection-copy matching (set on rejections too). */
+  authorId?: string;
 }
 
-/** Rejection reasons are recorded on the audit trail, not as comments — see ControlService.UpdateStatus. */
+/**
+ * A rejection reason from the audit trail. The backend also saves the reason as
+ * a comment; {@link dropRejectionCommentCopies} removes that copy so only this
+ * row (which carries the status chip) is shown.
+ */
 function rejectionToItem(e: TrailEntry): ThreadItem | null {
   if (e.action !== "REJECTED") return null;
   const d = readDetails(e.details);
@@ -66,6 +73,7 @@ function rejectionToItem(e: TrailEntry): ThreadItem | null {
     author: e.createdByName || e.createdBy || "Unknown",
     content,
     isInternal: false,
+    authorId: e.createdBy,
     rejectionLabel: to.endsWith("NEED_CLARIFICATION") ? "Clarification requested" : "Sent back for changes",
   };
 }
@@ -130,33 +138,45 @@ export default function CommentsSection({
       isInternal: c.isInternal,
       commentId: c.id,
       createdBy: c.createdBy,
+      authorId: c.createdBy,
     }));
     for (const e of trail.data?.items ?? []) {
       const r = rejectionToItem(e);
       if (r) out.push(r);
     }
     // Oldest first, matching the existing comment order and the History tab.
-    return out.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+    return dropRejectionCommentCopies(
+      out.map((i) => ({ ...i, tone: i.rejectionLabel ? "rejected" : "comment", body: i.content })),
+    ).sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
   }, [comments.data, trail.data]);
 
   return (
     <Box>
-      {trail.isError && !comments.isLoading && !comments.isError && (
+      {trail.isError && !comments.isLoading && !(comments.isError && comments.data === undefined) && (
         <Alert severity="warning" sx={{ mb: 1.5, fontSize: "0.8rem" }}>
           {trail.data === undefined
             ? "Couldn't load rejection reasons. Only regular comments are shown."
             : "Couldn't refresh rejection reasons. The latest one may be missing."}
         </Alert>
       )}
-      {trailTruncated && !comments.isLoading && !comments.isError && (
+      {trailTruncated && !comments.isLoading && !(comments.isError && comments.data === undefined) && (
         <Alert severity="info" sx={{ mb: 1.5, fontSize: "0.8rem" }}>
           Only the most recent {trail.data?.items.length} history entries were checked, so older rejection
           reasons may not appear here. See the History tab for the full record.
         </Alert>
       )}
+      {comments.isError && comments.data !== undefined && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 1.5, fontSize: "0.8rem" }}
+          action={<Button color="inherit" size="small" onClick={() => void comments.refetch()}>Retry</Button>}
+        >
+          Couldn't refresh comments. The latest one may be missing.
+        </Alert>
+      )}
       {comments.isLoading ? (
         <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 1, mb: 2 }} />
-      ) : comments.isError ? (
+      ) : comments.isError && comments.data === undefined ? (
         <Typography variant="body2" color="error" sx={{ mb: 2 }}>Failed to load comments.</Typography>
       ) : items.length === 0 ? (
         <Box sx={{ py: 2, textAlign: "center", mb: 1 }}>

@@ -19,8 +19,8 @@ import { Link as RouterLink } from "react-router";
 import { Box, LinearProgress, Link, Skeleton, Typography } from "@wso2/oxygen-ui";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useMyPoints } from "../api/useAmplifyData";
-import { WALLETS_OFF_NOTE, coinNum, coinsText, progressFraction } from "../util/coins";
-import { num } from "../util/dashboardFormat";
+import { WALLETS_OFF_NOTE, coinNum, coinsReady, coinsText, monthlyCoins, progressFraction, readyWhen } from "../util/coins";
+import { num, utcDayShort } from "../util/dashboardFormat";
 import { CoinMark, warmSurfaceSx } from "./AmplifyTone";
 import { SectionLabel } from "./DashboardParts";
 import { AMPLIFY_RADIUS } from "../util/radius";
@@ -131,6 +131,10 @@ export default function PointsTiles({ historyTo }: { historyTo?: string }) {
   const { coins } = all.data;
   const rank = month.data.standing.rank;
   const toGo = Math.max(0, coins.blockPoints - coins.pointsTowardNext);
+  // Points that fill whole blocks are Coins waiting for the conversion, not "0 / 10".
+  const ready = coinsReady(coins);
+  // The monthly rule (amplify-api V043): this month's points against the threshold; an older Backend has blocks.
+  const monthly = monthlyCoins(coins);
   return (
     <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: TILE_COLUMNS, mb: 3 }}>
       <Tile
@@ -149,35 +153,77 @@ export default function PointsTiles({ historyTo }: { historyTo?: string }) {
         value={<BigNumber value={coinNum(coins.coinsReceived)} icon={<CoinMark size={24} />} />}
         detail={coins.walletsEnabled ? "In your WSO2 Coins wallet" : WALLETS_OFF_NOTE}
       />
-      <Tile
-        label="Next Coins"
-        value={
-          <Typography component="p" sx={{ fontWeight: 700, mt: 1 }}>
-            {num(coins.pointsTowardNext)} / {num(coins.blockPoints)} points
-          </Typography>
-        }
-        detail={
-          <>
-            {num(toGo)} more for {coinsText(coins.blockCoins)}
-            {historyTo && (
-              <>
-                {" · "}
-                <Link component={RouterLink} to={historyTo} color="primary">
-                  History
-                </Link>
-              </>
-            )}
-          </>
-        }
-      >
-        <LinearProgress
-          variant="determinate"
-          color="warning"
-          value={Math.round(progressFraction(coins.pointsTowardNext, coins.blockPoints) * 100)}
-          aria-label="Progress to your next Coins"
-          sx={{ mt: 1, height: 8, borderRadius: 2 }}
-        />
-      </Tile>
+      {monthly ? (
+        <Tile
+          label="Coins this month"
+          value={
+            <Typography component="p" sx={{ fontWeight: 700, mt: 1 }}>
+              {monthly.reached
+                ? `${coinsText(monthly.coins)} so far`
+                : `${num(monthly.monthPoints)} / ${num(monthly.threshold)} points`}
+            </Typography>
+          }
+          detail={
+            <>
+              {monthly.reached
+                ? monthly.convertsOn
+                  ? `This month's points become Coins on ${utcDayShort(monthly.convertsOn)}`
+                  : "This month's points become Coins early next month"
+                : `${num(monthly.toGo)} more this month for Coins`}
+              {historyTo && (
+                <>
+                  {" · "}
+                  <Link component={RouterLink} to={historyTo} color="primary">
+                    History
+                  </Link>
+                </>
+              )}
+            </>
+          }
+        >
+          <LinearProgress
+            variant="determinate"
+            color="warning"
+            value={Math.round(progressFraction(monthly.monthPoints, monthly.threshold) * 100)}
+            aria-label="Progress to this month's Coins"
+            sx={{ mt: 1, height: 8, borderRadius: 2 }}
+          />
+        </Tile>
+      ) : (
+        <Tile
+          label="Next Coins"
+          value={
+            <Typography component="p" sx={{ fontWeight: 700, mt: 1 }}>
+              {ready > 0
+                ? `${coinsText(ready)} ready`
+                : `${num(coins.pointsTowardNext)} / ${num(coins.blockPoints)} points`}
+            </Typography>
+          }
+          detail={
+            <>
+              {ready > 0
+                ? `${readyWhen(coins.walletsEnabled)} · ${num(coins.pointsTowardNext)} / ${num(coins.blockPoints)} toward more`
+                : `${num(toGo)} more for ${coinsText(coins.blockCoins)}`}
+              {historyTo && (
+                <>
+                  {" · "}
+                  <Link component={RouterLink} to={historyTo} color="primary">
+                    History
+                  </Link>
+                </>
+              )}
+            </>
+          }
+        >
+          <LinearProgress
+            variant="determinate"
+            color="warning"
+            value={Math.round(progressFraction(coins.pointsTowardNext, coins.blockPoints) * 100)}
+            aria-label="Progress to your next Coins"
+            sx={{ mt: 1, height: 8, borderRadius: 2 }}
+          />
+        </Tile>
+      )}
     </Box>
   );
 }

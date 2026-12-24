@@ -31,6 +31,7 @@ import { pagePathFrom, flightDeckPagePath, SALES_FLIGHT_DECK_JOURNEYS_PATH, SALE
 import { isVideo } from "../util/contentLook";
 import { sceneOfValue } from "../util/contentPicture";
 import { findRoute } from "../util/routeTree";
+import PreviewBadge from "@components/preview-badge/PreviewBadge";
 
 // The Flight Deck design's cards: a dark navy panel, 22px corners, a thin border and a soft shadow.
 const CARD_SHADOW = "var(--fd-shadow)";
@@ -136,7 +137,7 @@ function JourneyCard() {
       <Eyebrow>Learn the pitch</Eyebrow>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>One path for each product, from what it is to getting certified.</Typography>
       <Box sx={{ mt: "auto", minWidth: 0 }}>
-        <Typography component="h3" sx={TITLE_SX}>Sales journey</Typography>
+        <Typography component="h3" sx={TITLE_SX}>Sales journey<PreviewBadge feature="aiSalesJourney" /></Typography>
         <Button component={Link} to={SALES_FLIGHT_DECK_JOURNEYS_PATH} size="small" endIcon={<ArrowRightIcon size={14} />} sx={{ color: HUD_LINK, px: 0 }}>Open the journeys</Button>
       </Box>
     </Frame>

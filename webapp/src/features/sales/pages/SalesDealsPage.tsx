@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Alert, Box, Chip } from "@wso2/oxygen-ui";
 import SalesShell from "../components/SalesShell";
@@ -27,6 +27,7 @@ import { isEchoBackendConfigured, useDeals, useMeddpiccGates } from "../meddpicc
 import type { DealSummary } from "../meddpicc/types";
 import { SALES_REGIONS } from "../meddpicc/util/salesRegions";
 import { filterDealsBy, parseDealShow, type DealShow } from "../dashboard/util/overviewDeals";
+import { useNextStepsSummaries } from "../nextSteps/api/useNextSteps";
 
 const SHOW_LABELS: Record<DealShow, string> = {
   attention: "Deals that need attention",
@@ -92,6 +93,10 @@ function SalesDealsContent() {
   });
   // The slice is worked out in the browser, with the same counting as the Overview number.
   const deals = filterDealsBy(dealsQuery.data?.items ?? [], show, new Date());
+  // Asked for every deal the list holds, not just the shown slice, so switching the slice is a
+  // cache hit. Nothing is asked while Next Steps is off.
+  const listedIds = useMemo(() => (dealsQuery.data?.items ?? []).map((d) => d.opportunityId), [dealsQuery.data]);
+  const nextSteps = useNextStepsSummaries(listedIds);
 
   // Adjusted during render rather than in an effect, as MeetingFilters does.
   const [owners, setOwners] = useState<OwnerOption[]>([]);
@@ -142,8 +147,15 @@ function SalesDealsContent() {
           </Alert>
         )}
 
+        {nextSteps.isError && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Next steps didn&apos;t load for some opportunities.
+          </Alert>
+        )}
+
         <DealsTable
           deals={deals}
+          nextSteps={nextSteps.byId}
           loading={dealsQuery.isLoading || dealsQuery.isFetching}
           onOpenDeal={(id, letter) => void navigate(dealPath(id, letter))}
           onOpenCall={(meetingId) => void navigate(meetingPath(meetingId, { tab: "meddpicc" }))}

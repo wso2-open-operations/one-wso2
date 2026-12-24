@@ -19,7 +19,8 @@ import { Box, DataGrid, Dialog, DialogContent, DialogTitle, Divider, IconButton,
 import { SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useParAllRatings } from "../api/useParAdmin";
-import { ParGridToolbar } from "./parGridToolbar";
+import { employeeChipLabel } from "../util/parLabels";
+import { ParGridToolbarWithExport } from "./parGridToolbar";
 import ParStatusChip from "./ParStatusChip";
 import type { ParCycle, ParRating } from "../api/types";
 
@@ -43,9 +44,6 @@ export default function ParViewReportsDialog({
   const columns: DataGrid.GridColDef<ParRating>[] = [
     { field: "parEmployeeEmail", headerName: "Employee Email", flex: 1.2 },
     { field: "parEmployeeName", headerName: "Employee Name", flex: 1.2 },
-    // Hidden by default (columnVisibilityModel below) — same as source's
-    // Report.tsx, which shows these only once toggled on via its column
-    // selector rather than in the default view.
     { field: "parCompany", headerName: "Company", flex: 0.8 },
     { field: "parLocation", headerName: "Location", flex: 0.8 },
     { field: "parBusinessUnit", headerName: "Business Unit", flex: 1 },
@@ -63,6 +61,9 @@ export default function ParViewReportsDialog({
       field: "parSpecialRating",
       headerName: "Top 5%/20% Rating",
       flex: 0.9,
+      // The downloaded CSV says what the chip says: "Top 5%", "Top 20%" or "Not Assigned" (also for no value),
+      // not the stored code (TOP5P).
+      valueFormatter: (value?: string) => employeeChipLabel(value || "NOT_ASSIGNED").label,
       renderCell: (params) => <ParStatusChip content={params.row.parSpecialRating ?? ""} />,
     },
     {
@@ -126,11 +127,16 @@ export default function ParViewReportsDialog({
               rowHeight={52}
               disableRowSelectionOnClick
               showToolbar
-              slots={{ toolbar: ParGridToolbar }}
+              slots={{ toolbar: ParGridToolbarWithExport }}
+              slotProps={{ toolbar: { csvOptions: { fileName: `PAR reports - ${cycle.parCycleName}` } } }}
               sx={{ border: "none" }}
               initialState={{
                 pagination: { paginationModel: { pageSize: 25 } },
-                columns: { columnVisibilityModel: { parCompany: false, parLocation: false } },
+                // Hidden until turned on with Columns; the download has only the columns showing.
+                // The report data carries no employee name yet, so that column is empty when shown.
+                columns: {
+                  columnVisibilityModel: { parEmployeeName: false, parCompany: false, parLocation: false, parLeadEmail: false },
+                },
               }}
               pageSizeOptions={[25, 50, 100]}
             />

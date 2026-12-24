@@ -141,6 +141,56 @@ describe("LegalStep", () => {
     expect(screen.queryByText("Additional capacity")).toBeNull();
   });
 
+  // D207: the agreement names the company that signs, as section 07 does.
+  it.each([
+    {
+      when: "the bill-to signs",
+      values: { billTo: { ...emptyDraftForm().billTo, companyName: "Acme Reseller Holdings Ltd" } },
+      name: "Acme Reseller Holdings Ltd",
+      source: "The bill-to legal entity, from Commercials",
+    },
+    {
+      when: "the AM named a signing party",
+      values: {
+        billTo: { ...emptyDraftForm().billTo, companyName: "Acme Reseller Holdings Ltd" },
+        signatorySameAsBillTo: false,
+        signatoryName: " Example Marketplace LLC ",
+      },
+      name: "Example Marketplace LLC",
+      source: "The signing party, from Commercials",
+    },
+    { when: "the bill-to has no legal entity yet", values: {}, name: "Acme Reseller", source: "From Salesforce, until the bill-to has a legal entity" },
+  ])("names the signing company in the agreement when $when", ({ values, name, source }) => {
+    render(
+      <Harness
+        values={{
+          dealType: "PARTNER",
+          partner: { id: "001P", name: "Acme Reseller", role: "Value Added Reseller", billingAddress: null },
+          partnerContractName: "Value Added Reseller",
+          partnerContractDate: "2024-03-12",
+          ...values,
+        }}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "On-premises products" })).toHaveTextContent(`with ${name} dated`);
+    expect(screen.getByText("Named in the agreement")).toBeInTheDocument();
+    expect(screen.getByText(source)).toBeInTheDocument();
+  });
+
+  it("doesn't credit Salesforce when no company is named yet", () => {
+    render(
+      <Harness
+        values={{
+          dealType: "PARTNER",
+          partner: { id: "001P", name: "", role: "Value Added Reseller", billingAddress: null },
+          partnerContractName: "Value Added Reseller",
+        }}
+      />,
+    );
+    expect(screen.getByText("Choose the bill-to legal entity in Commercials")).toBeInTheDocument();
+    expect(screen.queryByText("From Salesforce, until the bill-to has a legal entity")).toBeNull();
+  });
+
   it("asks the AM for the agreement, from the three, with no partner role to hint", async () => {
     render(<Harness values={{ dealType: "PARTNER", partner: { id: "001P", name: "Acme", role: null, billingAddress: null } }} />);
     const agreement = screen.getByRole("combobox", { name: "Partner agreement" });

@@ -242,11 +242,6 @@ export interface UmtPrAnalysisStatusMessage {
   tone: "error" | "success" | "primary";
 }
 
-// The failure reason is split on a colon not immediately followed by
-// "//" (so it doesn't break URLs), or right before the phrase
-// "Request timed out".
-const PR_ANALYSIS_FAILURE_DETAIL_SPLIT = /(?::(?!\/\/)\s*)|(?=Request timed out)/g;
-
 export function prAnalysisStatusMessage(
   status: string | null | undefined,
   error?: string | null,
@@ -261,11 +256,9 @@ export function prAnalysisStatusMessage(
     return { lines: ["PR Analysis was successfully completed."], tone: "success" };
   }
   if (isUmtPrAnalysisFailed(status)) {
-    const detail = (error ?? "")
-      .split(PR_ANALYSIS_FAILURE_DETAIL_SPLIT)
-      .map((part) => part.trim())
-      .filter((part) => part.length > 0);
-    return { lines: ["PR Analysis task was failed.", ...detail], tone: "error" };
+    // The whole failure reason goes on one line under the heading.
+    const detail = (error ?? "").trim();
+    return { lines: ["PR Analysis task was failed.", ...(detail ? [detail] : [])], tone: "error" };
   }
   return { lines: ["Add PR information to analyze."], tone: "primary" };
 }
@@ -299,33 +292,17 @@ export function isZipDisallowedForPath(fileName: string, relativePath: string): 
   return fileName.toLowerCase().endsWith(".zip") && relativePath.includes("/plugins/");
 }
 
-// `relativePath` is the DIRECTORY an archive's entries unpack into. Users type
-// the archive's own name at the end of it because both this port and the legacy
-// React app rejected a zip otherwise (manualFileNameMatchesPath compared the
-// path's last segment against the archive name), so drop it rather than
-// creating a literal `.zip` directory segment inside the product pack. The
-// Java tool never had this problem — there the user types the directory and the
-// server unpacks.
-export function zipTargetDirectory(path: string, zipName: string): string {
-  const trimmed = path.replace(/\/+$/, "");
-  return trimmed.toLowerCase().endsWith(`/${zipName.toLowerCase()}`)
-    ? trimmed.slice(0, -(zipName.length + 1))
-    : trimmed;
+// Drops the file's own name if the path already ends with it.
+export function manualFileTargetDirectory(path: string, fileName: string): string {
+  const trimmed = path.trim().replace(/\/+$/, "");
+  const lowerPath = trimmed.toLowerCase();
+  const lowerName = fileName.toLowerCase();
+  if (lowerPath === lowerName) return "";
+  return lowerPath.endsWith(`/${lowerName}`) ? trimmed.slice(0, -(fileName.length + 1)) : trimmed;
 }
 
-export function manualFileNameMatchesPath(fileName: string, relativePath: string): boolean {
-  // A zip is a container that gets unpacked client-side — its entries, not
-  // the archive itself, are what land in the pack — so the archive's own
-  // name is never the target file name and has nothing to do with
-  // `relativePath`, which for a zip is purely the directory its entries
-  // extract into. Applying this check to zips is what forced users to type
-  // the archive's own name onto the end of the path (the only way to pass
-  // the check), which `addZipEntries` then reused as-is for both the upload
-  // target and the row prefix — turning the zip's own name into a literal
-  // directory segment in the stored path.
-  if (fileName.toLowerCase().endsWith(".zip")) return true;
-  const expectedFileName = relativePath.split("/").filter(Boolean).pop();
-  return !expectedFileName || expectedFileName === fileName;
+export function joinManualFilePath(directory: string, fileName: string): string {
+  return directory ? `${directory}/${fileName}` : fileName;
 }
 
 // Uses relativePath.includes(...), not a stricter directoryPath ===

@@ -14,16 +14,37 @@
 // specific language governing permissions and limitations
 
 import { useState } from "react";
-import { Box, Link, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
+import {
+  Box,
+  Link,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from "@wso2/oxygen-ui";
 import { useSearchParams } from "react-router";
 import type { DashboardCampaigns } from "../../api/amplifyTypes";
 import { useDashboardCampaigns } from "../../api/useAmplifyDashboards";
 import type { PersonRef } from "../../api/usePersonLookup";
 import AmplifyShell from "../../components/AmplifyShell";
 import { Block, BoardState, Empty, StatCard } from "../../components/DashboardParts";
+import FilterChips from "@features/amplify/components/FilterChips";
 import RepostGrid from "../../components/RepostGrid";
-import { commentedReposts, compactNum, num, plainReposts, reachNote, updatedStamp } from "../../util/dashboardFormat";
+import {
+  commentedReposts,
+  compactNum,
+  hasPostCounts,
+  num,
+  plainReposts,
+  reachNote,
+  updatedStamp,
+} from "../../util/dashboardFormat";
 import CampaignDetailDialog from "./CampaignDetailDialog";
+import { OWN_POSTS_WINDOWS, OwnPostsView, ownPostsWindowOf, type OwnPostsWindow } from "./OwnPostsBoard";
 import PersonDetailDialog from "./PersonDetailDialog";
 import { isAmplifyPhase3Enabled } from "../../util/phase3";
 
@@ -31,12 +52,26 @@ import { isAmplifyPhase3Enabled } from "../../util/phase3";
 export function MonthTiles({ data }: { data: DashboardCampaigns }) {
   const m = data.monthTotals;
   if (!m) return null;
+  const own = hasPostCounts(m.reach) ? m.reach : null;
   return (
-    <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(4, 1fr)" } }}>
+    <Box
+      sx={{
+        display: "grid",
+        gap: 2,
+        gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: own ? "repeat(5, 1fr)" : "repeat(4, 1fr)" },
+      }}
+    >
       <StatCard label="Reposts" value={num(m.reposts)} detail="This month" />
       <StatCard label="Reactions" value={num(m.reactions)} detail="On Choreo Labs posts, by employees" />
       <StatCard label="Comments" value={num(m.comments)} detail="On Choreo Labs posts, by employees" />
       <StatCard label="Reach" value={compactNum(m.reach.impressions)} detail="Impressions on employee reposts" />
+      {own && (
+        <StatCard
+          label="On employees' posts"
+          value={`${num(own.reactions)} reactions`}
+          detail={`${num(own.comments)} comments · ${num(own.reshares)} reshares on employees' LinkedIn posts (approx., Reach-connected only)`}
+        />
+      )}
     </Box>
   );
 }
@@ -47,6 +82,7 @@ export function MonthTiles({ data }: { data: DashboardCampaigns }) {
  */
 export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; onSelect: (campaignId: string) => void }) {
   if (!data.campaigns.some((c) => c.reactions !== undefined || c.comments !== undefined || c.reach)) return null;
+  const own = data.campaigns.some((c) => hasPostCounts(c.reach));
   return (
     <Block title="Reactions, comments and reach per post">
       <Box sx={{ overflowX: "auto" }}>
@@ -58,6 +94,13 @@ export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; 
               <TableCell align="right">Reactions</TableCell>
               <TableCell align="right">Comments</TableCell>
               <TableCell align="right">Reach</TableCell>
+              {own && (
+                <>
+                  <TableCell align="right">Reactions on reposts</TableCell>
+                  <TableCell align="right">Comments on reposts</TableCell>
+                  <TableCell align="right">Reshares of reposts</TableCell>
+                </>
+              )}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -72,6 +115,13 @@ export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; 
                 <TableCell align="right">{num(c.reactions)}</TableCell>
                 <TableCell align="right">{num(c.comments)}</TableCell>
                 <TableCell align="right">{c.reach ? compactNum(c.reach.impressions) : "—"}</TableCell>
+                {own && (
+                  <>
+                    <TableCell align="right">{hasPostCounts(c.reach) ? num(c.reach.reactions) : "—"}</TableCell>
+                    <TableCell align="right">{hasPostCounts(c.reach) ? num(c.reach.comments) : "—"}</TableCell>
+                    <TableCell align="right">{hasPostCounts(c.reach) ? num(c.reach.reshares) : "—"}</TableCell>
+                  </>
+                )}
               </TableRow>
             ))}
           </TableBody>
@@ -79,6 +129,8 @@ export function EngagementTable({ data, onSelect }: { data: DashboardCampaigns; 
       </Box>
       <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
         {reachNote(data.monthTotals?.reachConsenting)}
+        {own &&
+          " Reactions, comments and reshares on reposts are LinkedIn's counts on employees' LinkedIn posts (approx., Reach-connected only), not the reactions and comments on the Choreo Labs post."}
       </Typography>
     </Block>
   );
@@ -170,7 +222,46 @@ export function PostPerformanceBoard({
   );
 }
 
-export default function PostPerformancePage() {
+/** The two views of Post Performance; the address keeps it (`?view=own-posts`, with `&days=` for the period), so a link opens the same view. */
+export type PostsView = "company" | "own-posts";
+
+export const POSTS_VIEW_PARAM = "view";
+/** The own-posts period in the address (`?view=own-posts&days=365`). */
+export const OWN_POSTS_DAYS_PARAM = "days";
+
+const VIEW_SUBTITLES: Record<PostsView, string> = {
+  company: "Which posts people are reposting, and how fast.",
+  "own-posts": "Employees' own posts: how many, by whom, and how they did on LinkedIn.",
+};
+
+/** Company posts | Employees' own posts, as one segmented switch. */
+export function PostsViewSwitch({ value, onChange }: { value: PostsView; onChange: (v: PostsView) => void }) {
+  return (
+    <ToggleButtonGroup
+      exclusive
+      size="small"
+      value={value}
+      onChange={(_, v: PostsView | null) => {
+        if (v !== null) onChange(v);
+      }}
+      aria-label="Posts to show"
+      sx={{
+        bgcolor: "background.paper",
+        "& .MuiToggleButton-root": { px: 1.75, py: 0.6, fontWeight: 600, fontSize: 13, textTransform: "none" },
+        "& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover": {
+          bgcolor: "text.primary",
+          color: "background.paper",
+        },
+      }}
+    >
+      <ToggleButton value="company">Company posts</ToggleButton>
+      <ToggleButton value="own-posts">Employees&apos; own posts</ToggleButton>
+    </ToggleButtonGroup>
+  );
+}
+
+/** The company posts view: GET /dashboards/campaigns, with the post and person popups (`?campaignId=` opens one). */
+function CompanyPostsView() {
   const [params, setParams] = useSearchParams();
   const campaignId = params.get("campaignId") ?? undefined;
   // Popup state lives here, not in the board: picking another post swaps the data under the board. A link with
@@ -179,29 +270,59 @@ export default function PostPerformancePage() {
   const [person, setPerson] = useState<PersonRef | null>(null);
   const q = useDashboardCampaigns(campaignId);
   return (
-    <AmplifyShell title="Post Performance" subtitle="Which posts people are reposting, and how fast.">
-      <BoardState queries={[q]}>
-        {q.data && (
-          <PostPerformanceBoard
-            data={q.data}
-            onSelect={(id) => {
-              setParams({ campaignId: id }, { replace: true });
-              setDetailOpen(true);
-            }}
-            detailOpen={detailOpen}
-            loading={q.isPlaceholderData}
-            person={person}
-            onPerson={(p) => {
-              setDetailOpen(false);
-              setPerson(p);
-            }}
-            onClose={() => {
-              setDetailOpen(false);
-              setPerson(null);
-            }}
+    <BoardState queries={[q]}>
+      {q.data && (
+        <PostPerformanceBoard
+          data={q.data}
+          onSelect={(id) => {
+            setParams({ campaignId: id }, { replace: true });
+            setDetailOpen(true);
+          }}
+          detailOpen={detailOpen}
+          loading={q.isPlaceholderData}
+          person={person}
+          onPerson={(p) => {
+            setDetailOpen(false);
+            setPerson(p);
+          }}
+          onClose={() => {
+            setDetailOpen(false);
+            setPerson(null);
+          }}
+        />
+      )}
+    </BoardState>
+  );
+}
+
+/**
+ * Post Performance: company posts (reposts per post and by category) or employees' own posts, switched at the top.
+ * The own-posts view adds its period beside the switch; the old Own Posts address redirects here.
+ */
+export default function PostPerformancePage() {
+  const [params, setParams] = useSearchParams();
+  const view: PostsView = params.get(POSTS_VIEW_PARAM) === "own-posts" ? "own-posts" : "company";
+  const days = ownPostsWindowOf(params.get(OWN_POSTS_DAYS_PARAM));
+  // 30 days is the default, so it stays out of the address; Company posts has no period.
+  const ownPostsAt = (d: OwnPostsWindow) => ({ [POSTS_VIEW_PARAM]: "own-posts", ...(d === "30" ? {} : { [OWN_POSTS_DAYS_PARAM]: d }) });
+  return (
+    <AmplifyShell title="Post Performance" subtitle={VIEW_SUBTITLES[view]}>
+      {/* Outside the views' load states: after a failed load the switches stay, so another view is one click away. */}
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5, mb: 2 }}>
+        <PostsViewSwitch
+          value={view}
+          onChange={(v) => setParams(v === "own-posts" ? ownPostsAt(days) : {}, { replace: true })}
+        />
+        {view === "own-posts" && (
+          <FilterChips
+            options={OWN_POSTS_WINDOWS}
+            value={days}
+            onChange={(d) => setParams(ownPostsAt(d), { replace: true })}
+            ariaLabel="Period"
           />
         )}
-      </BoardState>
+      </Box>
+      {view === "own-posts" ? <OwnPostsView days={days} /> : <CompanyPostsView />}
     </AmplifyShell>
   );
 }

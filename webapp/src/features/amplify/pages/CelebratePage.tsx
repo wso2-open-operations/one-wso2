@@ -25,7 +25,6 @@ import {
   useAmplifyCampaigns,
   useAmplifyConfig,
   useAmplifyCategories,
-  useAmplifyLeaderboard,
   useAmplifyMe,
   useAmplifyTopBoard,
   useMyNativeIntents,
@@ -35,7 +34,8 @@ import {
 } from "../api/useAmplifyData";
 import { useAmplifyPeople } from "../api/useAmplifyPeople";
 import AmplifyShell from "../components/AmplifyShell";
-import { TeamLeaderboardPanel, TopAmplifiersPanel } from "../components/LeaderboardPanels";
+import CelebrateTeamBoard from "../components/CelebrateTeamBoard";
+import { TopAmplifiersPanel } from "../components/LeaderboardPanels";
 import LinkLinkedInDialog from "../components/LinkLinkedInDialog";
 import NativeRepostActions from "../components/NativeRepostActions";
 import OwnPostPanel from "../components/OwnPostPanel";
@@ -61,7 +61,7 @@ export const REPOST_POINTS = 2;
  *     above it: it opens the post on LinkedIn and the card then says whether Amplify found the repost. Gone once
  *     you've shared them all.
  *  4. Top three leaders, company wide, this month by default (leaderboard.top_scope), and my position.
- *  5. Team leaderboard.
+ *  5. Team leaderboard for this month (any team for the PO team and admins).
  * Phase 1's Celebrate instead while the `amplifyPhase3` preview flag is off.
  */
 export default function CelebratePage() {
@@ -72,7 +72,6 @@ function CelebratePhase3() {
   const me = useAmplifyMe();
   const campaigns = useAmplifyCampaigns("open");
   const shares = useMyShares();
-  const board = useAmplifyLeaderboard();
   const topBoard = useAmplifyTopBoard();
   const categories = useAmplifyCategories();
   const people = useAmplifyPeople();
@@ -262,15 +261,7 @@ function CelebratePhase3() {
         <TopAmplifiersPanel board={topBoard.data} people={people} />
       )}
 
-      {board.isPending ? (
-        <Skeleton variant="rounded" height={220} />
-      ) : board.isError ? (
-        <ErrorNotice error={board.error} onRetry={() => void board.refetch()} retrying={board.isFetching}>
-          Couldn&apos;t load the team leaderboard.
-        </ErrorNotice>
-      ) : (
-        <TeamLeaderboardPanel board={board.data} people={people} />
-      )}
+      <CelebrateTeamBoard people={people} />
 
       <LinkLinkedInDialog
         open={linkTarget !== null}

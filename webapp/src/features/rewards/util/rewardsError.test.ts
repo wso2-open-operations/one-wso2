@@ -102,6 +102,11 @@ describe("messageFor: the wording of each error code", () => {
       messageFor(coded("event_already_claimed", "You already claimed this hackathon in RW-0009.")),
     ).toBe("You already claimed this hackathon in RW-0009.");
   });
+
+  it("waiting_limit_reached is the server's message, which names the backend's cap", () => {
+    const words = "You have 20 claims waiting for a decision. Withdraw one or wait for a decision, then send this claim.";
+    expect(messageFor(coded("waiting_limit_reached", words))).toBe(words);
+  });
 });
 
 describe("messageFor: a templated code without its values", () => {

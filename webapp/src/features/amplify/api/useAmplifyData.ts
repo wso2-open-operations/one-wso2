@@ -35,6 +35,7 @@ import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
 import { amplifyRetry } from "../util/amplifyError";
 import { DEFAULT_POST_LINK_ORIGINS } from "../util/linkedinPost";
 import type {
+  Department,
   ActionRequiredPage,
   AmplifyAppConfig,
   AmplifyMe,
@@ -55,6 +56,7 @@ import type {
   CoinsServiceStatus,
   SettingList,
   Share,
+  TeamBoard,
   TopBoard,
 } from "./amplifyTypes";
 import { isAmplifyPhase3Enabled } from "../util/phase3";
@@ -218,6 +220,29 @@ export function useAmplifyLeaderboard() {
 }
 
 /**
+ * One team's board for this month (Celebrate): the caller's own team, or `team` (a GET /leaderboard/groups key) for
+ * the PO team and admins. Keyed under "leaderboard", so the refreshes after points change (a published repost, a PO
+ * correction) reload it too. The previous team stays on screen while another loads.
+ */
+export function useAmplifyTeamBoard(team?: string) {
+  const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
+  const url = team
+    ? `${amplifyServiceUrls.leaderboardTeam}?${new URLSearchParams({ team })}`
+    : amplifyServiceUrls.leaderboardTeam;
+  const query = useQuery<TeamBoard>({
+    queryKey: amplifyKey("leaderboard", userSub, "team", team ?? ""),
+    enabled: ready,
+    queryFn: async () => authedGet<TeamBoard>(url, await getAccessToken()),
+    staleTime: 30 * 1000,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    placeholderData: keepPreviousData,
+    retry: amplifyRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+/**
  * The company top three and the caller's own position (Celebrate), for the scope the server is set to,
  * this month by default. The server sums the month once, shares it with every caller and sums it again when points
  * change, so a refetch is answered from its memory.
@@ -246,6 +271,31 @@ export function useAmplifyCategories() {
     queryFn: async () => {
       const body = await authedGet<{ categories: Category[] }>(amplifyServiceUrls.categories, await getAccessToken());
       return [...body.categories].sort((a, b) => a.sortOrder - b.sortOrder);
+    },
+    staleTime: 10 * 60 * 1000,
+    retry: amplifyRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+/**
+ * Every department in the company (GET /leaderboard/groups?by=TEAM): one row per department name across every
+ * business unit, keyed as GET /leaderboard/team takes them, sorted by name.
+ */
+export function useAmplifyDepartments(enabled = true) {
+  const { getAccessToken, subState, retryIdentity, userSub, ready } = useAmplifyQueryBasis();
+  const query = useQuery<Department[]>({
+    queryKey: amplifyKey("departments", userSub),
+    enabled: ready && enabled,
+    queryFn: async () => {
+      const params = new URLSearchParams({ by: "TEAM", sort: "name", dir: "asc" });
+      const board = await authedGet<{ entries: Department[] }>(
+        `${amplifyServiceUrls.leaderboardGroups}?${params}`,
+        await getAccessToken(),
+      );
+      const byKey = new Map<string, Department>();
+      for (const e of board.entries) if (!byKey.has(e.key)) byKey.set(e.key, { key: e.key, name: e.name });
+      return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
     },
     staleTime: 10 * 60 * 1000,
     retry: amplifyRetry,

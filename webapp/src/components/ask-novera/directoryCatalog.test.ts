@@ -37,6 +37,28 @@ afterEach(() => {
   vi.resetModules();
 });
 
+describe("the Ask Sales entry's getters", () => {
+  const entry = () => DIRECTORY_CATALOG.find((e) => e.id === "sales-smart-search")!;
+  const setFlightDeck = (value: boolean | "preview") => {
+    window.config = { ...(originalConfig ?? {}), ONE_WSO2_PREVIEW_FEATURES: { flightDeck: value } } as Window["config"];
+  };
+
+  it("are read when asked, so a flag that turns on after the list was built is followed", () => {
+    setFlightDeck(false);
+    expect(entry().hint).toContain("Sales Pitstop");
+    expect(entry().tags).toContain("Sales Pitstop");
+    expect(entry().keywords).toContain("pitstop");
+    const pitstopHref = entry().href;
+
+    setFlightDeck(true);
+    expect(entry().hint).toContain("Flight Deck");
+    expect(entry().tags).toContain("Flight Deck");
+    expect(entry().keywords).toContain("flight-deck");
+    expect(entry().keywords).not.toContain("pitstop");
+    expect(entry().href).not.toBe(pitstopHref);
+  });
+});
+
 describe("otherAppDirectoryEntries", () => {
   it("has no entry for a tool with no address", () => {
     expect(otherAppDirectoryEntries({})).toEqual([]);

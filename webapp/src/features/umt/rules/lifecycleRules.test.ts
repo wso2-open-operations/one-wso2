@@ -156,10 +156,9 @@ describe("Integration Tests gate", () => {
     ).toBe(false);
   });
 
-  // A containerized update doesn't apply across products the way the other
-  // updates do, so one Helm Chart Tag — read from the first product — is the
-  // whole answer. Confirmed as intended; not a gap.
-  it("reads a containerized update's Helm Chart Tag from the first product only", () => {
+  // Each product of a containerized update has its own Helm Chart Tag, and the
+  // backend needs every one on Staging → UATStaging.
+  it("needs a containerized update's Helm Chart Tag on every product", () => {
     expect(
       isIntegrationTestsComplete(
         [
@@ -168,7 +167,7 @@ describe("Integration Tests gate", () => {
         ],
         true,
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(isIntegrationTestsComplete([{ productId: 1, helmChartTag: " " }], true)).toBe(false);
   });
 });
@@ -228,23 +227,24 @@ describe("Test PR — a pull request under https://github.com/wso2-support/", ()
   });
 
   it("holds Integration Tests' Save on an invalid Test PR, but not on an ignored row", () => {
-    const base = { isDirty: true, isContainerizedUpdate: false, helmChartTag: "" };
+    const base = { isDirty: true, isContainerizedUpdate: false };
+    const row = { isIgnored: false, ignoreReason: "", helmChartTag: "" };
     expect(
       isIntegrationTestsSaveDisabled({
         ...base,
-        rows: [{ testPr: "https://github.com/someone/fork/pull/1", isIgnored: false, ignoreReason: "" }],
+        rows: [{ ...row, testPr: "https://github.com/someone/fork/pull/1" }],
       }),
     ).toBe(true);
     expect(
       isIntegrationTestsSaveDisabled({
         ...base,
-        rows: [{ testPr: "https://github.com/wso2-support/product-apim/pull/1", isIgnored: false, ignoreReason: "" }],
+        rows: [{ ...row, testPr: "https://github.com/wso2-support/product-apim/pull/1" }],
       }),
     ).toBe(false);
     expect(
       isIntegrationTestsSaveDisabled({
         ...base,
-        rows: [{ testPr: "", isIgnored: true, ignoreReason: "No tests for this change" }],
+        rows: [{ ...row, testPr: "", isIgnored: true, ignoreReason: "No tests for this change" }],
       }),
     ).toBe(false);
   });

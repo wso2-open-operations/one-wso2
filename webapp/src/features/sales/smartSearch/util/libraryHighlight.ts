@@ -14,6 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import { escapeRegExp } from "../../util/escapeRegExp";
+
 // Common words a question is full of but that say nothing about which passage matters.
 const STOP_WORDS = new Set([
   "this", "that", "with", "from", "have", "does", "what", "when", "where", "which", "about",
@@ -22,8 +24,6 @@ const STOP_WORDS = new Set([
 ]);
 
 const MAX_WORDS = 8;
-
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** The words of a question worth looking for in a passage: longer than three letters, not filler. */
 export function queryWords(query: string): string[] {

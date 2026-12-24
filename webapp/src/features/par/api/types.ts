@@ -260,6 +260,25 @@ export interface ParParticipant {
   workEmail: string;
 }
 
+// GET /par-ratings/summary/{email}: one of an employee's PARs, for PAR admins' Employee PAR Summary.
+export interface ParEmployeeSummary {
+  parCycleId: number;
+  parCycleName: string;
+  parCycleStatus: ParCycleStatus;
+  /** YYYY-MM-DD */
+  parCycleStartDate: string;
+  /** YYYY-MM-DD */
+  parCycleEndDate: string;
+  parEmployeeStatus: ParEmployeeStatus;
+  /** SHARED once the PAR is completed. */
+  parLeadStatus: ParLeadStatus;
+  parLeadEmail: string;
+  /** Who shared it: an email address, or SYSTEM for a rating given after a missed deadline. */
+  parSharedBy: string | null;
+  /** When it last changed, as the database's clock shows it, such as 2026-11-18 05:55:21.341647. */
+  parUpdatedOn: string;
+}
+
 // Body for PATCH /par-cycles/{cycleId}/employees/{email}/par-ratings/{id}.
 // The backend rejects (403) any field outside what the caller's role may
 // touch. Its self and lead checks are each a DENYLIST, not an allowlist:

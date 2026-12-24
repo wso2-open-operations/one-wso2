@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   Alert,
@@ -45,12 +45,18 @@ import { useSalesGate } from "../api/useSalesGate";
 import { useNotifications } from "@context/notifications/NotificationsContext";
 import CallMeddpiccStrip from "../meddpicc/components/CallMeddpiccStrip";
 import CallMeddpiccTab from "../meddpicc/components/CallMeddpiccTab";
+import ScreenBadgeChip from "@components/screen-badge/ScreenBadgeChip";
+import { useRailBadges } from "@components/side-rail/useRailBadges";
 import { dealPath, MEETING_TABS, startSecondOf, type MeetingTab } from "../util/salesPaths";
 import { LETTER_KEYS } from "../meddpicc/util/meddpiccFormat";
 import type { LetterKey } from "../meddpicc/types";
-import { formatDateTime, splitParticipants } from "../util/salesTime";
+import { formatDateTime } from "../util/salesTime";
+import { groupParticipants } from "../util/participants";
 import { hasCallContext, useMeetingCallContext } from "../callContext/api/useCallContext";
 import CallContextCards from "../callContext/components/CallContextCards";
+import { useCallTrackers, useTrackersOn } from "../trackers/api/useTrackers";
+import CallTrackersTab from "../trackers/components/CallTrackersTab";
+import type { TrackerMention } from "../trackers/types";
 
 /** Stands in for the recording of a meeting listed without recording parts. Never a real part id. */
 const DEFAULT_RECORDING = -1;
@@ -97,6 +103,9 @@ export default function MeetingDetailPage() {
   // another recording asked to switch to it.
   const [chosenRecordingId, setChosenRecordingId] = useState<number | null>(null);
   const [startAt, setStartAt] = useState(0);
+  // Whether that recording plays from startAt at once: a line or a mention asked to hear a
+  // moment, which may be the very start of the part; picking a part by hand does not.
+  const [startPlays, setStartPlays] = useState(false);
 
   const [clockOwner, setClockOwner] = useState(meetingId);
   if (clockOwner !== meetingId) {
@@ -105,6 +114,7 @@ export default function MeetingDetailPage() {
     setDuration(0);
     setChosenRecordingId(null);
     setStartAt(0);
+    setStartPlays(false);
   }
   const { data: meeting, isLoading, error } = useMeeting(validId ? meetingId : null);
   // The tab, the Letter and the moment to open at all live in the URL; read below.
@@ -166,9 +176,10 @@ export default function MeetingDetailPage() {
   );
 
   // Switch to another recording, starting it at a position (0 for its start).
-  const playRecording = (recordingId: number, seconds: number) => {
+  const playRecording = (recordingId: number, seconds: number, play = false) => {
     setChosenRecordingId(recordingId);
     setStartAt(seconds);
+    setStartPlays(play);
     setCurrentTime(0);
     setDuration(0);
   };
@@ -178,13 +189,18 @@ export default function MeetingDetailPage() {
     if (selected === null || place.recordingId === selected.id) {
       playerRef.current?.seekTo(place.offsetSeconds);
     } else {
-      playRecording(place.recordingId, place.offsetSeconds);
+      playRecording(place.recordingId, place.offsetSeconds, true);
     }
   };
 
   // The call's MEDDPICC: the strip above the columns, the MEDDPICC tab, and the evidence
   // markers on the timeline all read this one answer.
   const call = useCallMeddpicc(meeting);
+  // Smart Trackers: where the chosen keywords came up in this call. Asked for once the call is
+  // known and the tab is on; the answer is cached per call, so switching back is not a refetch.
+  const trackersOn = useTrackersOn();
+  const trackersBadge = useRailBadges().resolveBadge("trackers");
+  const trackers = useCallTrackers(trackersOn && meeting ? meetingId : null);
   // Analyse again, from the MEDDPICC tab, for an admin or the call's host, as far as this
   // app can tell. The backend also lets the Opportunity owner in, and is the one that decides.
   const gate = useSalesGate();
@@ -218,7 +234,19 @@ export default function MeetingDetailPage() {
     ? (requestedTab as MeetingTab)
     : "summary";
   // Without the MEDDPICC backend there is no MEDDPICC tab to open.
-  const tab: MeetingTab = asked === "meddpicc" && !call.configured ? "summary" : asked;
+  // Likewise without Smart Trackers there is no Trackers tab.
+  const tab: MeetingTab =
+    (asked === "meddpicc" && !call.configured) || (asked === "trackers" && !trackersOn) ? "summary" : asked;
+  // The Trackers tab itself unmounts when another tab is shown, losing its picked tracker and
+  // filter. What stays mounted is this page's observer of the call's trackers, and the app does
+  // not refetch on focus, so coming back to Trackers looks again when what it holds has gone stale.
+  const { data: trackersData, isStale: trackersStale } = trackers;
+  const { isFetching: trackersFetching, refetch: refetchTrackers } = trackers;
+  useEffect(() => {
+    if (tab === "trackers" && trackersOn && trackersData && trackersStale && !trackersFetching) void refetchTrackers();
+    // Only on opening the tab: a failed look must not be repeated in a loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, trackersOn]);
   const rawLetter = searchParams.get("letter");
   const focusLetter =
     tab === "meddpicc" && rawLetter && (LETTER_KEYS as readonly string[]).includes(rawLetter)
@@ -241,10 +269,20 @@ export default function MeetingDetailPage() {
   // A circle in the strip opens the MEDDPICC tab at its Letter.
   const openLetter = (letter: LetterKey) => show("meddpicc", letter);
   const seek = (seconds: number) => playerRef.current?.seekTo(seconds);
+  // A tracker mention counts its second from the call's start, as a quote on a deal does: the
+  // recording that moment falls in opens there. A moment between parts shows an error instead.
+  const seekMention = (mention: TrackerMention) => {
+    const place = placeSecond(mention.offsetSeconds, recordings, DEFAULT_RECORDING, meeting?.recordings);
+    if (place) seekLine(place);
+    // Between two recordings nothing was recorded: say so, and leave playback where it is.
+    else showError("That moment is not in any recording of this call.");
+  };
 
   const forbidden = isForbidden(error);
-  const participants = splitParticipants(meeting?.internalParticipants);
-  const externals = splitParticipants(meeting?.externalParticipants);
+  const { internal: participants, external: externals } = groupParticipants(
+    meeting?.internalParticipants,
+    meeting?.externalParticipants,
+  );
   const customer = meeting ? meetingCustomer(meeting) : null;
   const typeLabel = meetingTypeLabel(meeting?.meetingType);
   // The call's opportunity and account, live from the Echo backend; the cards fall back to
@@ -317,6 +355,20 @@ export default function MeetingDetailPage() {
                     next to the account of it, and the word-for-word record comes last. Left
                     out when the MEDDPICC backend is not configured. */}
                 {call.configured && <Tab value="meddpicc" label="MEDDPICC" />}
+                {/* After the analysis and before the word-for-word record: where the chosen
+                    keywords came up. Left out without Smart Trackers. */}
+                {trackersOn && (
+                  <Tab
+                    value="trackers"
+                    aria-label={trackersBadge ? "Trackers, preview" : "Trackers"}
+                    label={
+                      <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
+                        <span>Trackers</span>
+                        {trackersBadge && <ScreenBadgeChip badge={trackersBadge} />}
+                      </Stack>
+                    }
+                  />
+                )}
                 <Tab value="transcript" label="Transcript" />
               </Tabs>
 
@@ -355,7 +407,7 @@ export default function MeetingDetailPage() {
                     )}
 
                     <Divider />
-                    <ParticipantList label="WSO2 participants" emails={participants} />
+                    <ParticipantList label="Choreo Labs participants" emails={participants} />
                     {/* Separated from the internal list rather than merged: on a sales call
                         the question is usually "who was there from the customer", and one
                         combined list of a dozen addresses answers it slowly. */}
@@ -396,6 +448,16 @@ export default function MeetingDetailPage() {
                   onSeek={seek}
                   onOpenDeal={openDeal}
                   reanalysis={reanalysis}
+                />
+              )}
+
+              {tab === "trackers" && trackersOn && (
+                <CallTrackersTab
+                  data={trackers.data}
+                  isLoading={trackers.isLoading}
+                  error={trackers.error}
+                  onRetry={() => void trackers.refetch()}
+                  onSeek={seekMention}
                 />
               )}
 
@@ -445,6 +507,7 @@ export default function MeetingDetailPage() {
                 meetingId={meeting.meetingId}
                 recordingId={selected?.id}
                 startAt={playerStartAt}
+                playOnStart={chosenRecordingId !== null && startPlays}
                 onTimeUpdate={setCurrentTime}
                 onDurationChange={setDuration}
               />

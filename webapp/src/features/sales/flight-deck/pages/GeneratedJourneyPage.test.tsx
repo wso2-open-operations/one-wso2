@@ -112,11 +112,11 @@ beforeEach(() => {
 });
 
 describe("the journey as a seller reads it", () => {
-  it("shows the product, the ten stages with their counts, and the first stage that has sections", () => {
+  it("shows the product, the nine stages with their counts, and the first stage that has sections", () => {
     open();
     expect(screen.getByRole("heading", { name: "Choreo", level: 1 })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(10);
-    expect(screen.getByRole("tab", { name: /Product and platform/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getAllByRole("tab")).toHaveLength(9);
+    expect(screen.getByRole("tab", { name: /Product overview/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByLabelText("2 sections")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "What it is", level: 3 })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Six slides", level: 3 })).toBeInTheDocument();
@@ -164,7 +164,7 @@ describe("the journey as a seller reads it", () => {
 
   it("starts at the first stage with sections when the stage in the address is not one", () => {
     open(`${WHERE}/choreo/nonsense`);
-    expect(screen.getByRole("tab", { name: /Product and platform/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Product overview/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("where")).toHaveTextContent(`${WHERE}/choreo/nonsense`);
   });
 

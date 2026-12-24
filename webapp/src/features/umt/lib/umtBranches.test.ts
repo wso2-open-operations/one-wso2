@@ -100,14 +100,38 @@ describe("umtBranchCreationPayload", () => {
         { ...request, branchType: "ComponentBranch", isMonoRepo: true, componentDirPath: "components/identity" },
         { id: 1, isHotfix: true, jiraId: "SUPPORT-1", wso2CaseId: "CS1" },
       ),
-    ).toMatchObject({ isMonoRepo: true, componentDirPath: "components/identity", jiraId: "SUPPORT-1" });
+    ).toMatchObject({ isMonoRepo: true, componentDirPath: "components/identity", jiraId: "SUPPORT" });
   });
 
-  it("adds the hotfix's Jira id, case id and product version to a hotfix branch request", () => {
-    expect(umtBranchCreationPayload(request, { id: 1, isHotfix: true, jiraId: "SUPPORT-1", wso2CaseId: "CS1" })).toEqual({
+  it("adds the project keys of the hotfix's ids, and its product version, to a hotfix branch request", () => {
+    expect(
+      umtBranchCreationPayload(request, { id: 1, isHotfix: true, jiraId: "SUPPORT-1", wso2CaseId: "ABCSUB-123" }),
+    ).toEqual({
       ...request,
-      jiraId: "SUPPORT-1",
-      wso2CaseId: "CS1",
+      jiraId: "SUPPORT",
+      wso2CaseId: "ABCSUB",
+    });
+  });
+
+  it("takes the project key from a Jira id stored as a link", () => {
+    expect(
+      umtBranchCreationPayload(request, {
+        id: 1,
+        isHotfix: true,
+        jiraId: "https://jira.example.com/browse/ABCSUB-123",
+      }),
+    ).toMatchObject({ jiraId: "ABCSUB" });
+  });
+
+  it.each([
+    ["a trailing slash", "https://jira.example.com/browse/ABCSUB-123/"],
+    ["a query", "https://jira.example.com/browse/ABCSUB-123?focusedCommentId=1"],
+    ["a fragment after a slash", "https://jira.example.com/browse/ABCSUB-123/#comment"],
+    ["blanks around a pasted id", "  ABCSUB-123 "],
+  ])("takes the project key from a Jira id with %s", (_, jiraId) => {
+    expect(umtBranchCreationPayload(request, { id: 1, isHotfix: true, jiraId, wso2CaseId: " ABCSUB-9 " })).toMatchObject({
+      jiraId: "ABCSUB",
+      wso2CaseId: "ABCSUB",
     });
   });
 
@@ -130,7 +154,7 @@ describe("umtHotfixProductBranchRequest", () => {
       productName: "wso2am",
       branchType: "ProductBranch",
       productVersion: "4.2.0.0",
-      jiraId: "SUPPORT-123",
+      jiraId: "SUPPORT",
       wso2CaseId: "CS0012345",
     });
   });

@@ -34,6 +34,7 @@ export const CONTROL_COLUMNS: ControlColumnMeta[] = [
   { id: "status", label: "Status" },
   { id: "auditorName", label: "Auditor POC" },
   { id: "ownerName", label: "Process Owner" },
+  { id: "populationOwnerName", label: "Population Owner", defaultHidden: true },
   { id: "teamName", label: "Team" },
   { id: "scope", label: "Scope" },
   { id: "dueDate", label: "Ultimate Deadline" },
@@ -45,8 +46,8 @@ export const CONTROL_COLUMNS: ControlColumnMeta[] = [
   { id: "plannedAuditorDate", label: "Planned (Auditor)", defaultHidden: true },
   // Only offered when the server sends a delay log (org-wide GRC viewers).
   { id: "delayLog", label: "Delay Log", defaultHidden: true },
+  { id: "populationDescription", label: "Population Requirement", defaultHidden: true },
   { id: "populationDueDate", label: "Population Due Date", defaultHidden: true },
-  { id: "populationOwnerName", label: "Population Owner", defaultHidden: true },
   { id: "populationTeamName", label: "Population Team", defaultHidden: true },
 ];
 

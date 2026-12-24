@@ -90,6 +90,12 @@ describe("sendFailureOf", () => {
     expect(result.field).toBeUndefined();
   });
 
+  it("puts waiting_limit_reached above the button in the server's words, with nothing to ask for again", () => {
+    const message = "You have 20 claims waiting for a decision. Withdraw one or wait for a decision, then send this claim.";
+    const result = sendFailureOf(failure(409, { message, errorCode: "waiting_limit_reached" }), values);
+    expect(result).toEqual({ message, retryable: false, code: "waiting_limit_reached" });
+  });
+
   it.each([
     [403, "wallet_not_owned", "That wallet isn't one of yours any more. Pick another."],
     [409, "no_wallet", "You need a wallet to claim coins."],

@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Reads behind My points & Coins' own posts, Points & corrections and Amplify Admin.
+// Reads behind My points & Coins' own posts, Points & corrections and the Amplify settings.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

@@ -34,6 +34,24 @@ describe("screenBadgePillSx", () => {
   });
 });
 
+describe("screenBadgePillSx tone", () => {
+  it("leaves an attention badge to the Chip's filled colour", () => {
+    const sx = screenBadgePillSx({ label: "Fix" });
+    expect(sx).not.toHaveProperty("bgcolor");
+    expect(sx).not.toHaveProperty("border");
+    expect(screenBadgePillSx({ label: "Fix", tone: "attention" })).toEqual(sx);
+  });
+
+  it("draws an info badge outlined, in a neutral colour", () => {
+    expect(screenBadgePillSx({ label: "Preview", tone: "info" })).toMatchObject({
+      bgcolor: "transparent",
+      color: "text.secondary",
+      border: 1,
+      borderColor: "divider",
+    });
+  });
+});
+
 describe("VISUALLY_HIDDEN_SX", () => {
   // The sx prop reads a size of 1 or less as a fraction, so `1` would be 100%, a box that overflows its container.
   it("shrinks the text to a single pixel, on one line", () => {

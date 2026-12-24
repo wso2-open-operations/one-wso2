@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { SCENES, type Scene } from "../flight/art";
+import { PICKABLE_SCENES, type Scene } from "../flight/art";
 import type { FlightDeckContent } from "../api/flightDeckTypes";
 
 /** A flight picture is saved in the content's picture field as "scene:" and its name. */
@@ -25,7 +25,7 @@ export const sceneValue = (scene: Scene): string => `${SCENE_PREFIX}${scene}`;
 export function sceneOfValue(value: string | null | undefined): Scene | null {
   const name = (value ?? "").trim();
   if (!name.startsWith(SCENE_PREFIX)) return null;
-  return SCENES.find((s) => s === name.slice(SCENE_PREFIX.length)) ?? null;
+  return PICKABLE_SCENES.find((s) => s === name.slice(SCENE_PREFIX.length)) ?? null;
 }
 
 export const isValidPictureValue = (value: string): boolean => {

@@ -99,7 +99,17 @@ export interface ApprovalStep {
   readonly approvedOnBehalf?: boolean;
   /** The caller, in Deal Desk, may approve this pending step for its approver now (D120). */
   readonly canApproveOnBehalf?: boolean;
+  /**
+   * D206: the emails of who can decide this undecided step (its approval
+   * request's recipients, from Asgardeo); null when decided or not looked up.
+   */
+  readonly approvers?: readonly string[] | null;
+  /** FOUND, NONE (nobody holds the role in the region) or UNAVAILABLE (the lookup failed). */
+  readonly approversStatus?: ApproversStatus | null;
 }
+
+/** How a step's approvers lookup went (D206). */
+export type ApproversStatus = "FOUND" | "NONE" | "UNAVAILABLE";
 
 /** POST /approvals/preview and GET …/approval-preview. */
 export interface ApprovalPreview {
@@ -268,6 +278,21 @@ export interface ApprovalSettings {
   readonly billingApproval: readonly BillingFrequency[];
   /** Approval roles whose steps only approvers in the account's region may act on (D13). */
   readonly regionalRoles: readonly string[];
+  /** Accounts whose contract allows longer payment terms without the CFO (D202). */
+  readonly paymentTermsExceptions?: readonly PaymentTermsException[];
+}
+
+/**
+ * One account's contractual payment terms (D202): up to maxDays, the account
+ * that pays Choreo Labs (the customer on a direct deal, the partner on a partner
+ * deal) needs Deal Desk, not the CFO, until validUntil (YYYY-MM-DD; null = no end).
+ */
+export interface PaymentTermsException {
+  readonly accountId: string;
+  readonly accountName: string;
+  readonly maxDays: number;
+  readonly validUntil: string | null;
+  readonly reference: string;
 }
 
 export interface ApprovalRoleInfo {

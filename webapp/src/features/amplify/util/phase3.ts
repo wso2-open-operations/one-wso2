@@ -19,7 +19,7 @@ import { isPreviewEnabled } from "@config/previewFeatures";
 /**
  * Whether the Amplify phase 2-4 screens show (the `amplifyPhase3` preview flag). Off unless the deployment's
  * `config.js` turns it on, so production keeps phase 1 until the go-live: My points & Coins,
- * Points & corrections and Amplify Admin (rail rows, routes, badges), Celebrate's tiles, post grid, own posts and
+ * Points & corrections (rail row, route, badges) and the Amplify settings on Settings, Celebrate's tiles, post grid, own posts and
  * Repost on LinkedIn, the Reach row in My Connections and the dashboards' reach, reactions, comments and location.
  *
  * Read per call, like `isPreviewEnabled`. Delete it, and the phase 1 copies it picks, when phases 2-4 go live.

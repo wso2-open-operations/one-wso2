@@ -22,6 +22,7 @@ import { HttpError } from "@api/http";
 import { isSmartSearchOff, useIndexFailures, useRetryIndex } from "../api/useSmartSearchAdmin";
 import { flightDeckPagePath, pagePathFrom } from "../flightDeckPaths";
 import { openTargetOf, parseFlightDeckTime, timeAgo } from "../util/contentLook";
+import HiddenMarks from "./HiddenMarks";
 import { describeRetryOutcome, FAILURES_PER_PAGE, RETRY_CHECK_AFTER_MS } from "./smartSearchAdmin";
 
 function checkedAt(value: string): { relative: string; exact: string } {
@@ -134,6 +135,7 @@ export default function UnindexedContentTab() {
                   <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Stack direction="row" sx={{ alignItems: "center", gap: 1, flexWrap: "wrap", mb: 0.5 }}>
                       <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{entry.description || "(No title)"}</Typography>
+                      <HiddenMarks contentHidden={entry.contentHidden} pageHidden={entry.pageHidden} />
                       {open && <Chip size="small" variant="outlined" label="Open content" component="a" href={open} target="_blank" rel="noopener noreferrer" clickable />}
                       {path && <Chip size="small" variant="outlined" label="Go to page" component={Link} to={flightDeckPagePath(path)} clickable />}
                     </Stack>

@@ -37,7 +37,7 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { type JSX, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link as RouterLink } from "react-router";
 import { useAuthApiClient } from "@features/security/grc/shim/useAuthApiClient";
 import { fetchAuditTrail, type AuditTrailEntry } from "../api/riskApi";
 import { entryToSentence } from "./risk-registers/historyText";
@@ -84,7 +84,6 @@ function actorLabel(e: AuditTrailEntry): string {
 // register list), so this page only filters and pages what it is given.
 export default function RiskAuditTrail(): JSX.Element {
   const authFetch = useAuthApiClient();
-  const navigate = useNavigate();
   const [entries, setEntries] = useState<AuditTrailEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -271,10 +270,9 @@ export default function RiskAuditTrail(): JSX.Element {
                     <TableCell sx={{ whiteSpace: "nowrap" }}>{new Date(e.created_at).toLocaleString()}</TableCell>
                     <TableCell>
                       <Link
-                        component="button"
-                        type="button"
+                        component={RouterLink}
+                        to={`/security/risk/registers?riskId=${e.risk_id}`}
                         underline="hover"
-                        onClick={() => navigate(`/security/risk/registers?riskId=${e.risk_id}`)}
                         sx={{ textAlign: "left", fontWeight: 600 }}
                       >
                         {e.risk_code}

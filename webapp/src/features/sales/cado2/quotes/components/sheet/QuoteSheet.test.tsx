@@ -388,9 +388,11 @@ describe("LegalSection", () => {
       specialTermsByLegal: true,
       amSpecialTerms: "AM's wording",
       deskSpecialTerms: "Deal Desk's wording",
-      deskSpecialTermsByEmail: "priya@wso2.com",
-      legalSpecialTermsByEmail: "anna@wso2.com",
+      deskSpecialTermsByEmail: "priya@example.com",
+      legalSpecialTermsByEmail: "anna@example.com",
       frozen: true,
+      changedByLegal: { ONPREM: false, SAAS: false },
+      specialTermsAddedByLegal: false,
     },
   };
 
@@ -428,6 +430,26 @@ describe("LegalSection", () => {
     expect(legal.getByText(/Overridden by priya \(Deal Desk\)/)).toBeInTheDocument();
     expect(legal.queryByRole("button", { name: "Show Deal Desk's text" })).toBeNull();
     expect(legal.getByRole("button", { name: "Show what the AM wrote" })).toBeInTheDocument();
+  });
+
+  // D204: what Legal changed after submission is labelled for the AM.
+  it("labels the wording Legal changed and the special terms Legal added", () => {
+    const changed = {
+      ...withLegal,
+      legal: {
+        ...withLegal.legal!,
+        changedByLegal: { ONPREM: true, SAAS: false },
+        specialTermsAddedByLegal: true,
+        amSpecialTerms: null,
+        deskSpecialTerms: null,
+      },
+    };
+    render(<QuoteSheet sheet={changed} />);
+    const legal = within(screen.getByRole("region", { name: "Legal" }));
+    expect(legal.getByText("Changed by Legal")).toBeInTheDocument();
+    expect(legal.getByText("Added by Legal")).toBeInTheDocument();
+    expect(legal.getByText("anna added these during their approval.")).toBeInTheDocument();
+    expect(legal.queryByText(/Overridden by/)).toBeNull();
   });
 
   it("isn't shown without the legal texts", () => {

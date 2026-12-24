@@ -107,7 +107,7 @@ describe("useAmplifyEditorAccess", () => {
 describe("the PO screens' access", () => {
   it.each([
     ["Points & corrections", "CAN_ADJUST_POINTS", useAmplifyPointsAccess],
-    ["Amplify Admin", "CAN_POINT_RULES", useAmplifyAdminAccess],
+    ["The Amplify settings on Settings", "CAN_POINT_RULES", useAmplifyAdminAccess],
   ] as const)("%s follows %s alone", (_screen, grant, useAccess) => {
     setGrants(["EMPLOYEE", grant]);
     expect(renderHook(() => useAccess()).result.current.hasAccess).toBe(true);
@@ -115,7 +115,7 @@ describe("the PO screens' access", () => {
     expect(renderHook(() => useAccess()).result.current.hasAccess).toBe(false);
   });
 
-  it("opens Amplify Admin to CAN_ADMIN as well, for the Coins and Own posts sections", () => {
+  it("shows the Amplify settings to CAN_ADMIN as well, for the Coins and Own posts sections", () => {
     setGrants(["EMPLOYEE", "CAN_ADMIN"]);
     expect(renderHook(() => useAmplifyAdminAccess()).result.current.hasAccess).toBe(true);
     setGrants(["EMPLOYEE", "CAN_REVIEW_SHARES", "CAN_ADJUST_POINTS", "CAN_DASHBOARD"]);

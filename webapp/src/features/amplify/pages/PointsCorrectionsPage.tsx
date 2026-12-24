@@ -70,7 +70,7 @@ export const HISTORY_PAGE_SIZE = 25;
 export const OWN_POINTS_NOTE = "These are your own points. Another PO team member can correct them.";
 
 /** The line under the page. */
-export const POINT_VALUES_NOTE = "Point values are changed in Amplify Admin.";
+export const POINT_VALUES_NOTE = "Point values are changed in Settings → Amplify settings.";
 
 function matchLabel(p: AmplifyPersonMatch): string {
   return p.displayName?.trim() || p.email;
@@ -188,7 +188,14 @@ function Stat({ label, value }: { label: string; value: ReactNode }) {
 /** A row's Coins status as drawn: "Not yet converted", a "Converted" pill, or "Reversed". */
 function RowStatus({ entry }: { entry: LedgerEntry }) {
   if (isReversed(entry)) return <PlainStatus muted>Reversed</PlainStatus>;
-  if (entry.settlement === "PAID") return <SoftPill>Converted</SoftPill>;
+  if (entry.settlement === "PAID") return <SoftPill>{entry.earlierPoints ? "Converted: earlier points" : "Converted"}</SoftPill>;
+  if (entry.settlement === "EXPIRED") {
+    return (
+      <PlainStatus muted>
+        {entry.earlierPoints ? "Not converted: earlier points under the target" : "Month closed, not converted"}
+      </PlainStatus>
+    );
+  }
   if (entry.settlement === "ACTION_REQUIRED") return <SoftPill>Waiting for the PO team</SoftPill>;
   if (entry.settlement === "HELD") return <PlainStatus>Not yet converted</PlainStatus>;
   return null;

@@ -88,6 +88,8 @@ import {
   pendingTitles,
   pendingStates,
   answerState,
+  pendingDuplicates,
+  keepRow,
   pendingValues,
   answerValue,
   reject,
@@ -127,6 +129,7 @@ import { ChangeListButton } from "./ChangeList";
 import FillDialog, { type FillTarget } from "./FillDialog";
 import TitleDialog from "./TitleDialog";
 import StateDialog from "./StateDialog";
+import DuplicateDialog from "./DuplicateDialog";
 import ValueDialog from "./ValueDialog";
 import PushPanel from "./PushPanel";
 import {
@@ -141,7 +144,7 @@ import {
   TabRail,
   WorkspaceHead,
 } from "./EventsUi";
-import { campaignIdFrom } from "../rules/validate";
+import { DUPLICATE, campaignIdFrom } from "../rules/validate";
 import { campaignUrlHint } from "../lib/campaignUrl";
 import { describeEventsError } from "../lib/serverError";
 import { leadOwnersProblems, normaliseOwners, type LeadOwnerShare } from "../lib/owners";
@@ -366,6 +369,8 @@ function Workspace({
   const [reviewingTitles, setReviewingTitles] = useState(false);
   /** The state dialog (StateDialog). */
   const [reviewingStates, setReviewingStates] = useState(false);
+  /** The duplicate-email dialog (DuplicateDialog). */
+  const [reviewingDuplicates, setReviewingDuplicates] = useState(false);
   /** The multi-select column whose values not on the list are being gone through
    *  (ValueDialog), or null. */
   const [reviewingValues, setReviewingValues] = useState<Field | null>(null);
@@ -741,6 +746,8 @@ function Workspace({
   // ---- upload --------------------------------------------------------------------
   async function upload(file: File) {
     setUploading(true);
+    // A row kept from this list would be lost with it; review again once the file is read.
+    setReviewingDuplicates(false);
     setError(null);
     setProblems(null);
     try {
@@ -847,6 +854,22 @@ function Workspace({
     [model, ref, config, apply],
   );
   const statesLeft = useMemo(() => (model ? pendingStates(model) : []), [model]);
+
+  /** One email settled: the row kept, the others removed — one undo step. */
+  const onKeepRow = useCallback(
+    (key: string, rowId: string) => {
+      if (!model) return;
+      const next = keepRow(model, key, rowId, ref, config);
+      if (next !== model) apply(next);
+    },
+    [model, ref, config, apply],
+  );
+  const duplicatesLeft = useMemo(() => (model ? pendingDuplicates(model) : []), [model]);
+  const columnsOf = useCallback(
+    (tab: string) =>
+      columnsFor(model?.tabs[tab] ?? [], tab, config).map((field) => ({ field, label: labelOf(config, tab, field) })),
+    [model, config],
+  );
 
   /** One value not on a multi-select list answered on every row that holds it — one undo
    *  step per answer. */
@@ -1559,6 +1582,7 @@ function Workspace({
                         reviewValues={reviewValues}
                         onReviewValues={(field) => setReviewingValues(field)}
                         onReviewStates={() => setReviewingStates(true)}
+                        onReviewDuplicates={uploading ? undefined : () => setReviewingDuplicates(true)}
                         onJump={(field) => {
                           const off = jumpTo?.field === field;
                           setJumpTo(off ? null : { field, nonce: (jumpTo?.nonce ?? 0) + 1 });
@@ -1720,6 +1744,14 @@ function Workspace({
         pending={valuesLeft}
         onAnswer={onAnswerValue}
         onClose={() => setReviewingValues(null)}
+      />
+
+      <DuplicateDialog
+        open={reviewingDuplicates}
+        pending={duplicatesLeft}
+        columnsOf={columnsOf}
+        onKeep={onKeepRow}
+        onClose={() => setReviewingDuplicates(false)}
       />
 
       <StateDialog
@@ -1980,7 +2012,10 @@ function UploadSummary({ note, onDismiss }: { note: ParsedWorkbook; onDismiss: (
     t.undefinedHeaders.filter((h) => h.filled > 0).map((h) => ({ tab: t.tab, ...h })),
   );
 
-  if (!lostTabs.length && !lostCols.length) return null;
+  const repeats = note.tabs.filter((t) => t.repeatsRemoved > 0);
+  const repeatCount = repeats.reduce((n, t) => n + t.repeatsRemoved, 0);
+
+  if (!lostTabs.length && !lostCols.length && !repeatCount) return null;
 
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const what = [
@@ -2015,12 +2050,22 @@ function UploadSummary({ note, onDismiss }: { note: ParsedWorkbook; onDismiss: (
           <TriangleAlert size={15} />
         </Box>
         <Typography sx={{ fontSize: 13, flex: 1, minWidth: 0 }} noWrap>
-          <b>{what}</b> {lostTabs.length + lostCols.length === 1 ? "wasn't" : "weren't"} imported
+          {what && (
+            <>
+              <b>{what}</b> {lostTabs.length + lostCols.length === 1 ? "wasn't" : "weren't"} imported
+            </>
+          )}
           {lostRows > 0 && (
             <Box component="span" sx={{ color: "text.secondary" }}>
               {" "}
               — including {plural(lostRows, "row", "rows")} on tabs that aren't member statuses
             </Box>
+          )}
+          {what && repeatCount > 0 && " · "}
+          {repeatCount > 0 && (
+            <>
+              <b>{plural(repeatCount, "repeated row", "repeated rows")}</b> removed
+            </>
           )}
         </Typography>
         <Button onClick={() => setOpen(true)} sx={{ ...quietBtn, fontSize: 12, minWidth: 0 }}>
@@ -2056,6 +2101,29 @@ function UploadSummary({ note, onDismiss }: { note: ParsedWorkbook; onDismiss: (
                     <Box component="span" sx={{ color: "text.secondary" }}>
                       {" "}
                       — {plural(x.rowCount, "row", "rows")}
+                    </Box>
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          )}
+
+          {repeats.length > 0 && (
+            <Box sx={{ mb: 3 }}>
+              <Typography sx={SECTION}>Repeated rows</Typography>
+              <Typography sx={{ fontSize: 12, color: "text.secondary", mb: 1 }}>
+                Same as an earlier row on the tab in every imported column.
+              </Typography>
+              {repeats.map((t) => (
+                <Box key={t.tab} sx={LINE}>
+                  <Box sx={{ color: "text.secondary", display: "inline-flex", flexShrink: 0 }}>
+                    <Table2 size={13} />
+                  </Box>
+                  <Typography sx={{ fontSize: 13 }}>
+                    <b>{t.tab}</b>
+                    <Box component="span" sx={{ color: "text.secondary" }}>
+                      {" "}
+                      — {plural(t.repeatsRemoved, "row", "rows")}
                     </Box>
                   </Typography>
                 </Box>
@@ -2147,7 +2215,7 @@ function describeIssues(model: Model, config: EventsConfig): { lines: string[]; 
     const groups = new Map<string, number[]>();
     rows.forEach((row, i) => {
       for (const issue of row.issues) {
-        if (UNUSABLE_FIELDS.has(issue.field) && issue.code !== "duplicate") unusable = true;
+        if (UNUSABLE_FIELDS.has(issue.field) && issue.code !== DUPLICATE) unusable = true;
         const key = `${labelOf(config, tab, issue.field)} — ${issue.message}`;
         groups.set(key, [...(groups.get(key) ?? []), i + 1]);
       }

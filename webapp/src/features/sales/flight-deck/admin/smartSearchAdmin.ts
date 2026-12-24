@@ -21,6 +21,10 @@ export interface IndexFailure {
   routePath: string;
   errorMessage: string;
   updatedOn: string;
+  /** The content itself is switched off. */
+  contentHidden: boolean;
+  /** The page it is on, or a page above that, is hidden. */
+  pageHidden: boolean;
 }
 
 export type IndexStatus = "not_started" | "queued" | "in_progress" | "indexed" | "failed";
@@ -42,6 +46,8 @@ export interface IndexStatusItem {
   contentSubtype: string | null;
   contentLink: string;
   routePath: string;
+  contentHidden: boolean;
+  pageHidden: boolean;
   status: IndexStatus;
   failureReason: string | null;
 }

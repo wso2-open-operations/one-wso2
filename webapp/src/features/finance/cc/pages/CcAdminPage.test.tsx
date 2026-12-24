@@ -16,10 +16,11 @@
  * under the License.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "token" }));
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
@@ -74,6 +75,8 @@ vi.mock("../useCc", () => ({
       state.refetches += 1;
     },
   }),
+  // CcAdminTabs counts these for the Supplier Names badge. None, so no badge.
+  useCcSupplierMappings: () => ({ data: [], isLoading: false }),
 }));
 
 vi.mock("../ccTypes", async () => {
@@ -144,13 +147,21 @@ beforeEach(() => {
   saved.length = 0;
 });
 
+/** The current path, to see whether a tab click left the page. */
+function UrlProbe() {
+  return <div data-testid="url">{useLocation().pathname}</div>;
+}
+
 function show() {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
-      <NotificationsProvider>
-        <CcAdminPage />
-      </NotificationsProvider>
-    </QueryClientProvider>,
+    <MemoryRouter initialEntries={["/finance/cc/admin/statement-upload"]}>
+      <QueryClientProvider client={new QueryClient()}>
+        <NotificationsProvider>
+          <CcAdminPage />
+          <UrlProbe />
+        </NotificationsProvider>
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -195,6 +206,19 @@ describe("access", () => {
     state.access = ["cc_owner"];
     show();
     expect(await screen.findByText(/limited to finance approvers/)).toBeInTheDocument();
+  });
+
+  it("shows the Admin tabs to a finance user, with Statement Upload selected", async () => {
+    show();
+    expect(await screen.findByRole("tab", { name: "Statement Upload" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Supplier Names" })).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("shows no Admin tabs without the finance role", async () => {
+    state.access = ["cc_owner"];
+    show();
+    await screen.findByText(/limited to finance approvers/);
+    expect(screen.queryByRole("tab", { name: "Supplier Names" })).not.toBeInTheDocument();
   });
 });
 
@@ -435,6 +459,51 @@ describe("once a statement is parsed", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
     expect(await screen.findByText("Upload a bank statement")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Upload Statement/ })).toBeInTheDocument();
+  });
+});
+
+describe("leaving with a parsed statement", () => {
+  const supplierNamesTab = () => screen.getByRole("tab", { name: /Supplier Names/ });
+
+  it("asks before leaving, and Keep Editing stays with the statement", async () => {
+    show();
+    uploadCsv();
+    await screen.findByRole("button", { name: "Save" });
+    await userEvent.click(supplierNamesTab());
+    const dialog = screen.getByRole("dialog", { name: "Discard Changes" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep Editing" }));
+
+    expect(screen.getByTestId("url")).toHaveTextContent("/finance/cc/admin/statement-upload");
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("leaves once Discard is chosen", async () => {
+    show();
+    uploadCsv();
+    await screen.findByRole("button", { name: "Save" });
+    await userEvent.click(supplierNamesTab());
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Discard" }));
+    expect(screen.getByTestId("url")).toHaveTextContent("/finance/cc/admin/supplier-names");
+  });
+
+  it("leaves without asking once the statement is saved", async () => {
+    show();
+    uploadCsv();
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: /Upload Statement/ });
+    await userEvent.click(supplierNamesTab());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("url")).toHaveTextContent("/finance/cc/admin/supplier-names");
+  });
+
+  it("leaves without asking when the statement has nothing new to save", async () => {
+    state.group = { newItems: [], duplicateItems: [row], invalidItems: [] };
+    show();
+    uploadCsv();
+    await screen.findByRole("button", { name: "Save" });
+    await userEvent.click(supplierNamesTab());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByTestId("url")).toHaveTextContent("/finance/cc/admin/supplier-names");
   });
 });
 

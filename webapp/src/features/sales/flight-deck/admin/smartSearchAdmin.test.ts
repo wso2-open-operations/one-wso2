@@ -17,7 +17,7 @@
 import { describe, expect, it } from "vitest";
 import { describeRetryOutcome, indexEverythingMessage, positiveCount, previewWindow, STATUS_META, STATUS_ORDER, type IndexFailure, type IndexStatusPage } from "./smartSearchAdmin";
 
-const failure = (contentId: number, updatedOn: string, errorMessage = "Couldn't read it"): IndexFailure => ({ contentId, description: `C${contentId}`, contentLink: "https://x.com", routePath: "/p", errorMessage, updatedOn });
+const failure = (contentId: number, updatedOn: string, errorMessage = "Couldn't read it"): IndexFailure => ({ contentId, description: `C${contentId}`, contentLink: "https://example.com", routePath: "/p", errorMessage, updatedOn, contentHidden: false, pageHidden: false });
 
 describe("describeRetryOutcome", () => {
   it("says no failure so far when the content isn't in the list, which is an answer", () => {
@@ -36,7 +36,7 @@ describe("describeRetryOutcome", () => {
 
 describe("previewWindow", () => {
   const page = (over: Partial<IndexStatusPage> = {}): IndexStatusPage => ({
-    items: Array.from({ length: 20 }, (_, i) => ({ contentId: i + 1, description: `C${i + 1}`, contentType: "slides", contentSubtype: null, contentLink: "", routePath: "", status: "not_started", failureReason: null })),
+    items: Array.from({ length: 20 }, (_, i) => ({ contentId: i + 1, description: `C${i + 1}`, contentType: "slides", contentSubtype: null, contentLink: "", routePath: "", contentHidden: false, pageHidden: false, status: "not_started", failureReason: null })),
     page: 1,
     totalPages: 5,
     totalCount: 100,

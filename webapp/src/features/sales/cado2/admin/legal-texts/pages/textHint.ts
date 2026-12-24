@@ -16,6 +16,8 @@
 
 import { formatDate } from "@features/sales/cado2/quotes/form/draftForm";
 
+const PARTNER_NAME = "{PARTNER_NAME}";
+
 /** "A, B and C". */
 const listed = (items: readonly string[]) =>
   items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : (items[0] ?? "");
@@ -27,7 +29,12 @@ const listed = (items: readonly string[]) =>
  */
 export function textHint(textKey: string, updatedAt: string, updatedBy: string, placeholders: readonly string[]): string {
   const parts: string[] = [];
-  if (textKey.endsWith("_PARTNER") && placeholders.length) parts.push(`${listed(placeholders)} are filled in from the deal.`);
+  if (textKey.endsWith("_PARTNER") && placeholders.length) {
+    let hint = `${listed(placeholders)} are filled in from the deal.`;
+    // D207: the agreement names the company that signs the order form.
+    if (placeholders.includes(PARTNER_NAME)) hint += ` ${PARTNER_NAME} is the company that signs: the bill-to, unless the AM names another.`;
+    parts.push(hint);
+  }
   if (updatedBy && updatedBy !== "seed") parts.push(`Changed ${formatDate(updatedAt.slice(0, 10))} by ${updatedBy}`);
   return parts.join(" · ");
 }

@@ -13,7 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 
-import type { DashboardAnnouncement, DashboardCampaignDetail, DashboardCampaignMember, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
+import type { DashboardAnnouncement, DashboardReach, PostEngagement, DashboardCampaignDetail, DashboardCampaignMember, GroupSort, ScorecardMeasure, SortDir } from "../api/amplifyTypes";
 
 /** A whole number with thousands separators. */
 export function num(n: number | null | undefined): string {
@@ -70,6 +70,31 @@ export function shortDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** Whether a reach object carries the counts on employees' own LinkedIn posts (absent from an older API). */
+export function hasPostCounts(r: DashboardReach | null | undefined): r is DashboardReach {
+  return !!r && (r.reactions !== undefined || r.comments !== undefined || r.reshares !== undefined);
+}
+
+/** A `YYYY-MM-DD` UTC day as "Dec 18" (no timezone shift), or "" when it isn't one. */
+export function utcDayShort(day: string | null | undefined): string {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return "";
+  const d = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+const plural = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
+
+/** An employee's post counts in one line: "12 reactions · 3 comments · 2 reshares · 840 views". */
+export function postCountsLine(p: PostEngagement): string {
+  return [
+    plural(p.reactions, "reaction", "reactions"),
+    plural(p.comments, "comment", "comments"),
+    plural(p.reshares, "reshare", "reshares"),
+    plural(p.impressions, "view", "views"),
+  ].join(" · ");
 }
 
 /** An ISO timestamp as "Oct 21" in the reader's timezone, or "" when it isn't a date. */

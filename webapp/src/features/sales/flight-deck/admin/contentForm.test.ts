@@ -16,7 +16,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { AdminContentRow } from "../api/flightDeckTypes";
-import { BLANK_FORM, createPayload, formFromRow, isValidLink, needsTranscript, noteHtmlOf, splitTags, themeOfRow, TILE, typeName, updatePayload, validateForm, type ContentForm } from "./contentForm";
+import { allowsOptionalTranscript, BLANK_FORM, createPayload, formFromRow, hasTranscriptField, isGoogleDriveLink, isValidLink, needsTranscript, noteHtmlOf, splitTags, themeOfRow, TILE, typeName, updatePayload, validateForm, type ContentForm } from "./contentForm";
 
 const row = (over: Partial<AdminContentRow> = {}): AdminContentRow => ({
   contentId: 5,
@@ -63,6 +63,58 @@ describe("links", () => {
     expect(isValidLink("https://example.com/path?x=1")).toBe(true);
     expect(isValidLink(" https://www.example.co.uk ")).toBe(true);
     for (const bad of ["example.com", "javascript:alert(1)", "https://localhost/x", "https://exa mple.com", "", "https://"]) expect(isValidLink(bad)).toBe(false);
+  });
+});
+
+describe("the optional transcript link of a web page", () => {
+  it("is offered to a web page only, and never replaces what the other material needs", () => {
+    expect(allowsOptionalTranscript("external", "generic")).toBe(true);
+    for (const [type, subtype] of [["external", "gdoc"], ["external", "pdf"], ["external", "video"], ["lms", "generic"], ["salesforce", "generic"], ["slides", "generic"]]) {
+      expect(allowsOptionalTranscript(type, subtype)).toBe(false);
+    }
+    expect(hasTranscriptField("external", "generic")).toBe(true);
+    expect(hasTranscriptField("external", "video")).toBe(true);
+    expect(hasTranscriptField("lms", "generic")).toBe(true);
+    expect(hasTranscriptField("external", "gdoc")).toBe(false);
+    expect(hasTranscriptField("slides", "generic")).toBe(false);
+  });
+
+  it("is a Google Docs or Drive link, and nothing else", () => {
+    expect(isGoogleDriveLink("https://docs.google.com/document/d/abc/edit")).toBe(true);
+    expect(isGoogleDriveLink(" https://drive.google.com/file/d/abc/view ")).toBe(true);
+    for (const bad of ["", "nope", "http://docs.google.com/document/d/abc", "https://example.com/page", "https://docs.google.com.evil.com/x", "https://evil.com/docs.google.com"]) {
+      expect(isGoogleDriveLink(bad)).toBe(false);
+    }
+  });
+
+  const page = (over: Partial<ContentForm> = {}): ContentForm => filled({ contentType: "external", contentSubtype: "generic", ...over });
+  const DOC = "https://docs.google.com/document/d/abc/edit";
+
+  it("may be left empty, and is checked only when one is given", () => {
+    expect(validateForm(page({ transcriptLink: "" }), "add")).toEqual({});
+    expect(validateForm(page({ transcriptLink: DOC }), "add")).toEqual({});
+    expect(validateForm(page({ transcriptLink: "nope" }), "add").transcriptLink).toBe("That doesn't look like a web address.");
+    expect(validateForm(page({ transcriptLink: "https://intranet.example.com/page" }), "add").transcriptLink).toBe("Use a Google Docs or Drive link.");
+    // One saved before is left alone, so it never blocks an edit of something else
+    expect(validateForm(page({ transcriptLink: "https://intranet.example.com/page" }), "edit", false, false, { contentLink: "https://example.com/a", transcriptLink: "https://intranet.example.com/page" }).transcriptLink).toBeUndefined();
+    // The other kinds of link have no such field, so nothing is checked
+    expect(validateForm(filled({ contentType: "external", contentSubtype: "gdoc", transcriptLink: "nope" }), "add")).toEqual({});
+  });
+
+  it("is sent when a new web page has one, and left out when it has none or is not a web page", () => {
+    expect(createPayload(page({ transcriptLink: ` ${DOC} ` }), { routeId: 3 })).toMatchObject({ contentSubtype: "generic", transcriptLink: DOC });
+    expect(createPayload(page({ transcriptLink: "" }), { routeId: 3 })).not.toHaveProperty("transcriptLink");
+    expect(createPayload(page({ transcriptLink: "  " }), { routeId: 3 })).not.toHaveProperty("transcriptLink");
+    expect(createPayload(page({ contentSubtype: "gdoc", transcriptLink: DOC }), { routeId: 3 })).not.toHaveProperty("transcriptLink");
+  });
+
+  it("is sent on an edit when it was added, changed or taken away, and not when it was left as it was", () => {
+    const web = { ...row(), contentType: "external", contentSubtype: "generic" } as ReturnType<typeof row>;
+    expect(updatePayload(web, "", { ...formFromRow(web, ""), transcriptLink: DOC })).toEqual({ transcriptLink: DOC });
+    expect(updatePayload(web, DOC, { ...formFromRow(web, DOC), transcriptLink: "https://docs.google.com/document/d/new" })).toEqual({ transcriptLink: "https://docs.google.com/document/d/new" });
+    expect(updatePayload(web, DOC, { ...formFromRow(web, DOC), transcriptLink: "" })).toEqual({ transcriptLink: "" });
+    expect(updatePayload(web, DOC, { ...formFromRow(web, DOC), description: "A new title" })).toEqual({ description: "A new title" });
+    expect(updatePayload(web, "", { ...formFromRow(web, ""), contentSubtype: "gdoc", transcriptLink: DOC })).not.toHaveProperty("transcriptLink");
   });
 });
 

@@ -25,9 +25,8 @@ export function umtSecurityAdvisoryFormatValid(advisoryId: string): boolean {
   return SECURITY_ADVISORY_REGEX.test(advisoryId.trim());
 }
 
-// A security update must carry at least one saved advisory before it leaves
-// ProductAnalyzed for StagingRequested: once it is in Staging, no Edit-tab
-// step can add one.
+// A security update must carry at least one saved advisory before it moves
+// from Staging to UATStaging.
 export function umtHasSecurityAdvisory(advisories: UmtSecurityAdvisory[] | null | undefined): boolean {
   return (advisories ?? []).some((advisory) => Boolean(advisory.securityAdvisoryName?.trim()));
 }

@@ -25,6 +25,8 @@ import StageChip from "./StageChip";
 import DealScore from "./DealScore";
 import { DealFlagMarker } from "./DealFlags";
 import { useNow } from "../../util/useNow";
+import NextStepsLine from "../../nextSteps/components/NextStepsLine";
+import type { DealNextStepsSummary } from "../../nextSteps/types";
 
 /**
  * Three columns, MEDDPICC first after the name: it is what the list is for. The account
@@ -57,6 +59,7 @@ export default function DealsTable({
   onOpenDeal,
   onOpenCall,
   stageOrder = [],
+  nextSteps,
   now: fixedNow,
 }: {
   deals: DealSummary[];
@@ -66,6 +69,8 @@ export default function DealsTable({
   onOpenCall?: (meetingId: number) => void;
   /** The stages in the gates' order, so later stages shade darker. */
   stageOrder?: readonly string[];
+  /** Each deal's Next Steps in brief, by opportunity id; a deal not in it shows no Next Steps line. */
+  nextSteps?: ReadonlyMap<string, DealNextStepsSummary>;
   /** The clock the timelines are drawn against; fixed in tests. */
   now?: number;
 }) {
@@ -153,6 +158,9 @@ export default function DealsTable({
                           {formatSalesforceDate(deal.closeDate)}
                         </Typography>
                       </Box>
+                      {nextSteps?.has(deal.opportunityId) && (
+                        <NextStepsLine summary={nextSteps.get(deal.opportunityId) as DealNextStepsSummary} />
+                      )}
                     </ListingTable.Cell>
                     <ListingTable.Cell>
                       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", rowGap: 0.5 }}>

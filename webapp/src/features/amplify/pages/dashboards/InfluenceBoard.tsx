@@ -14,10 +14,13 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import type { ReactNode } from "react";
 import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@wso2/oxygen-ui";
 import type { DashboardInfluence } from "../../api/amplifyTypes";
-import { useDashboardInfluence } from "../../api/useAmplifyDashboards";
+import { useDashboardInfluence, useInfluenceExport } from "../../api/useAmplifyDashboards";
+import { useAmplifyGrant } from "../../api/useAmplifyEditorAccess";
 import AmplifyShell from "../../components/AmplifyShell";
+import CsvDownloadButton from "../../components/CsvDownloadButton";
 import { Bar, Block, BoardState, Empty, StatCard } from "../../components/DashboardParts";
 import { num, percentOf, updatedStamp } from "../../util/dashboardFormat";
 import { REFERRAL_LABELS } from "../../util/referral";
@@ -27,7 +30,7 @@ import { REFERRAL_LABELS } from "../../util/referral";
  * The Influence board for `data.days` days: new users, answers and skips, people who named a colleague, each
  * channel's share of the answers, and the colleagues named most with their colleagues' shares.
  */
-export function InfluenceBoard({ data }: { data: DashboardInfluence }) {
+export function InfluenceBoard({ data, download }: { data: DashboardInfluence; download?: ReactNode }) {
   const asked = data.answered + data.skipped;
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -65,7 +68,7 @@ export function InfluenceBoard({ data }: { data: DashboardInfluence }) {
             </Box>
           )}
         </Block>
-        <Block title="Top influencers">
+        <Block title="Top influencers" action={download}>
           {data.influencers.length === 0 ? (
             <Empty>Nobody has been named in this period yet.</Empty>
           ) : (
@@ -96,7 +99,7 @@ export function InfluenceBoard({ data }: { data: DashboardInfluence }) {
               </Box>
               <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1.5 }}>
                 Named by: colleagues who said this person brought them to Amplify. Their shares: posts those colleagues
-                have amplified so far.
+                have amplified so far.{download && ` ${INFLUENCE_TOP_NOTE}`}
               </Typography>
             </>
           )}
@@ -106,12 +109,38 @@ export function InfluenceBoard({ data }: { data: DashboardInfluence }) {
   );
 }
 
+/** Under the table: it shows the top 10, the CSV has everyone. */
+export const INFLUENCE_TOP_NOTE = "The table shows the top 10; Download CSV has everyone.";
+
+/** The CSV's file name: the period and the board's date (UTC). */
+export function influenceFileName(days: number, asOf: string): string {
+  return `amplify-influence-${days}d-${asOf.slice(0, 10)}.csv`;
+}
+
+/**
+ * Download CSV for the whole influencer leaderboard (GET /dashboards/influence/export), for `CAN_EXPORT` only: the
+ * file carries names and emails. amplify-api checks the grant again.
+ */
+function InfluenceDownload({ days, asOf }: { days: number; asOf: string }) {
+  const exportCsv = useInfluenceExport();
+  return <CsvDownloadButton fetchCsv={() => exportCsv(days)} fileName={influenceFileName(days, asOf)} />;
+}
+
 /** The Influence page: loads GET /dashboards/influence and shows the board, or its loading and error states. */
 export default function InfluencePage() {
   const q = useDashboardInfluence();
+  const canExport = useAmplifyGrant("CAN_EXPORT");
+  const exporter = canExport.hasAccess && !canExport.isResolving;
   return (
     <AmplifyShell title="Influence" subtitle="How new people found Amplify, and who brings colleagues along.">
-      <BoardState queries={[q]}>{q.data && <InfluenceBoard data={q.data} />}</BoardState>
+      <BoardState queries={[q]}>
+        {q.data && (
+          <InfluenceBoard
+            data={q.data}
+            download={exporter ? <InfluenceDownload days={q.data.days} asOf={q.data.asOf} /> : undefined}
+          />
+        )}
+      </BoardState>
     </AmplifyShell>
   );
 }

@@ -52,6 +52,7 @@ import type {
 } from "@features/sales/cado2/approvals/api/approvalTypes";
 import ProductMappingTab from "@features/sales/cado2/admin/approval-matrix/components/ProductMappingTab";
 import MatrixTab from "@features/sales/cado2/admin/approval-matrix/components/MatrixTab";
+import PaymentTermsExceptions from "@features/sales/cado2/admin/approval-matrix/components/PaymentTermsExceptions";
 import { mappingLabel } from "@features/sales/cado2/admin/approval-matrix/model/productMapping";
 import { roleLabel } from "@features/sales/cado2/approvals/model/approvalText";
 import { BILLING_LABEL, BILLING_OPTIONS, formatDate } from "@features/sales/cado2/quotes/form/draftForm";
@@ -97,6 +98,9 @@ export default function ApprovalMatrixPage(): JSX.Element {
   const dirty = JSON.stringify(draft) !== JSON.stringify(loaded.data);
   const problems = problemOf(save.error)?.issues ?? [];
   const update = (m: Partial<ApprovalMatrix>) => setDraft({ ...draft, ...m });
+  // An exception the limit has caught up with changes nothing, and the backend refuses it:
+  // the Payment terms card says which, and Save waits until it's raised or removed (D202).
+  const staleException = (draft.settings.paymentTermsExceptions ?? []).some((x) => x.maxDays <= draft.settings.paymentTermsDays);
 
   const check = () => save.mutate({ matrix: draft, confirm: false }, { onSuccess: (res) => setInFlight(res.inFlight) });
   const confirm = () =>
@@ -119,7 +123,7 @@ export default function ApprovalMatrixPage(): JSX.Element {
             <Button disabled={!dirty || save.isPending} onClick={() => setDraft(loaded.data ?? null)}>
               Discard changes
             </Button>
-            <Button variant="contained" size="large" disabled={!dirty || save.isPending} onClick={check}>
+            <Button variant="contained" size="large" disabled={!dirty || staleException || save.isPending} onClick={check}>
               {save.isPending && inFlight === null ? "Checking…" : "Save changes"}
             </Button>
           </>
@@ -376,7 +380,7 @@ function SettingsEditor({
   const set = (patch: Partial<ApprovalSettings>) => onChange({ ...settings, ...patch });
   // The Account Manager approves by submitting, so has no steps (S3).
   const approverRoles = roles.filter((r) => r.code !== "ACCOUNT_MANAGER");
-  const rule = (title: string, chain: string, field: JSX.Element, note?: string) => (
+  const rule = (title: string, chain: string, field: JSX.Element, note?: string, below?: JSX.Element) => (
     <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
       <Stack direction={{ xs: "column", md: "row" }} spacing={2} alignItems={{ md: "center" }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
@@ -394,6 +398,7 @@ function SettingsEditor({
         </Box>
         <Box sx={{ width: { md: 240 } }}>{field}</Box>
       </Stack>
+      {below}
     </Paper>
   );
   const num = (label: string, value: string, on: (v: string) => void) => (
@@ -430,6 +435,12 @@ function SettingsEditor({
           value={String(settings.paymentTermsDays)}
           onChange={(e) => set({ paymentTermsDays: Number(e.target.value.replace(/\D/g, "")) || 0 })}
           slotProps={{ htmlInput: { inputMode: "numeric" } }}
+        />,
+        undefined,
+        <PaymentTermsExceptions
+          exceptions={settings.paymentTermsExceptions ?? []}
+          limitDays={settings.paymentTermsDays}
+          onChange={(paymentTermsExceptions) => set({ paymentTermsExceptions })}
         />,
       )}
       {rule(

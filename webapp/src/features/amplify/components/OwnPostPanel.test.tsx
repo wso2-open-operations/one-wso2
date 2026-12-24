@@ -31,7 +31,9 @@ vi.mock("./WriteOwnPostDialog", () => ({
   default: ({ open }: { open: boolean }) => (open ? <div>write dialog</div> : null),
 }));
 
-import OwnPostPanel from "./OwnPostPanel";
+import { act } from "@testing-library/react";
+import OwnPostPanel, { draftPrompt } from "./OwnPostPanel";
+import { OWN_POST_DRAFT_PHOTOS_KEY, writeOwnPostDraft } from "../util/ownPostDraft";
 
 describe("OwnPostPanel", () => {
   it("prompts for an own post and opens the dialog", () => {
@@ -87,5 +89,29 @@ describe("OwnPostPanel", () => {
     expect(screen.getByText(/used this week's posts/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Photos" }));
     expect(screen.queryByText("write dialog")).toBeNull();
+  });
+
+  it("marks a kept draft in the prompt, with its first words, and opens it", () => {
+    window.sessionStorage.clear();
+    h.rules = undefined;
+    writeOwnPostDraft("Took some time this week to explore API management\nmore text");
+    render(<OwnPostPanel />);
+    expect(screen.getByText("Draft")).toBeTruthy();
+    expect(screen.getByText("Took some time this week to explore API management")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Continue your draft" }));
+    expect(screen.getByText("write dialog")).toBeTruthy();
+    act(() => writeOwnPostDraft(""));
+    expect(screen.queryByText("Draft")).toBeNull();
+    expect(screen.getByText("What do you want to talk about?")).toBeTruthy();
+  });
+
+  it("says how many photos a draft has, also when it has no text", () => {
+    expect(draftPrompt({ text: "Hello", photos: 2 })).toBe("Hello · 2 photos");
+    expect(draftPrompt({ text: "", photos: 1 })).toBe("Your draft: 1 photo");
+    window.sessionStorage.clear();
+    window.sessionStorage.setItem(OWN_POST_DRAFT_PHOTOS_KEY, JSON.stringify([{ key: "a", name: "a.png", type: "image/png", alt: "" }]));
+    render(<OwnPostPanel />);
+    expect(screen.getByText("Your draft: 1 photo")).toBeTruthy();
+    window.sessionStorage.clear();
   });
 });

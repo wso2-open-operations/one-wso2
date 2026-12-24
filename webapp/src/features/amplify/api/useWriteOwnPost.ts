@@ -42,6 +42,8 @@ export interface OwnPostRequest {
    * id, so a retry after a lost answer never posts twice.
    */
   requestId: string;
+  /** What the post is about: a category code from GET /categories (the PO team's campaign categories). */
+  categoryCode?: string;
   /**
    * The photos in the order shown, each uploaded to LinkedIn first (POST /own-posts/photos, one call per photo), then
    * sent with the post by their ids.
@@ -135,7 +137,7 @@ export function useWriteOwnPost() {
   const { showError, showSuccess } = useNotifications();
   const refresh = () => qc.invalidateQueries({ queryKey: amplifyKey(MY_OWN_POSTS, sub), refetchType: "all" });
   return useMutation<OwnPost | null, Error, OwnPostRequest>({
-    mutationFn: async ({ text, requestId, photos = [] }) => {
+    mutationFn: async ({ text, requestId, categoryCode, photos = [] }) => {
       const token = await getAccessToken();
       // Each photo goes to LinkedIn now, one at a time in order; only the ids travel with the post. A retry uploads them
       // again, which only leaves unused images at LinkedIn.
@@ -156,6 +158,7 @@ export function useWriteOwnPost() {
       return authedPost<OwnPost>(amplifyServiceUrls.ownPosts, token, {
         text,
         requestId,
+        ...(categoryCode ? { categoryCode } : {}),
         ...(sent.length ? { photos: sent } : {}),
       });
     },

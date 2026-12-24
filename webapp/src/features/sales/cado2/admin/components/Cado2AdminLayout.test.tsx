@@ -84,7 +84,7 @@ describe("CadO2 Admin's section list", () => {
   it("groups the sections by what they change", () => {
     expect(ADMIN_SECTION_GROUPS.map((g) => [g.label, g.sections.map((s) => s.label)])).toEqual([
       ["Products & Pricing", ["Product Classifications", "Support Plans", "Volume Discounts", "Pricing Formulas"]],
-      ["Approvals", ["Approval Matrix", "Approval SLAs"]],
+      ["Approvals", ["Approval Matrix", "Approval SLAs", "Approval Reminders", "Approvers by Region"]],
       ["Order Form", ["Legal Entities", "Legal Texts", "Supporting Documents"]],
       ["Settings", ["Quote Access", "Salesforce Sync", "Email Notifications", "Quote Versions"]],
     ]);

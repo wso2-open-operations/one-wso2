@@ -26,6 +26,7 @@ import {
   PHASE_LABELS,
   PHASE_ORDER,
   STATUS_PHASE,
+  STATUS_RESPONSIBLE_TEAM,
   type ControlPhase,
 } from "@features/security/grc/modules/audit/utils/controlStatus";
 import type { ControlStatus } from "@features/security/grc/modules/audit/types/audit";
@@ -38,6 +39,8 @@ interface Slice {
   label: string;
   color: string;
   value: number;
+  /** Team holding the next action; detailed view only. */
+  team?: string;
 }
 
 function toPhaseSlices(data: StatusCount[]): Slice[] {
@@ -59,6 +62,7 @@ function toDetailedSlices(data: StatusCount[]): Slice[] {
       label: CONTROL_STATUS_LABELS[status],
       color: CONTROL_STATUS_COLORS[status],
       value: countMap[status] ?? 0,
+      team: STATUS_RESPONSIBLE_TEAM[status] ?? undefined,
     }))
     .filter((s) => s.value > 0);
 }
@@ -116,7 +120,7 @@ export default function PhaseDonut({ data, onPhaseClick }: PhaseDonutProps): JSX
           </Box>
         </Box>
 
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25, maxHeight: 190, overflowY: "auto", pr: 0.5 }}>
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 0.25, maxHeight: 260, overflowY: "auto", pr: 0.5 }}>
           {slices.map((entry) => {
             const clickable = mode === "phase" && Boolean(onPhaseClick);
             return (
@@ -145,9 +149,21 @@ export default function PhaseDonut({ data, onPhaseClick }: PhaseDonutProps): JSX
                 }}
               >
                 <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: entry.color, flexShrink: 0 }} />
-                <Typography variant="body2" sx={{ flex: 1, lineHeight: 1.3, minWidth: 0 }} noWrap title={entry.label}>
-                  {entry.label}
-                </Typography>
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography variant="body2" sx={{ lineHeight: 1.3 }} noWrap title={entry.label}>
+                    {entry.label}
+                  </Typography>
+                  {entry.team && (
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ display: "block", lineHeight: 1.2 }}
+                      noWrap
+                    >
+                      {entry.team}
+                    </Typography>
+                  )}
+                </Box>
                 <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>{entry.value}</Typography>
                 <Typography variant="body2" fontWeight={700} sx={{ width: 40, textAlign: "right", flexShrink: 0 }}>
                   {`${Math.round((entry.value / total) * 100)}%`}

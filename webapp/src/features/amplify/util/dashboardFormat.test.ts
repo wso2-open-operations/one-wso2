@@ -30,7 +30,10 @@ import {
   deltaText,
   fraction,
   fullDate,
+  hasPostCounts,
   localShortDate,
+  postCountsLine,
+  utcDayShort,
   initialsOf,
   measureValue,
   num,
@@ -237,5 +240,26 @@ describe("compactNum and reachNote", () => {
     expect(reachNote(188)).toBe(
       "Reach is approximate: it counts only employees who allowed it in My points & Coins (188 this month).",
     );
+  });
+});
+
+describe("employees' post counts", () => {
+  it("writes the counts in one line, singular where one", () => {
+    expect(postCountsLine({ impressions: 1, membersReached: 1, reactions: 1, comments: 0, reshares: 1200, measuredOn: "2026-12-18" })).toBe(
+      "1 reaction · 0 comments · 1,200 reshares · 1 view",
+    );
+  });
+
+  it("shows a reading's UTC day without a timezone shift, and nothing for a bad day", () => {
+    expect(utcDayShort("2026-12-01")).toBe("Dec 1");
+    expect(utcDayShort("2026-12-01T00:00:00Z")).toBe("");
+    expect(utcDayShort(null)).toBe("");
+  });
+
+  it("tells whether a reach object carries the counts", () => {
+    const r = { impressions: 1, membersReached: 1, measuredReposts: 1, approximate: true as const };
+    expect(hasPostCounts(r)).toBe(false);
+    expect(hasPostCounts({ ...r, reshares: 0 })).toBe(true);
+    expect(hasPostCounts(undefined)).toBe(false);
   });
 });

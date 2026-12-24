@@ -176,6 +176,9 @@ export function compareVersions(a: DraftResponse, b: DraftResponse): CompareRow[
   add("Commercials", "PO number", text(va.poNumber), text(vb.poNumber));
   add("Commercials", "Bill to", address(a, "BILL_TO"), address(b, "BILL_TO"));
   add("Commercials", "Ship to", address(a, "SHIP_TO"), address(b, "SHIP_TO"));
+  // D205: who signs the order form, when not the bill-to.
+  const signer = (v: typeof va) => v.signatoryName?.trim() || "Same as bill to";
+  add("Commercials", "Signing party", signer(va), signer(vb));
   add("Commercials", "Billing contact", contact(a, "BILLING"), contact(b, "BILLING"));
   add("Commercials", "Security contact", contact(a, "SECURITY"), contact(b, "SECURITY"));
   add("Commercials", "Legal contact", contact(a, "LEGAL"), contact(b, "LEGAL"));

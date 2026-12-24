@@ -29,6 +29,14 @@ const STATUS: Record<ReachConnection["status"], { label: string; color: "success
   NOT_CONNECTED: { label: "Off", color: "default" },
 };
 
+/** What Reach shares, while it is on: the counts per post are visible to Amplify's dashboard users, not only in totals. */
+const REACH_ON_TEXT =
+  "Amplify reads the views, likes, comments and reshares of your reposts and own posts from LinkedIn. You see them here, and people with Amplify dashboard access see them for each of your posts and in team totals. You can turn it off any time.";
+
+/** What Reach would share, while it is off. */
+const REACH_OFF_TEXT =
+  "Let Amplify read the views, likes, comments and reshares of your reposts and own posts from LinkedIn. You'll see them here, and people with Amplify dashboard access see them for each of your posts and in team totals. Optional: everything else works without it.";
+
 /**
  * My points & Coins' Reach card (design 04): "See how far your reposts travel" with Allow reach on LinkedIn while it
  * is off; once on, a line saying so with Turn off reach; after the token lapsed, Allow reach again. Hidden while it
@@ -48,8 +56,8 @@ export function ReachCard() {
         : "See how far your reposts travel";
   const text =
     status === "CONNECTED"
-      ? "Amplify reads the impressions on your reposts from LinkedIn and counts them in team totals. You can turn it off any time."
-      : "Let Amplify read the impressions on your reposts from LinkedIn. You'll see your reach here, and it's counted in team totals. Optional: everything else works without it.";
+      ? REACH_ON_TEXT
+      : REACH_OFF_TEXT;
 
   return (
     <Box
@@ -124,7 +132,10 @@ export function ReachConnectionRow() {
         )
       }
     >
-      <ConnectionDetail>Amplify reads the impressions on your reposts. Optional.</ConnectionDetail>
+      <ConnectionDetail>
+        Amplify reads the views, likes, comments and reshares of your reposts and own posts; people with Amplify dashboard
+        access see them per post. Optional.
+      </ConnectionDetail>
     </ConnectionCard>
   );
 }

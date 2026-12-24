@@ -28,7 +28,8 @@ import {
   Typography,
 } from "@wso2/oxygen-ui";
 import { CloudUpload, EyeOff, WandSparkles } from "@wso2/oxygen-ui-icons-react";
-import { useIsacSyncRun } from "../api/useIsac";
+import { useIsacCanSyncSalesforce, useIsacSyncRun } from "../api/useIsac";
+import { SF_SYNC_DENIED } from "../leads/leadSyncAction";
 import { isacErrorMessage } from "../lib/isacError";
 import CompanyEnrichDialog from "./CompanyEnrichDialog";
 import type { IsacCompanyProfile } from "./companyTypes";
@@ -92,6 +93,7 @@ function AdExclusionButton({ companyId, excluded }: { companyId: number; exclude
 // Writes to Salesforce, so it asks first, then follows the run to its counts.
 function SyncToSalesforce({ companyId, companyName }: { companyId: number; companyName: string }) {
   const sync = useSyncCompanyToSalesforce(companyId);
+  const canSync = useIsacCanSyncSalesforce();
   const [confirming, setConfirming] = useState(false);
   const [runId, setRunId] = useState<string | null>(null);
   const run = useIsacSyncRun(runId);
@@ -119,15 +121,19 @@ function SyncToSalesforce({ companyId, companyName }: { companyId: number; compa
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-      <Button
-        size="small"
-        variant="outlined"
-        startIcon={sync.isPending || running ? <CircularProgress size={14} color="inherit" /> : <CloudUpload size={14} />}
-        disabled={sync.isPending || running}
-        onClick={() => setConfirming(true)}
-      >
-        {running ? "Syncing…" : "Sync to Salesforce"}
-      </Button>
+      <Tooltip title={canSync === false ? SF_SYNC_DENIED : ""} arrow>
+        <span>
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={sync.isPending || running ? <CircularProgress size={14} color="inherit" /> : <CloudUpload size={14} />}
+            disabled={!canSync || sync.isPending || running}
+            onClick={() => setConfirming(true)}
+          >
+            {running ? "Syncing…" : "Sync to Salesforce"}
+          </Button>
+        </span>
+      </Tooltip>
       {result && (
         <Alert
           severity={result.severity}

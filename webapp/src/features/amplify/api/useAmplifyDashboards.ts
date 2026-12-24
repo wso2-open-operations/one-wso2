@@ -23,6 +23,7 @@ import { foldIdentityError } from "@hooks/useAsgardeoSub";
 import { amplifyRetry } from "../util/amplifyError";
 import { amplifyKey, useAmplifyQueryBasis } from "./useAmplifyData";
 import type {
+  DashboardOwnPosts,
   GroupSort,
   SortDir,
   DashboardGlance,
@@ -138,6 +139,47 @@ export function useDashboardExport() {
     if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
     return new Blob([await res.text()], { type: "text/csv;charset=utf-8" });
   };
+}
+
+/**
+ * Every influencer for the last `days` days as CSV text (`GET /dashboards/influence/export`, `CAN_EXPORT`): rank,
+ * name, email, named_by, their_shares, in the board's order. The board itself shows only the top 10.
+ */
+export function useInfluenceExport() {
+  const csv = useCsvExport();
+  return (days: number): Promise<Blob> =>
+    csv(`${amplifyServiceUrls.dashboardInfluenceExport}?${new URLSearchParams({ days: String(days) })}`);
+}
+
+/**
+ * A dashboard export as CSV text: GET `url` with the signed-in token (`Accept: text/csv`), a failure as an `HttpError`.
+ * Every board's "Download CSV" goes through it, so the fetch and its error handling live in one place.
+ */
+export function useCsvExport() {
+  const { getAccessToken } = useAmplifyQueryBasis();
+  return async (url: string): Promise<Blob> => {
+    const res = await fetchWithReauth(url, { headers: { Accept: "text/csv" } }, await getAccessToken());
+    if (!res.ok) throw new HttpError(url, res.status, await res.text().catch(() => ""));
+    return new Blob([await res.text()], { type: "text/csv;charset=utf-8" });
+  };
+}
+
+/** Employees' own posts of the last `windowDays` days with LinkedIn's counts and totals (GET /dashboards/own-posts). */
+export function useDashboardOwnPosts(windowDays: number) {
+  return useBoardQuery<DashboardOwnPosts>(
+    "dashboard-own-posts",
+    `${amplifyServiceUrls.dashboardOwnPosts}?${new URLSearchParams({ windowDays: String(windowDays) })}`,
+    true,
+    [windowDays],
+    true,
+  );
+}
+
+/** The own-posts board for `windowDays` days as CSV text (GET /dashboards/own-posts/export, `CAN_EXPORT`). */
+export function useOwnPostsExport() {
+  const csv = useCsvExport();
+  return (windowDays: number): Promise<Blob> =>
+    csv(`${amplifyServiceUrls.dashboardOwnPostsExport}?${new URLSearchParams({ windowDays: String(windowDays) })}`);
 }
 
 /** Influence (#2576): how people heard about Amplify in the last `days` days, and who brought colleagues in. */

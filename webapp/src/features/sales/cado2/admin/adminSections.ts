@@ -43,11 +43,13 @@ export const ADMIN_SECTION_GROUPS: readonly AdminSectionGroup[] = [
     ],
   },
   {
-    // Who must approve, and how fast.
+    // Who must approve, how fast, and who the approvers are.
     label: "Approvals",
     sections: [
       { id: "approval-matrix", label: "Approval Matrix" },
       { id: "approval-slas", label: "Approval SLAs" },
+      { id: "approval-reminders", label: "Approval Reminders" },
+      { id: "approvers", label: "Approvers by Region" },
     ],
   },
   {

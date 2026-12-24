@@ -22,6 +22,7 @@ import { useSectionContents } from "../api/useFlightDeckPages";
 import type { FlightDeckContent, FlightDeckSection } from "../api/flightDeckTypes";
 import { validCrop } from "../util/cropImage";
 import { cssOf } from "../util/pageStyle";
+import { RichOrPlain } from "./RichHtml";
 import SectionAdminRow, { type SectionAdmin } from "../admin/SectionAdminRow";
 import { useBalancedRow } from "../util/useBalancedRow";
 import ContentCard from "./ContentCard";
@@ -70,8 +71,8 @@ function ImageSection({ section, admin }: { section: FlightDeckSection; admin?: 
         <Box sx={{ position: "relative", flex: "0 0 auto", overflow: "hidden", width: `min(100%, calc(70vh * ${crop.width / crop.height}))`, aspectRatio: `${crop.width} / ${crop.height}` }}>{picture}</Box>
       ) : picture}
       <Box sx={{ position: shown ? "absolute" : "relative", left: 0, right: 0, bottom: 0, width: "100%", p: 2, background: "linear-gradient(0deg, rgba(7,13,28,.85), rgba(7,13,28,0))", color: "#fff" }}>
-        <Typography component="h2" sx={{ fontSize: 22, fontWeight: 800, overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.title)}>{section.title}</Typography>
-        {section.description && <Typography variant="body2" sx={{ opacity: 0.85, overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.description)}>{section.description}</Typography>}
+        <Typography component="div" role="heading" aria-level={2} sx={{ fontSize: 22, fontWeight: 800, overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.title)}><RichOrPlain info={section.customSectionTheme?.title} text={section.title} noLinks={Boolean(link)} /></Typography>
+        {section.description && <Typography variant="body2" component="div" sx={{ opacity: 0.85, overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.description)}><RichOrPlain info={section.customSectionTheme?.description} text={section.description} noLinks={Boolean(link)} /></Typography>}
       </Box>
     </Box>
   );
@@ -100,8 +101,8 @@ function ContentSection({ section, onOpen, onProblem, admin }: { section: Flight
     <Box component="section" aria-labelledby={id} sx={{ mb: 5 }}>
       <Box sx={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 1, flexWrap: "wrap", mb: "20px" }}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography id={id} component="h2" sx={{ m: 0, display: "flex", alignItems: "center", gap: "14px", fontSize: 26, fontWeight: 600, letterSpacing: "-0.4px", overflowWrap: "anywhere", "&::before": { content: '""', flex: "none", width: 4, height: 24, bgcolor: "var(--fd-accent)" } }} style={cssOf(section.customSectionTheme?.title)}>{section.title}</Typography>
-          {section.description && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, ml: "18px", overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.description)}>{section.description}</Typography>}
+          <Typography id={id} component="div" role="heading" aria-level={2} sx={{ m: 0, display: "flex", alignItems: "center", gap: "14px", fontSize: 26, fontWeight: 600, letterSpacing: "-0.4px", overflowWrap: "anywhere", "&::before": { content: '""', flex: "none", width: 4, height: 24, bgcolor: "var(--fd-accent)" } }} style={cssOf(section.customSectionTheme?.title)}><RichOrPlain info={section.customSectionTheme?.title} text={section.title} /></Typography>
+          {section.description && <Typography variant="body2" component="div" color="text.secondary" sx={{ mt: 0.5, ml: "18px", overflowWrap: "anywhere" }} style={cssOf(section.customSectionTheme?.description)}><RichOrPlain info={section.customSectionTheme?.description} text={section.description} /></Typography>}
         </Box>
         {related && <Button component="a" href={related} target="_blank" rel="noopener noreferrer" size="small" endIcon={<ExternalLinkIcon size={14} />} aria-label={`View related contents of ${section.title} (opens in a new tab)`} sx={{ flexShrink: 0 }}>View related contents</Button>}
       </Box>

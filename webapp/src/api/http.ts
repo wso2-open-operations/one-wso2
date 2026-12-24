@@ -66,8 +66,7 @@ export interface RequestOptions {
   /**
    * Give up on the request after this many milliseconds and throw
    * RequestTimeoutError. Unset, the request waits as long as the browser does.
-   * Meant for reads: abandoning a write the server may already have done
-   * invites the user to submit it twice.
+   * Set it on a read, or on a write that is safe to send again.
    */
   timeoutMs?: number;
 }
@@ -321,9 +320,7 @@ export async function authedGet<T>(
 }
 
 // Authed POST with a JSON body. Returns parsed JSON when the response has
-// a body, or null on 201/204. Same error semantics as authedGet. A
-// `timeoutMs` belongs only on a POST that reads (a batch lookup), never on
-// one that writes — see RequestOptions.
+// a body, or null on 201/204. Same error semantics as authedGet.
 export async function authedPost<T>(
   url: string,
   accessToken: string,
@@ -435,14 +432,17 @@ export async function authedPatch<T>(
   accessToken: string,
   body: unknown,
   extraHeaders?: Record<string, string>,
+  options: RequestOptions = {},
 ): Promise<T | null> {
-  const res = await fetchWithReauth(
-    url,
-    { method: "PATCH", headers: buildHeaders(extraHeaders, true), body: JSON.stringify(body) },
-    accessToken,
-  );
-  if (!res.ok) await throwFromError(url, res, "authedPatch");
-  return readJsonOrNull<T>(res, url);
+  return withTimeout(url, options, async (signal) => {
+    const res = await fetchWithReauth(
+      url,
+      { method: "PATCH", headers: buildHeaders(extraHeaders, true), body: JSON.stringify(body), signal },
+      accessToken,
+    );
+    if (!res.ok) await throwFromError(url, res, "authedPatch");
+    return readJsonOrNull<T>(res, url);
+  });
 }
 
 // Authed PUT with a JSON body. Returns parsed JSON when the response has a
@@ -511,11 +511,14 @@ export async function authedDelete(
   url: string,
   accessToken: string,
   extraHeaders?: Record<string, string>,
+  options: RequestOptions = {},
 ): Promise<void> {
-  const res = await fetchWithReauth(
-    url,
-    { method: "DELETE", headers: buildHeaders(extraHeaders) },
-    accessToken,
-  );
-  if (!res.ok) await throwFromError(url, res, "authedDelete");
+  return withTimeout(url, options, async (signal) => {
+    const res = await fetchWithReauth(
+      url,
+      { method: "DELETE", headers: buildHeaders(extraHeaders), signal },
+      accessToken,
+    );
+    if (!res.ok) await throwFromError(url, res, "authedDelete");
+  });
 }

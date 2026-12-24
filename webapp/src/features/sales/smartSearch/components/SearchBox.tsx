@@ -18,7 +18,7 @@ import { useState, type FormEvent, type JSX, type Ref } from "react";
 import { Box, Button, IconButton, InputAdornment, TextField, Typography, alpha } from "@wso2/oxygen-ui";
 import { SearchIcon, XIcon } from "@wso2/oxygen-ui-icons-react";
 import { useTypingPlaceholder } from "../util/libraryMotion";
-import { LIBRARY_MAX_QUERY_LENGTH } from "../smartSearchPaths";
+import { LIBRARY_MAX_QUERY_LENGTH, smartSearchProductName } from "../smartSearchPaths";
 
 interface SearchBoxProps {
   /** What the box starts with. The parent re-keys the box when the address changes, so it follows back and forward. */
@@ -71,7 +71,7 @@ export default function SearchBox({
   };
 
   return (
-    <Box component="form" role="search" aria-label="Search Ask Sales" onSubmit={submit}>
+    <Box component="form" role="search" aria-label={`Search ${smartSearchProductName()}`} onSubmit={submit}>
       <TextField
         fullWidth
         autoFocus={autoFocus}

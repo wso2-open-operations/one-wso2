@@ -192,6 +192,9 @@ export interface DraftFormValues {
   /** Days, or "See Special Terms" (D186). */
   netTermsDays: "" | PaymentTermsChoice;
   poNumber: string;
+  /** D205: the bill-to signs the order form; otherwise signatoryName does. */
+  signatorySameAsBillTo: boolean;
+  signatoryName: string;
   specialTermsEnabled: boolean;
   specialTerms: string;
   // Step 4 — Legal: section 04 blocks the AM marks
@@ -267,6 +270,8 @@ export function emptyDraftForm(): DraftFormValues {
     lines: [],
     netTermsDays: "",
     poNumber: "",
+    signatorySameAsBillTo: true,
+    signatoryName: "",
     specialTermsEnabled: false,
     specialTerms: "",
     termsOnPremNonStandard: false,
@@ -708,6 +713,8 @@ export function fromVersion(res: DraftResponse): DraftFormValues {
     })),
     netTermsDays: v.paymentTermsSpecial ? "SPECIAL_TERMS" : (PAYMENT_TERMS_DAYS.find((n) => String(v.netTermsDays) === n) ?? ""),
     poNumber: v.poNumber ?? "",
+    signatorySameAsBillTo: !v.signatoryName?.trim(),
+    signatoryName: v.signatoryName ?? "",
     specialTermsEnabled: v.specialTerms.enabled,
     specialTerms: v.specialTerms.text ?? "",
     termsOnPremNonStandard: v.termsOnPremNonStandard ?? false,
@@ -775,6 +782,37 @@ export const isPartnerLed = (v: Pick<DraftFormValues, "dealType">) => v.dealType
  */
 export const shipToIsBillTo = (v: Pick<DraftFormValues, "shipToSameAsBillTo" | "dealType">) =>
   v.shipToSameAsBillTo && !isPartnerLed(v);
+
+/**
+ * The company section 04's partner agreement names ({PARTNER_NAME}, D207),
+ * as section 07 signs: the signing party when the AM named one (D205), else
+ * the bill-to legal entity, else (a draft whose bill-to has no name yet) the
+ * partner as Salesforce names it. The backend uses the same rule.
+ */
+export function agreementParty(
+  v: Pick<DraftFormValues, "signatorySameAsBillTo" | "signatoryName" | "billTo" | "partner">,
+): string {
+  return agreementPartyWithSource(v).name;
+}
+
+/** Where agreementParty's name came from; null when there is none yet. */
+export type AgreementPartySource = "SIGNER" | "BILL_TO" | "SALESFORCE" | null;
+
+/**
+ * agreementParty's name and where it came from, so the Legal step can say so
+ * without repeating the rule.
+ */
+export function agreementPartyWithSource(
+  v: Pick<DraftFormValues, "signatorySameAsBillTo" | "signatoryName" | "billTo" | "partner">,
+): { name: string; source: AgreementPartySource } {
+  const signer = v.signatorySameAsBillTo ? "" : v.signatoryName.trim();
+  if (signer) return { name: signer, source: "SIGNER" };
+  const billTo = v.billTo.companyName.trim();
+  if (billTo) return { name: billTo, source: "BILL_TO" };
+  const partner = v.partner?.name?.trim() ?? "";
+  if (partner) return { name: partner, source: "SALESFORCE" };
+  return { name: "", source: null };
+}
 
 /** Why a commission % is not allowed, or "" when it is: 0–100, at most 2 decimals. */
 export function commissionProblem(value: string): string {
@@ -897,6 +935,8 @@ export function toDraftInput(v: DraftFormValues, expectedUpdatedAt?: string): Dr
     partnerContractDate: opt(v.partnerContractDate),
     poNumber: opt(v.poNumber),
     justification: opt(v.justification),
+    // D205: left out while the bill-to signs; an empty name is the bill-to too.
+    signatoryName: v.signatorySameAsBillTo ? undefined : opt(v.signatoryName),
     contacts: {
       billing: contactInput(v.billingContact),
       security: contactInput(v.securityContact),
@@ -1123,6 +1163,7 @@ const STEP_3_FIELDS = [
   "netTermsDays",
   "poNumber",
   "billTo",
+  "signatoryName",
   "shipTo",
   "contacts.billing",
   "contacts.security",

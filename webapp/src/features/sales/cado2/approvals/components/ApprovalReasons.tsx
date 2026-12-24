@@ -20,6 +20,7 @@ import type { ApprovalStep } from "@features/sales/cado2/approvals/api/approvalT
 import { roleLabel, STEP_STATUS } from "@features/sales/cado2/approvals/model/approvalText";
 import { formatDate } from "@features/sales/cado2/quotes/form/draftForm";
 import SlaChip from "@features/sales/cado2/approvals/components/SlaChip";
+import StepApprovers from "@features/sales/cado2/approvals/components/StepApprovers";
 import StatusChip from "@features/sales/cado2/components/status-chip/StatusChip";
 
 interface ApprovalReasonsProps {
@@ -46,22 +47,23 @@ export default function ApprovalReasons({ steps, selected = null, onSelect }: Ap
         const status = s.status ? STEP_STATUS[s.status] : null;
         const on = selected === s.role;
         return (
-          <Box component="li" key={s.role} aria-label={s.roleLabel}>
+          <Box
+            component="li"
+            key={s.role}
+            aria-label={s.roleLabel}
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              borderRadius: 1.5,
+              borderLeft: 3,
+              borderColor: on ? "primary.main" : "divider",
+              bgcolor: on ? "action.selected" : "action.hover",
+            }}
+          >
             <ButtonBase
               onClick={() => onSelect?.(on ? null : s.role)}
               aria-pressed={on}
-              sx={{
-                display: "block",
-                width: "100%",
-                textAlign: "left",
-                height: "100%",
-                px: 1.25,
-                py: 0.75,
-                borderRadius: 1.5,
-                borderLeft: 3,
-                borderColor: on ? "primary.main" : "divider",
-                bgcolor: on ? "action.selected" : "action.hover",
-              }}
+              sx={{ display: "block", width: "100%", textAlign: "left", flexGrow: 1, px: 1.25, pt: 0.75, pb: 0.5, borderRadius: 1.5 }}
             >
               <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap", rowGap: 0.5 }}>
                 <Typography variant="subtitle2" sx={{ fontWeight: 700, flexGrow: 1 }}>
@@ -125,6 +127,10 @@ export default function ApprovalReasons({ steps, selected = null, onSelect }: Ap
                 </Typography>
               ) : null}
             </ButtonBase>
+            {/* D206: whom to chase; outside the button so it can be copied. */}
+            <Box sx={{ px: 1.25, pb: 0.75, "&:empty": { display: "none" } }}>
+              <StepApprovers step={s} />
+            </Box>
           </Box>
         );
       })}

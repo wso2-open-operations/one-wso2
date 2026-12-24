@@ -14,7 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { RadioIcon } from "@wso2/oxygen-ui-icons-react";
 
@@ -28,6 +28,14 @@ vi.mock("@features/sales/meddpicc/api/meddpiccClient", async (importOriginal) =>
   return {
     ...(await importOriginal<typeof import("@features/sales/meddpicc/api/meddpiccClient")>()),
     httpMeddpiccClient: () => mockMeddpiccClient,
+  };
+});
+// Next Steps answers one board, whichever deal is asked for.
+vi.mock("@features/sales/nextSteps/api/nextStepsClient", async (importOriginal) => {
+  const { deal } = await import("@features/sales/nextSteps/testing/fixtures");
+  return {
+    ...(await importOriginal<typeof import("@features/sales/nextSteps/api/nextStepsClient")>()),
+    httpNextStepsClient: () => ({ deal: async () => deal() }),
   };
 });
 vi.mock("@asgardeo/react", () => ({ useAsgardeo: () => ({ isSignedIn: true }) }));
@@ -52,7 +60,9 @@ vi.mock("../api/useSalesData", () => ({
   useSalesUserInfo: () => ({ isPending: false, isLoading: false, isError: false, error: null, refetch: vi.fn() }),
 }));
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import { RailBadgeProvider } from "@components/side-rail/RailBadgeProvider";
+import { setSalesPreviewMembership } from "@config/salesPreview";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -62,7 +72,9 @@ import { dealPath } from "../util/salesPaths";
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <RailBadgeProvider>{children}</RailBadgeProvider>
+    </QueryClientProvider>
   );
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -91,6 +103,59 @@ describe("DealPage", { timeout: 20000 }, () => {
     await userEvent.click(screen.getByRole("tab", { name: /^MEDDPICC/ }));
     expect(await screen.findByRole("button", { name: /^Approve all/ })).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: /^Opportunity journey/ })).not.toBeInTheDocument();
+  });
+
+  it("opens on the Next steps tab from ?tab=next-steps while the flag is on", async () => {
+    const saved = window.config;
+    window.config = { ...(saved ?? {}), ONE_WSO2_PREVIEW_FEATURES: { echoNextSteps: true } } as Window["config"];
+    try {
+      renderAt(dealPath("006MOCK0000MERI", null, "next-steps"));
+      expect(await screen.findByRole("region", { name: "In Salesforce" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Next steps" })).toHaveAttribute("aria-selected", "true");
+    } finally {
+      window.config = saved;
+    }
+  });
+
+  describe("the Next steps tab's Preview badge", () => {
+    const saved = window.config;
+    afterEach(() => {
+      window.config = saved;
+      setSalesPreviewMembership(null);
+    });
+    const open = async (flag: true | "preview", member?: boolean) => {
+      window.config = { ...(saved ?? {}), ONE_WSO2_PREVIEW_FEATURES: { echoNextSteps: flag } } as Window["config"];
+      if (member !== undefined) setSalesPreviewMembership({ sub: "user-under-test", member });
+      renderAt(dealPath("006MOCK0000MERI", null, "next-steps"));
+      return screen.findByRole("tab", { name: /^Next steps/ });
+    };
+
+    it("marks the tab for a member of the preview group, and names it in the tab's label", async () => {
+      const tab = await open("preview", true);
+      expect(tab).toHaveAttribute("aria-label", expect.stringContaining("preview"));
+      expect(within(tab).getByText("Preview")).toBeInTheDocument();
+    });
+
+    it("leaves it off for someone outside the preview group, who has no tab", async () => {
+      window.config = { ...(saved ?? {}), ONE_WSO2_PREVIEW_FEATURES: { echoNextSteps: "preview" } } as Window["config"];
+      setSalesPreviewMembership({ sub: "user-under-test", member: false });
+      renderAt(dealPath("006MOCK0000MERI", null, "next-steps"));
+      expect(await screen.findByRole("button", { name: /^Approve all/ })).toBeInTheDocument();
+      expect(screen.queryByRole("tab", { name: /^Next steps/ })).not.toBeInTheDocument();
+    });
+
+    it("shows no badge when the feature is released to everyone with true", async () => {
+      const tab = await open(true, true);
+      expect(tab.getAttribute("aria-label")).not.toContain("preview");
+      expect(within(tab).queryByText("Preview")).not.toBeInTheDocument();
+    });
+  });
+
+  it("has no Next steps tab while the flag is off, and opens MEDDPICC from its address", async () => {
+    renderAt(dealPath("006MOCK0000MERI", null, "next-steps"));
+    expect(await screen.findByRole("button", { name: /^Approve all/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /^MEDDPICC/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Next steps" })).not.toBeInTheDocument();
   });
 
   it("opens filtered to a Letter from ?letter=, and ignores one that isn't a Letter", async () => {
