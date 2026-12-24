@@ -26,18 +26,22 @@ Google Drive.
 
 ## Where files live
 
-- **Two Shared Drives**, so access to candidate documents can be kept narrow:
-  - **Onboarding Templates:** the system account and People Ops admins.
-  - **Onboarding Documents:** the system account and a small People Ops group. These hold IDs,
-    passports and bank details.
-- **Environments:** each one's configuration names its own pair of drives.
-- **The system account** is a non-personal Google account:
-  - It is a Content manager on both drives. It can add files and move them to trash, but it can't
-    delete them for good or change members.
+- **Two folders in Google Drive:** one for template files, and one for candidate documents, which
+  hold IDs, passports and bank details.
+- **Only the People App opens them.** Both folders belong to the People App's own Google account and
+  are shared with nobody. Nobody signs in to that account or works in the folders through Google
+  Drive, so every file goes in and out through the apps and their checks.
+- **Environments:** each one has its own Google account and its own pair of folders, named in its
+  configuration.
+- **The Google account** is a non-personal account kept for the People App alone:
+  - It owns both folders and every file the app puts in them.
   - It signs in with an OAuth client ID, a client secret and a refresh token, using the full Drive
     scope (`https://www.googleapis.com/auth/drive`).
-  - The full scope is needed because the app reads files people add in Drive themselves. It reaches
-    only the drives the account is a member of, plus the account's own files.
+  - The full scope is needed because the two folders are made once, by hand, when an environment is
+    set up, and the narrower `drive.file` scope reaches only files the app made itself. The full
+    scope reaches every file the account owns or can edit, which is why the account holds nothing
+    else.
+  - The code also works in a Shared Drive. There the account needs the Content manager role.
 
 ## Folders and links
 
@@ -60,10 +64,10 @@ Google Drive.
 
 ## Behaviour
 
-- **What a folder shows:** the apps show whatever is directly in the folder, including files people
-  add in Drive themselves.
-  - Google Docs, Sheets, Slides and Drawings are shown and sent as PDFs. Their name gets `.pdf`
-    added, e.g. `Joining guide` becomes `Joining guide.pdf`. Drive gives no size for them, so
+- **What a folder shows:** the apps show whatever is directly in the folder. Only the apps put files
+  there.
+  - A Google Doc, Sheet, Slide or Drawing, should one ever be there, is shown and sent as a PDF. Its
+    name gets `.pdf` added, e.g. `Joining guide` becomes `Joining guide.pdf`. Drive gives no size for them, so
     they count as 0 bytes.
   - Folders, shortcuts and other Google formats, such as Forms, are left out.
 - **Names:** file names follow the existing upload rules (no slashes, no control characters, not `.`
@@ -72,8 +76,10 @@ Google Drive.
     recently changed one, and deleting a name trashes all of them.
 - **Replacing:** the new file is uploaded first. Only then are the older files with that name
   moved to trash, so a failed upload never loses the old file.
-- **Deleting:** removing a file, or a whole template, moves it to Drive's trash. A drive manager
-  can restore it for 30 days. A file that's already gone counts as deleted.
+- **Deleting:** removing a file, or a whole template, moves it to the trash of the People App's
+  Google account. A file that's already gone counts as deleted.
+  - Nobody works in that account, so for People Ops a delete is final. Whoever holds the account can
+    still restore it for 30 days, after which Drive deletes it for good.
 - **Uploads:** candidate files are up to 10 MB, and a template's files up to 20 MB in total.
   - Drive's single-request upload stops at 5 MB, so uploads use Drive's resumable upload.
   - The first request carries the name and the folder, so a file never lands anywhere else first.
@@ -121,21 +127,22 @@ Google Drive.
 
 ## Release
 
-- **People App:** set the Drive settings in Choreo, the client and refresh token for the system
-  account and the two drive IDs, before promoting. Remove the two Azure storage settings.
+- **People App:** set the Drive settings in Choreo, the client and refresh token for the People
+  App's Google account and the two folder IDs, before promoting. Production uses its own account,
+  kept for the People App alone. Remove the two Azure storage settings.
 - **Database:** run v1.6.0 as before. It now carries these changes.
 - **One WSO2 and Careers:** nothing to release for this change.
 
 ## Approaches considered
 
 - **Chosen: the Drive REST API from a small module of our own.** It is about the size of the Azure
-  code it replaces. It's how the People App scheduler already calls Google, and it controls Shared
-  Drive flags, uploads and errors.
+  code it replaces. It's how the People App scheduler already calls Google, and it controls Drive's
+  flags, uploads and errors.
 - **Rejected: the `ballerinax/googleapis.drive` library.** Its upload and name search don't fit
-  private Shared Drives (see above).
+  private folders (see above).
 - **Rejected: finding folders by name under a root folder.** Drive allows duplicate names, and
   searching costs a call per request. Saving the folder link avoids both.
 - **Rejected: a Google Cloud service account.** Nobody on the team uses that pattern yet, and it
   needs admin approval and still needs a Shared Drive.
-- **Rejected: one Shared Drive for both stores.** Shared Drive access is set for the whole drive,
-  so candidate documents would be open to everyone who edits templates.
+- **Rejected: Shared Drives that People Ops open in Google Drive.** Files added there would skip
+  the apps' type, size and name checks. People Ops work with the files only through the apps.

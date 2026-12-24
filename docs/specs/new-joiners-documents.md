@@ -136,11 +136,12 @@ it's missing, as saving a draft does today.
 responsible for this country and employment type. If it's `NULL`, only admins can act on those new
 joiners, and nobody extra is added to the cc.
 
-**Files** go in the new joiner's own folder in the Documents Shared Drive in Google Drive. The
+**Files** go in the new joiner's own folder inside the Documents folder in Google Drive. The
 folder is named by the application ID only, made on the first upload, and its link is saved in
 `recruit.documents_folder`; until then the column is `NULL` and there are no files. Only the People
-App reads or writes there, signed in as the Google account both Shared Drives share. Replacing a file
-uploads the new one first, then moves the old one to Drive's trash; a delete moves it to trash too.
+App reads or writes there, signed in as its own Google account; nobody opens the folder in Google
+Drive. Replacing a file uploads the new one first, then moves the old one to Drive's trash; a delete
+moves it to trash too, and for People Ops that is final.
 The Careers app's old `applications/<id>/` folders are left alone.
 
 ## The Careers app

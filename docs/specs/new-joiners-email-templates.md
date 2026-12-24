@@ -175,8 +175,7 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
 - **Uploads go one at a time,** as base64 JSON `{name, content}`, the same as candidate uploads. That
   gets past Cloudflare in front of `apis.wso2.com`.
 - **Everything in the folder shows.** The Files section lists every file in the template's Drive
-  folder, including any added straight in Drive, so nothing is attached unseen. Google Docs, Sheets
-  and Slides are attached as PDF.
+  folder, so nothing is attached unseen. Only the People App puts files there.
 - **No version on files.** A file change doesn't change the template's version, so an upload never
   makes someone's open edit stale. If two admins change the same file, the last one wins.
 
@@ -236,7 +235,7 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
 - **No new columns.** `onboarding_email_templates` already has every field the page edits, plus
   `created_by/on` and `updated_by/on`, set from the admin's token.
 - **The folder.** A template's Google Drive folder, named `<country_code> - <employment_type>` in the
-  Templates Shared Drive, is made by the People App when the template gets its first file. Its link
+  Templates folder, is made by the People App when the template gets its first file. Its link
   is saved in `document_link`, which is `NULL` until then, without moving the template's version. It
   is never shown or edited.
 - **Matching** stays as it is: the template query compares country and type with `=`.
@@ -251,7 +250,7 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
 ### Google Drive
 
 - **The `drive` module** lists, reads, uploads and trashes the template's files, and makes its
-  folder. See [new-joiners-file-storage.md](new-joiners-file-storage.md) for the Shared Drives, the
+  folder. See [new-joiners-file-storage.md](new-joiners-file-storage.md) for the folders, the
   Google account and the behaviour.
 
 ## One WSO2
@@ -355,7 +354,7 @@ ships in the same PR with no new bump.
 - **Deleting a template moves its Drive folder to trash first, then deletes the row.**
 - **Recruiter changes** move joiners at once. Drafts keep their saved Cc.
 - **One storage key** gets write and delete, rather than adding a second key for the same container.
-  (Superseded: files now live in Google Drive, under one Google account for both Shared Drives.)
+  (Superseded: files now live in Google Drive, under one Google account for both folders.)
 - **Preview without a Careers URL** fills the Documents link with `https://careers.example.com`.
 - **Placeholders.** The subject's Insert menu leaves out the Documents button, but Saving accepts all
   four placeholders anywhere, because sending does. The Documents button is detected by its placeholder.
