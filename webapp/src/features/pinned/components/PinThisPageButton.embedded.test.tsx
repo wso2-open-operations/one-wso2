@@ -29,12 +29,14 @@ vi.mock("@asgardeo/react", () => ({
   useAsgardeo: () => ({ isSignedIn: true }),
 }));
 // Who the user is; "loading" is the time before it is confirmed.
-let identity: { status: string; sub?: string } = { status: "ready", sub: "user-under-test" };
+let identity: { status: string; sub?: string; message?: string } = { status: "ready", sub: "user-under-test" };
+const retry = vi.fn();
+const showError = vi.fn();
 vi.mock("@hooks/useAsgardeoSub", () => ({
-  useAsgardeoSub: () => ({ state: identity, retry: () => {} }),
+  useAsgardeoSub: () => ({ state: identity, retry }),
 }));
 vi.mock("@context/notifications/NotificationsContext", () => ({
-  useNotifications: () => ({ showWarning: vi.fn() }),
+  useNotifications: () => ({ showWarning: vi.fn(), showError }),
 }));
 
 /** The app's own router moved the browser to `path`; the title it then sends is for that page. */
@@ -58,6 +60,8 @@ async function pin() {
 
 beforeEach(() => {
   identity = { status: "ready", sub: "user-under-test" };
+  retry.mockReset();
+  showError.mockReset();
   localStorage.clear();
   __resetForTests();
 });
@@ -125,6 +129,26 @@ describe("pinning a page of a loaded app", () => {
     renderAt("/csm/cases/1");
 
     expect(await pin()).toHaveLength(0);
+  });
+
+  it("says so and asks again when the user can't be confirmed, then pins once they are", async () => {
+    identity = { status: "error", message: "token unreadable" };
+    appShows("/csm/cases/1", "Case 1");
+    const view = renderAt("/csm/cases/1");
+
+    expect(await pin()).toHaveLength(0);
+    expect(showError).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
+
+    identity = { status: "ready", sub: "user-under-test" };
+    view.rerender(
+      <MemoryRouter initialEntries={["/csm/cases/1"]}>
+        <PinThisPageButton />
+      </MemoryRouter>,
+    );
+
+    expect(await pin()).toHaveLength(1);
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("does not hold back a page that is not the app's while the user is unconfirmed", async () => {

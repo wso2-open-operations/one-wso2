@@ -41,13 +41,18 @@ export function onPathOrBelow(path: string, pathname: string, search = ""): bool
  * Whether a rail path matches the URL. A path may carry a query (`/csm/cases?status=open`);
  * its route part is matched against `pathname`, and each of its query parameters must be
  * in `search` with the same value, so rows that differ only by query tell the URL apart.
+ * A key given more than once (`?tag=a&tag=b`) needs each of its values in `search`.
  */
 function pathMatches(path: string, pathname: string, search: string, end: boolean): boolean {
-  const [route, query] = path.split("?", 2);
+  const mark = path.indexOf("?");
+  const route = mark < 0 ? path : path.slice(0, mark);
+  const query = mark < 0 ? "" : path.slice(mark + 1);
   if (!matchPath({ path: route, end }, pathname)) return false;
   if (!query) return true;
   const have = new URLSearchParams(search);
-  for (const [key, value] of new URLSearchParams(query)) if (have.get(key) !== value) return false;
+  for (const [key, value] of new URLSearchParams(query)) {
+    if (!have.getAll(key).includes(value)) return false;
+  }
   return true;
 }
 

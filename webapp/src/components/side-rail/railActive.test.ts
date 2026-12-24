@@ -372,4 +372,21 @@ describe("rows whose path carries a query", () => {
   it("still lights a row with no query whatever the URL's query is", () => {
     expect(activeItemId({ sections: rows, pathname: "/csm/all", search: "?x=1", overviewId: "overview" })).toBe("cases.all");
   });
+
+  const single = (path: string): PerspectiveSection[] => [{ id: "row", label: "Row", path }];
+  const lit = (path: string, search: string) =>
+    activeItemId({ sections: single(path), pathname: "/csm/cases", search, overviewId: "overview" });
+
+  it("keeps a literal ? inside the row's query, written plainly or encoded", () => {
+    expect(lit("/csm/cases?filter=a?b", "?filter=a?b")).toBe("row");
+    expect(lit("/csm/cases?filter=a?b", "?filter=a%3Fb")).toBe("row");
+    expect(lit("/csm/cases?filter=a%3Fb", "?filter=a?b")).toBe("row");
+    expect(lit("/csm/cases?filter=a?b", "?filter=a")).toBe("");
+  });
+
+  it("matches a key the row repeats against each of the URL's values", () => {
+    expect(lit("/csm/cases?tag=a&tag=b", "?tag=a&tag=b")).toBe("row");
+    expect(lit("/csm/cases?tag=a&tag=b", "?tag=b&page=2&tag=a")).toBe("row");
+    expect(lit("/csm/cases?tag=a&tag=b", "?tag=a")).toBe("");
+  });
 });
