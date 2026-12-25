@@ -83,8 +83,11 @@ import ResignationsReportPage from "@features/people-ops/pages/ResignationsRepor
 import OrgStructurePage from "@features/people-ops/pages/OrgStructurePage";
 import CareerFunctionsPage from "@features/people-ops/pages/CareerFunctionsPage";
 import LeadershipAttributesPage from "@features/people-ops/pages/LeadershipAttributesPage";
+import OnboardingEmailTemplatesPage from "@features/people-ops/pages/OnboardingEmailTemplatesPage";
+import OnboardingEmailTemplatePage from "@features/people-ops/pages/OnboardingEmailTemplatePage";
 import SingleOnboardingPage from "@features/people-ops/pages/SingleOnboardingPage";
 import BulkOnboardingPage from "@features/people-ops/pages/BulkOnboardingPage";
+import NewJoinersPage from "@features/people-ops/pages/NewJoinersPage";
 import MySubscriptionsPage from "@features/subscriptions/pages/MySubscriptionsPage";
 import ManageSubscriptionsPage from "@features/subscriptions/pages/ManageSubscriptionsPage";
 import EmployeeDetailPage from "@features/people-ops/pages/EmployeeDetailPage";
@@ -1068,13 +1071,28 @@ export default function App() {
             path="people-ops/master-data/leadership-attributes"
             element={<LeadershipAttributesPage />}
           />
+          <Route
+            path="people-ops/master-data/onboarding-emails"
+            element={<OnboardingEmailTemplatesPage />}
+          />
+          {/* "new" goes before ":id", or the id route would take it. */}
+          <Route
+            path="people-ops/master-data/onboarding-emails/new"
+            element={<OnboardingEmailTemplatePage />}
+          />
+          <Route
+            path="people-ops/master-data/onboarding-emails/:id"
+            element={<OnboardingEmailTemplatePage />}
+          />
           {/* The organisation's employee list — people-app's Employees › All —
               and one employee's record, reached from it or a report row. Same
               gate as the reports; the backend lets those roles read anyone. */}
           <Route path="people-ops/employees" element={<AllEmployeesPage />} />
-          {/* Onboarding: one employee through the wizard, or a CSV of them. */}
+          {/* Onboarding: one employee through the wizard, or a CSV of them;
+              and New Joiners, everyone who accepted an ATS offer. */}
           <Route path="people-ops/onboarding/single" element={<SingleOnboardingPage />} />
           <Route path="people-ops/onboarding/bulk" element={<BulkOnboardingPage />} />
+          <Route path="people-ops/onboarding/new-joiners" element={<NewJoinersPage />} />
           <Route
             path="people-ops/employees/:employeeId"
             element={<EmployeeDetailPage />}

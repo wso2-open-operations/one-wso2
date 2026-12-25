@@ -26,6 +26,7 @@ const QR_EXPORT = 983;
 const SERVICE_DESK = 991;
 const LEAD = 993;
 const ADMIN = 999;
+const RECRUITMENT = 981;
 
 const caps = (privileges: number[]) => [...capabilitiesFromPrivileges(privileges)].sort();
 
@@ -42,6 +43,7 @@ describe("capabilitiesFromPrivileges", () => {
     [SERVICE_DESK, "serviceDesk"],
     [LEAD, "lead"],
     [ADMIN, "admin"],
+    [RECRUITMENT, "recruitment"],
   ])("reads privilege %i as %s, and nothing more", (privilege, capability) => {
     expect(caps([EMPLOYEE, privilege])).toEqual(["employee", capability].sort());
   });

@@ -410,3 +410,214 @@ export interface EmployeeBasicInfo {
 // The genders the backend stores — people-app's EmployeeGenders, and the
 // personal_info column's default 'Not Specified'. "Other" is not one of them.
 export const EMPLOYEE_GENDERS = ["Male", "Female", "Not Specified"] as const;
+
+// A row of GET /new-joiners: a candidate whose latest ATS offer is accepted,
+// read from the ATS database by the People App backend. Dates are yyyy-MM-dd.
+// Country is the ATS's own code (for example "LK"), shown as stored. The
+// backend sends "" for a missing name, email, position or type, and null for
+// a missing country, location or start date.
+export interface NewJoiner {
+  offerId: number;
+  // The ATS application, which keeps its ID when an offer is resent.
+  candidateVacancyId: number;
+  firstName: string;
+  lastName: string;
+  personalEmail: string;
+  position: string;
+  offerType: string;
+  // From the vacancy's job requisition: Internship, Permanent or Consultancy.
+  // It picks the onboarding email, never the offer type.
+  employmentType: string;
+  offerCountry: string | null;
+  // The hiring location's name for offerCountry, from the People App; null (or missing,
+  // from an older People App) when no active hiring location has that code.
+  offerCountryName?: string | null;
+  offerLocation: string | null;
+  startDate: string | null;
+  // The offer's last update: the ATS never changes an offer once accepted.
+  acceptedOn: string;
+  // Where their onboarding email stands: null until HR saves or sends it.
+  onboardingEmailStatus: Exclude<OnboardingEmailStatus, "TEMPLATE"> | null;
+  // Where their documents stand: null until the documents step opens.
+  documentsStatus: DocumentsStatus | null;
+}
+
+// NOT_STARTED: nothing saved. IN_PROGRESS: the joiner is filling it in.
+// READY: submitted, waiting for HR. VERIFIED: HR has verified it.
+export type DocumentsStatus = "NOT_STARTED" | "IN_PROGRESS" | "READY" | "VERIFIED";
+
+// The personal details a new joiner saved, as the People App's PersonalDetails
+// record. A partial save leaves the required strings "". dob is yyyy-MM-dd.
+export interface CandidatePersonalDetails {
+  title: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  nicOrPassport: string;
+  dob: string;
+  gender: string;
+  nationality: string;
+  personalPhone: string | null;
+  residentNumber: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  stateOrProvince: string | null;
+  postalCode: string | null;
+  country: string | null;
+}
+
+// A file a new joiner uploaded.
+export interface NewJoinerDocument {
+  name: string;
+  // Bytes.
+  size: number;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
+  uploadedOn: string;
+}
+
+// What HR sees of a new joiner's documents step. NOT_OPEN: the step hasn't
+// opened yet. verifiedOn is "YYYY-MM-DD HH:mm:ss", UTC.
+export interface NewJoinerDocuments {
+  status: DocumentsStatus | "NOT_OPEN";
+  personalDetails: CandidatePersonalDetails | null;
+  files: NewJoinerDocument[];
+  verifiedBy: string | null;
+  verifiedOn: string | null;
+  recruiter: string | null;
+}
+
+// A file the onboarding email attaches, from its template's storage folder.
+export interface OnboardingAttachment {
+  name: string;
+  // Bytes.
+  size: number;
+}
+
+// A new joiner's onboarding email, filled in as the People App would send it:
+// their country and employment type's template with their name in it.
+export interface OnboardingEmail {
+  candidateVacancyId: number;
+  // The joiner's personal email; "" when the ATS has none.
+  to: string;
+  cc: string[];
+  // Plain text.
+  subject: string;
+  // HTML, from the template: show it only in a sandboxed frame.
+  body: string;
+  attachments: OnboardingAttachment[];
+  status: OnboardingEmailStatus;
+  // Who sent it and when ("yyyy-MM-dd HH:mm:ss", UTC); null until it is sent.
+  sentBy: string | null;
+  sentOn: string | null;
+  // Non-empty while the People App's debug mode is on: every email it sends
+  // then goes only to these addresses, never to the joiner or anyone copied.
+  debugRecipients: string[];
+}
+
+// TEMPLATE: built from the template, nothing saved. DRAFT: HR's saved draft.
+// SENT: as it went out; it can't be changed or sent again.
+export type OnboardingEmailStatus = "TEMPLATE" | "DRAFT" | "SENT";
+
+// What HR can change before sending. To and the attachments always come from
+// the ATS and the template's folder.
+export interface OnboardingEmailDraft {
+  subject: string;
+  body: string;
+  cc: string[];
+}
+
+// ---- Onboarding email templates (Master Data) ------------------------------
+
+// What HR writes in a template. Plain-text subject; HTML body with
+// `<!-- [FIRST_NAME] -->`-style placeholders.
+export interface OnboardingEmailTemplateContent {
+  subject: string;
+  body: string;
+  cc: string[];
+  // The recruiter's address, or null for none.
+  recruiter: string | null;
+}
+
+export interface NewOnboardingEmailTemplate extends OnboardingEmailTemplateContent {
+  countryCode: string;
+  employmentType: string;
+}
+
+// `version` is the one the template was read at; the People App refuses the
+// change when someone else changed it since. Opaque: send it back unchanged.
+export interface OnboardingEmailTemplateChange extends OnboardingEmailTemplateContent {
+  version: string;
+}
+
+export interface TemplatePreviewRequest {
+  subject: string;
+  body: string;
+}
+
+export interface TemplatePreview {
+  subject: string;
+  body: string;
+}
+
+export interface TemplateFile {
+  name: string;
+  // Bytes.
+  size: number;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
+  uploadedOn: string;
+}
+
+export interface OnboardingEmailTemplateListItem {
+  id: number;
+  countryCode: string;
+  employmentType: string;
+  subject: string;
+  cc: string[];
+  recruiter: string | null;
+  fileCount: number;
+  updatedBy: string;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
+  updatedOn: string;
+}
+
+export interface OnboardingEmailTemplateView {
+  id: number;
+  countryCode: string;
+  employmentType: string;
+  subject: string;
+  body: string;
+  cc: string[];
+  recruiter: string | null;
+  files: TemplateFile[];
+  updatedBy: string;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
+  updatedOn: string;
+  version: string;
+}
+
+// A country and employment type new joiners are waiting on with no template.
+export interface MissingTemplate {
+  countryCode: string;
+  employmentType: string;
+  waiting: number;
+  // False when the country isn't a hiring location in the People App yet.
+  hasLocation: boolean;
+}
+
+// A country new joiners can be hired in: an active hiring location's country.
+export interface HiringCountry {
+  // As the ATS records it, e.g. "LK".
+  code: string;
+  // The hiring location's name, e.g. "Sri Lanka".
+  name: string;
+}
+
+export interface OnboardingEmailTemplateChoices {
+  // Sorted by name.
+  countries: HiringCountry[];
+  employmentTypes: string[];
+  missing: MissingTemplate[];
+  // New joiners whose country or employment type is unknown.
+  unplaced: number;
+}

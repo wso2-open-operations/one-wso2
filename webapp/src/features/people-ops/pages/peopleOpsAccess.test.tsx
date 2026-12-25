@@ -51,6 +51,11 @@ vi.mock("../employees/ResignEmployeeDialog", () => ({ default: () => null }));
 vi.mock("@features/my/api/useEmployeeHistory", () => ({
   useEmployeeHistory: () => ({ data: undefined, isPending: true, isError: false }),
 }));
+vi.mock("../api/useNewJoiners", () => ({
+  useNewJoiners: () => ({ data: [], isLoading: false, isPending: false, isError: false }),
+}));
+vi.mock("../onboarding/OnboardingEmailDialog", () => ({ default: () => null }));
+vi.mock("../onboarding/NewJoinerDocumentsDialog", () => ({ default: () => null }));
 vi.mock("../masterdata/OrgEntityTab", () => ({ default: () => <p>org entities</p> }));
 vi.mock("../masterdata/HierarchyTab", () => ({ default: () => <p>hierarchy</p> }));
 
@@ -73,6 +78,7 @@ const { default: CareerFunctionsPage } = await import("./CareerFunctionsPage");
 const { default: LeadershipAttributesPage } = await import("./LeadershipAttributesPage");
 const { default: SingleOnboardingPage } = await import("./SingleOnboardingPage");
 const { default: BulkOnboardingPage } = await import("./BulkOnboardingPage");
+const { default: NewJoinersPage } = await import("./NewJoinersPage");
 
 // people-app's /user-info privilege numbers.
 const EMPLOYEE = 987;
@@ -83,6 +89,7 @@ const ROLES = {
   lead: 993,
   "Service Desk": 991,
   "QR Export": 983,
+  recruitment: 981,
 } as const;
 type RoleName = keyof typeof ROLES;
 
@@ -197,4 +204,22 @@ describe.each([
     render(<Page />, { wrapper: MemoryRouter });
     expect(screen.getByText(/limited to the People Ops admin team/)).toBeInTheDocument();
   });
+});
+
+// New Joiners is shared by admins and the recruitment team.
+describe("Onboarding → New Joiners", () => {
+  it.each(["admin", "recruitment"] as RoleName[])("is open to %s", (role) => {
+    as(role);
+    render(<NewJoinersPage />, { wrapper: MemoryRouter });
+    expect(screen.queryByText(/You don't have access/)).not.toBeInTheDocument();
+  });
+
+  it.each(["Employee View", "Resignation", "lead", "employee"] as (RoleName | "employee")[])(
+    "is closed to %s, and says who it is open to",
+    (role) => {
+      as(role);
+      render(<NewJoinersPage />, { wrapper: MemoryRouter });
+      expect(screen.getByText(/the People Ops admin and recruitment teams/)).toBeInTheDocument();
+    },
+  );
 });

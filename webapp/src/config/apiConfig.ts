@@ -86,6 +86,40 @@ export const peopleServiceUrls = {
   employees: `${peopleBackendUrl}/employees`,
   // POST multipart (part "file"): create every employee in a CSV, or none.
   employeesBulk: `${peopleBackendUrl}/employees/bulk`,
+  // GET: everyone whose latest ATS offer is accepted — New Joiners.
+  newJoiners: `${peopleBackendUrl}/new-joiners`,
+  // GET: one new joiner's onboarding email — as sent, else HR's draft, else
+  // the template; 404 with the reason when there's none for their country and
+  // type. PUT {subject, body, cc}: save HR's draft. DELETE: back to the template.
+  newJoinerOnboardingEmail: (candidateVacancyId: number) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/onboarding-email`,
+  // POST: send it, once, from what the People App has saved.
+  newJoinerOnboardingEmailSend: (candidateVacancyId: number) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/onboarding-email/send`,
+  // GET (admin): every onboarding email template. POST (admin): create one.
+  onboardingEmailTemplates: `${peopleBackendUrl}/onboarding-email-templates`,
+  // GET (admin): the country codes and employment types a template can use, and
+  // the pairs new joiners are waiting on with no template.
+  onboardingEmailTemplateChoices: `${peopleBackendUrl}/onboarding-email-templates/choices`,
+  // POST (admin): the subject and body with sample data filled in.
+  onboardingEmailTemplatePreview: `${peopleBackendUrl}/onboarding-email-templates/preview`,
+  // GET one, PATCH {version, ...content}, DELETE ?version=<version> (admin).
+  onboardingEmailTemplate: (id: number) => `${peopleBackendUrl}/onboarding-email-templates/${id}`,
+  // PUT {name, content} (base64), `?replace=true` to overwrite (admin).
+  onboardingEmailTemplateFiles: (id: number) => `${peopleBackendUrl}/onboarding-email-templates/${id}/files`,
+  // DELETE (admin): one file, by name.
+  onboardingEmailTemplateFile: (id: number, name: string) =>
+    `${peopleBackendUrl}/onboarding-email-templates/${id}/files/${encodeURIComponent(name)}`,
+  // GET: one new joiner's onboarding documents — personal details, uploaded
+  // files, and who verified them. status is NOT_OPEN until the step opens.
+  newJoinerDocuments: (candidateVacancyId: number) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/documents`,
+  // GET: one uploaded file's bytes, by name.
+  newJoinerDocumentFile: (candidateVacancyId: number, name: string) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/documents/files/${encodeURIComponent(name)}`,
+  // POST: verify the documents. DELETE: undo that.
+  newJoinerDocumentsVerification: (candidateVacancyId: number) =>
+    `${peopleBackendUrl}/new-joiners/${candidateVacancyId}/documents/verification`,
   // POST {nicOrPassport}: who the NIC/Passport belongs to, if anyone — a
   // body rather than a query string, so it stays out of URLs and logs.
   returningEmployee: `${peopleBackendUrl}/employees/returning-employee`,
