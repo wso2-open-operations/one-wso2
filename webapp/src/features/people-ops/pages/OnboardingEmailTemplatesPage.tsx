@@ -40,6 +40,7 @@ import ErrorNotice from "@components/error-notice/ErrorNotice";
 import PeopleOpsShell from "../components/PeopleOpsShell";
 import { useOnboardingEmailTemplateChoices, useOnboardingEmailTemplates } from "../api/useOnboardingEmailTemplates";
 import { countryLabel } from "../masterdata/countryLabel";
+import { dayLabel } from "../onboarding/onboardingEmail";
 import NewTemplateDialog, { ONBOARDING_EMAILS_PATH } from "../masterdata/NewTemplateDialog";
 
 type DialogState = { countryCode: string; employmentType: string } | "blank" | null;
@@ -174,7 +175,7 @@ function OnboardingEmailTemplates() {
                     <TableCell>{t.recruiter || "—"}</TableCell>
                     <TableCell align="right">{t.fileCount}</TableCell>
                     <TableCell>
-                      {t.updatedOn.slice(0, 10)} · {t.updatedBy}
+                      {dayLabel(t.updatedOn)} · {t.updatedBy}
                     </TableCell>
                   </TableRow>
                 ))

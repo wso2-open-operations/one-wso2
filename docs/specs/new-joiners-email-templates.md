@@ -85,7 +85,7 @@ adding or changing any of that needs a developer.
 ### The list
 
 - **Columns:** Country, Employment type, Subject, Recruiter (blank shows "—"), Files (a count), and
-  Updated (date and name).
+  Updated (the date on the viewer's own clock, and the name).
 - **Order:** by country, then employment type.
 - **Clicking a row** opens its editor.
 
@@ -211,7 +211,7 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
 
 All of these are admin only, with the inline `ADMIN_ROLE` check each Master Data resource uses. A
 template's version travels as `version` (an opaque string): PATCH sends it in the body and DELETE as
-`?version=…`, and a stale one gets `409`. `updatedOn` is only the seconds-precision display value.
+`?version=…`, and a stale one gets `409`. `updatedOn` is only the display value: to the second, in UTC.
 
 | Method and path | Does |
 |:--|:--|

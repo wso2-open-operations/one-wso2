@@ -60,7 +60,7 @@ const template = (over: Partial<OnboardingEmailTemplateListItem>): OnboardingEma
   recruiter: "recruiter@example.com",
   fileCount: 2,
   updatedBy: "jane@example.com",
-  updatedOn: "2026-12-01 10:30:00",
+  updatedOn: "2026-12-01 05:30:00",
   ...over,
 });
 
@@ -118,7 +118,8 @@ describe("OnboardingEmailTemplatesPage", () => {
     expect(screen.getByText("recruiter@example.com")).toBeTruthy();
     const rows = screen.getAllByRole("row");
     expect(within(rows[2]).getByText("—")).toBeTruthy();
-    expect(within(rows[1]).getByText(/2026-12-01/)).toBeTruthy();
+    // 05:30 UTC on 1 Dec is still 30 Nov in Los Angeles, where the suite runs.
+    expect(within(rows[1]).getByText(/30 Nov 2026/)).toBeTruthy();
     expect(within(rows[1]).getByText(/jane@example.com/)).toBeTruthy();
   });
 

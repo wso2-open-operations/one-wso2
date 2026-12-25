@@ -85,10 +85,16 @@ describe("emailChanged", () => {
   });
 });
 
+// The suite runs in Los Angeles time (src/test/setup.ts): UTC-8 in winter, UTC-7 in summer.
 describe("sentOnLabel", () => {
-  it("shows the People App's date and time as People Ops read it, to the minute", () => {
-    expect(sentOnLabel("2026-12-19 21:50:34")).toBe("19 Dec 2026, 21:50");
-    expect(sentOnLabel("2027-01-05 08:03:00")).toBe("5 Jan 2027, 08:03");
+  it("shows a People App time, which is UTC, in the viewer's own time zone, to the minute", () => {
+    expect(sentOnLabel("2026-12-19 21:50:34")).toBe("19 Dec 2026, 13:50");
+    expect(sentOnLabel("2027-01-05 08:03:00")).toBe("5 Jan 2027, 00:03");
+  });
+
+  it("moves to the viewer's day and follows their daylight saving", () => {
+    expect(sentOnLabel("2027-01-01 05:30:00")).toBe("31 Dec 2026, 21:30");
+    expect(sentOnLabel("2026-07-01 12:00:00")).toBe("1 Jul 2026, 05:00");
   });
 
   it("shows anything else as it came, and nothing for no date", () => {
@@ -110,9 +116,13 @@ describe("splitAddresses", () => {
 });
 
 describe("dayLabel", () => {
-  it("shows the day of a People App time", () => {
+  it("shows the day of a People App time, which is UTC, in the viewer's own time zone", () => {
     expect(dayLabel("2026-12-20 09:05:00")).toBe("20 Dec 2026");
-    expect(dayLabel("2026-01-03 23:59:59")).toBe("3 Jan 2026");
+    expect(dayLabel("2026-01-03 05:59:59")).toBe("2 Jan 2026");
+  });
+
+  it("shows a day with no time as it came, as it has no time zone", () => {
+    expect(dayLabel("2026-12-20")).toBe("20 Dec 2026");
   });
 
   it("shows what it can't read as it came", () => {

@@ -207,8 +207,8 @@ template and its files can change.
 
 **Sent:** "Sent on 19 Dec 2026, 21:50 by …", with To, Cc and Subject as text, the attachments, and
 the email as it went out in an `iframe` with `sandbox=""` (every restriction on). Nothing can be
-changed, reset or sent again; the only button is **Close**. The time is the People App's, shown as it
-comes, with no time zone conversion.
+changed, reset or sent again; the only button is **Close**. The People App sends the time in UTC,
+and it shows on the viewer's own clock.
 
 **Loading and errors:**
 
@@ -302,7 +302,7 @@ Each success returns the email as the screen shows it:
 ```
 
 - `status` is `TEMPLATE` (built from the template; nothing saved), `DRAFT` (HR's saved draft) or
-  `SENT`. `sentBy` and `sentOn` (`yyyy-MM-dd HH:mm:ss`) are set once it is sent.
+  `SENT`. `sentBy` and `sentOn` (`yyyy-MM-dd HH:mm:ss`, UTC) are set once it is sent.
 - `to` is `""` when the ATS has no personal email.
 - `debugRecipients` is non-empty when the People App's debug mode is on: every email it sends then
   goes only to those addresses, with no cc. The dialog shows a banner saying so.
@@ -510,7 +510,8 @@ catalog has no per-page entries. The rail test is the only other place to update
   throw away.
 - "Went out but couldn't be recorded" is recognised by the start of the People App's message ("The
   onboarding email was sent, but"), as the endpoint gives it the same `500` as other failures.
-- The Sent time is shown as the People App gives it, with no time zone conversion.
+- Every People App time (sent, verified, uploaded, updated) comes in UTC and shows on the viewer's
+  own clock, with no time zone label.
 - The list shows no chip when nothing is saved, rather than "Template".
 - The list has no filter or sort by onboarding email status, and the Sent chip has no tooltip with
   the date; both can come later.

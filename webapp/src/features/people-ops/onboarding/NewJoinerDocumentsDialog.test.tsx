@@ -236,7 +236,7 @@ describe("files", () => {
     open();
     expect(file("NIC.pdf")).toHaveTextContent("NIC.pdf");
     expect(file("NIC.pdf")).toHaveTextContent("2 KB");
-    expect(file("NIC.pdf")).toHaveTextContent("19 Dec 2026, 21:50");
+    expect(file("NIC.pdf")).toHaveTextContent("19 Dec 2026, 13:50");
     expect(file("Photo.png")).toHaveTextContent("3 MB");
   });
 
@@ -339,7 +339,7 @@ describe("verifying", () => {
 describe("undoing a verification", () => {
   it("shows who verified and when, and Undo only for VERIFIED", () => {
     open(VERIFIED);
-    expect(within(dialog()).getByText("Verified by hr@example.com on 20 Dec 2026, 09:05")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Verified by hr@example.com on 20 Dec 2026, 01:05")).toBeInTheDocument();
     expect(within(dialog()).queryByRole("button", { name: "Mark as verified" })).not.toBeInTheDocument();
   });
 

@@ -390,7 +390,7 @@ describe("sending", () => {
 describe("a sent email", () => {
   it("shows it as it went out, with who sent it and when", () => {
     open(SENT);
-    expect(within(dialog()).getByText("Sent on 19 Dec 2026, 21:50 by hr@example.com.")).toBeInTheDocument();
+    expect(within(dialog()).getByText("Sent on 19 Dec 2026, 13:50 by hr@example.com.")).toBeInTheDocument();
     expect(header("To")).toHaveTextContent("jane@example.com");
     expect(header("Cc")).toHaveTextContent("offers@example.com, hr@example.com");
     expect(header("Subject")).toHaveTextContent("Welcome, Jane");

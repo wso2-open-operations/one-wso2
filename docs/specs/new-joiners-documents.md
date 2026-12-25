@@ -342,7 +342,7 @@ Single, Bulk and everything else stay admin-only.
 
 | Endpoint | Does |
 |:--|:--|
-| `GET new-joiners/{cvId}/documents` | The status, personal details, files, `verifiedBy`, `verifiedOn` and the template's `recruiter`. |
+| `GET new-joiners/{cvId}/documents` | The status, personal details, files, `verifiedBy`, `verifiedOn` and the template's `recruiter`. Times are UTC. |
 | `GET new-joiners/{cvId}/documents/files/{name}` | Streams the file, with its checked content type, `nosniff`, and `Content-Disposition: attachment` for DOCX and XLSX. |
 | `POST new-joiners/{cvId}/documents/verification` | Mark as verified (`READY` only). |
 | `DELETE new-joiners/{cvId}/documents/verification` | Undo verification (`VERIFIED` only). |

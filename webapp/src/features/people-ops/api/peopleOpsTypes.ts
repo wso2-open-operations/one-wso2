@@ -507,8 +507,7 @@ export interface OnboardingEmail {
   body: string;
   attachments: OnboardingAttachment[];
   status: OnboardingEmailStatus;
-  // Who sent it and when ("yyyy-MM-dd HH:mm:ss", as the People App's database
-  // keeps it); null until it is sent.
+  // Who sent it and when ("yyyy-MM-dd HH:mm:ss", UTC); null until it is sent.
   sentBy: string | null;
   sentOn: string | null;
   // Non-empty while the People App's debug mode is on: every email it sends
@@ -565,6 +564,7 @@ export interface TemplateFile {
   name: string;
   // Bytes.
   size: number;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
   uploadedOn: string;
 }
 
@@ -577,6 +577,7 @@ export interface OnboardingEmailTemplateListItem {
   recruiter: string | null;
   fileCount: number;
   updatedBy: string;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
   updatedOn: string;
 }
 
@@ -590,6 +591,7 @@ export interface OnboardingEmailTemplateView {
   recruiter: string | null;
   files: TemplateFile[];
   updatedBy: string;
+  // "YYYY-MM-DD HH:mm:ss", UTC.
   updatedOn: string;
   version: string;
 }

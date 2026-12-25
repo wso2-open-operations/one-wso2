@@ -90,7 +90,7 @@ describe("the list", () => {
   it("shows each file's name, size and upload date", () => {
     show();
     expect(within(row("Policy.pdf")).getByText("2 KB")).toBeInTheDocument();
-    expect(within(row("Policy.pdf")).getByText("19 Dec 2026, 21:50")).toBeInTheDocument();
+    expect(within(row("Policy.pdf")).getByText("19 Dec 2026, 13:50")).toBeInTheDocument();
     expect(within(row("Photo.png")).getByText("3 MB")).toBeInTheDocument();
   });
 

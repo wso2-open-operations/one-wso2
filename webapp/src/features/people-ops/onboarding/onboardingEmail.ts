@@ -84,19 +84,33 @@ export function emailChanged(current: OnboardingEmailDraft, saved: OnboardingEma
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-// When the email was sent, as People Ops read it: "19 Dec 2026, 21:50". The
-// People App's time is shown as it came, with no time zone conversion.
-export function sentOnLabel(sentOn: string | null): string {
-  if (!sentOn) return "";
-  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(sentOn);
-  if (!match) return sentOn;
-  const [, year, month, day, hour, minute] = match;
-  const monthName = MONTHS[Number(month) - 1];
-  return monthName ? `${Number(day)} ${monthName} ${year}, ${hour}:${minute}` : sentOn;
+// A People App time, "YYYY-MM-DD HH:mm:ss" in UTC, as a moment; null when it
+// isn't one.
+function utcMoment(time: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(time);
+  if (!match || !MONTHS[Number(match[2]) - 1]) return null;
+  const [, year, month, day, hour, minute, second = "0"] = match;
+  return new Date(
+    Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour), Number(minute), Number(second)),
+  );
 }
 
-// The day of a People App time, as People Ops read it: "20 Dec 2026".
+const twoDigits = (n: number) => String(n).padStart(2, "0");
+
+// When something happened, as People Ops read it on their own clock:
+// "19 Dec 2026, 21:50". The People App sends its times in UTC.
+export function sentOnLabel(sentOn: string | null): string {
+  if (!sentOn) return "";
+  const at = utcMoment(sentOn);
+  if (!at) return sentOn;
+  return `${at.getDate()} ${MONTHS[at.getMonth()]} ${at.getFullYear()}, ${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`;
+}
+
+// The day of a People App time, in the viewer's own time zone: "20 Dec 2026".
+// A day with no time has no time zone, so it shows as it came.
 export function dayLabel(time: string): string {
+  const at = utcMoment(time);
+  if (at) return `${at.getDate()} ${MONTHS[at.getMonth()]} ${at.getFullYear()}`;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(time);
   const monthName = match ? MONTHS[Number(match[2]) - 1] : undefined;
   return match && monthName ? `${Number(match[3])} ${monthName} ${match[1]}` : time;
