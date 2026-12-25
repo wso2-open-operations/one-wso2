@@ -200,7 +200,7 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
   function askDelete(name: string) {
     setAsking({
       title: `Delete ${name}?`,
-      text: "The file is removed from this template. New joiners' emails stop attaching it.",
+      text: "The file is removed from this template. New joiners' emails stop attaching it. This can't be undone.",
       confirmLabel: "Delete",
       confirmColor: "error",
       confirmAction: () => {

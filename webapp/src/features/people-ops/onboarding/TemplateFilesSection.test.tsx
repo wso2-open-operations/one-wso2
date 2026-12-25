@@ -142,6 +142,7 @@ describe("deleting", () => {
     await userEvent.click(screen.getByRole("button", { name: "Delete Policy.pdf" }));
     const asked = screen.getByRole("dialog");
     expect(within(asked).getByText("Delete Policy.pdf?")).toBeInTheDocument();
+    expect(asked).toHaveTextContent("This can't be undone.");
     expect(mutations.remove.mutateAsync).not.toHaveBeenCalled();
     await userEvent.click(within(asked).getByRole("button", { name: "Delete" }));
     expect(mutations.remove.mutateAsync).toHaveBeenCalledWith("Policy.pdf");
