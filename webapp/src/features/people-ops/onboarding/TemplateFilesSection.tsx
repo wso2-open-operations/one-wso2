@@ -17,11 +17,12 @@
 // A template's files on its editor page: what is attached, with View or
 // Download, Delete, and Upload. Files change at once, apart from the form's
 // Save, and one at a time, each as its own request. PDFs and images open in
-// the viewer; anything else is downloaded.
+// the viewer; anything else is downloaded. While files upload, each picked
+// file has a row saying how far it is, as the Careers app does.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Alert, Box, Button, Stack, Typography } from "@wso2/oxygen-ui";
+import { Alert, Box, Button, CircularProgress, LinearProgress, Stack, Typography } from "@wso2/oxygen-ui";
 import { serverMessage } from "@api/errors";
 import { HttpError } from "@api/http";
 import ConfirmationDialog, { type ConfirmationContent } from "@components/confirmation-dialog/ConfirmationDialog";
@@ -33,9 +34,31 @@ import type { TemplateFile } from "../api/peopleOpsTypes";
 import { downloadDocumentFile, fetchDocumentPreview } from "./documentFiles";
 import { fileSize, sentOnLabel } from "./onboardingEmail";
 import { TEMPLATE_FILE_ACCEPT, templateFileProblem } from "./templateFiles";
+import {
+  fileListItems,
+  sendingState,
+  uploadingLabel,
+  type UploadRow,
+  type UploadState,
+} from "./templateUploadProgress";
 
 // What the viewer can show inline, judged by the file's name.
 const VIEWABLE = /\.(pdf|jpe?g|png)$/i;
+
+const sameState = (a: UploadState, b: UploadState) =>
+  a.kind === b.kind && (a.kind !== "sending" || b.kind !== "sending" || a.percent === b.percent);
+
+// Where a picked file is, at the end of its row.
+function uploadStatus(upload: UploadState): string {
+  switch (upload.kind) {
+    case "waiting":
+      return "Waiting";
+    case "sending":
+      return `${upload.percent}%`;
+    case "saving":
+      return "Saving…";
+  }
+}
 
 export default function TemplateFilesSection({ templateId, files }: { templateId: number; files: TemplateFile[] }) {
   const upload = useUploadTemplateFile(templateId);
@@ -46,6 +69,9 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
   const [asking, setAsking] = useState<ConfirmationContent | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+  // The picked files not saved yet, and which of them is being uploaded.
+  const [rows, setRows] = useState<UploadRow[]>([]);
+  const [position, setPosition] = useState<{ at: number; of: number } | null>(null);
   const answer = useRef<((yes: boolean) => void) | null>(null);
   const qc = useQueryClient();
   const mounted = useRef(true);
@@ -62,6 +88,7 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
   }, []);
 
   const busy = working || upload.isPending || remove.isPending;
+  const items = fileListItems(files, rows);
 
   // A new function only when the picked file changes: the viewer loads again
   // whenever it gets a new one.
@@ -94,40 +121,77 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
     setWorking(true);
     setProblems([]);
     const found: string[] = [];
+    // A problem shows as soon as it is found, as its file leaves the rows.
+    const say = (problem: string) => {
+      found.push(problem);
+      setProblems([...found]);
+    };
     // The files as they stand after each upload, for the total-size check.
     let current = files;
+    // Every picked file waits in the list until its turn, and leaves it once
+    // it is saved, refused or skipped.
+    setRows(
+      picked.map((file) => ({
+        name: file.name,
+        size: file.size,
+        replace: current.some((f) => f.name === file.name),
+        state: { kind: "waiting" },
+      })),
+    );
+    const change = (name: string, change: Partial<UploadRow>) =>
+      setRows((now) => {
+        const at = now.findIndex((r) => r.name === name);
+        if (at < 0) return now;
+        const next = { ...now[at], ...change };
+        if (next.replace === now[at].replace && sameState(next.state, now[at].state)) return now;
+        return now.map((r, i) => (i === at ? next : r));
+      });
+    const drop = (name: string) => setRows((now) => now.filter((r) => r.name !== name));
     try {
-      for (const file of picked) {
+      for (const [index, file] of picked.entries()) {
         if (!mounted.current) return;
+        setPosition({ at: index + 1, of: picked.length });
         const problem = templateFileProblem(file, current);
         if (problem) {
-          found.push(`${file.name}: ${problem}`);
+          say(`${file.name}: ${problem}`);
+          drop(file.name);
           continue;
         }
         let replace = current.some((f) => f.name === file.name);
-        if (replace && !(await askReplace(file.name))) continue;
+        if (replace && !(await askReplace(file.name))) {
+          drop(file.name);
+          continue;
+        }
         if (!mounted.current) return;
         for (;;) {
+          change(file.name, { replace, state: sendingState(0) });
           try {
-            current = await upload.mutateAsync({ file, replace });
+            current = await upload.mutateAsync({
+              file,
+              replace,
+              onProgress: (share) => change(file.name, { state: sendingState(share) }),
+            });
             break;
           } catch (err) {
             // Someone else attached this name since the list was read: read
             // it again, and ask the same question.
             if (err instanceof HttpError && err.status === 409 && !replace && mounted.current) {
               void qc.invalidateQueries({ queryKey: ONBOARDING_EMAIL_TEMPLATES_KEY });
+              change(file.name, { state: { kind: "waiting" } });
               if (!(await askReplace(file.name))) break;
               replace = true;
               continue;
             }
-            found.push(`${file.name}: ${serverMessage(err) ?? "Couldn't upload it."}`);
+            say(`${file.name}: ${serverMessage(err) ?? "Couldn't upload it."}`);
             break;
           }
         }
+        drop(file.name);
       }
     } finally {
       if (mounted.current) {
-        setProblems(found);
+        setRows([]);
+        setPosition(null);
         setWorking(false);
       }
     }
@@ -169,8 +233,14 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
         <Typography variant="subtitle1" component="h3">
           Files
         </Typography>
-        <Button size="small" variant="outlined" disabled={busy} onClick={() => picker.current?.click()}>
-          Upload files
+        <Button
+          size="small"
+          variant="outlined"
+          disabled={busy}
+          startIcon={position ? <CircularProgress size={14} color="inherit" /> : undefined}
+          onClick={() => picker.current?.click()}
+        >
+          {position ? uploadingLabel(position.at, position.of) : "Upload files"}
         </Button>
         <input
           ref={picker}
@@ -199,46 +269,70 @@ export default function TemplateFilesSection({ templateId, files }: { templateId
         </Alert>
       )}
 
-      {files.length === 0 ? (
+      {items.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
           No files attached.
         </Typography>
       ) : (
         <Box component="ul" role="list" aria-label="Attached files" sx={{ listStyle: "none", p: 0, m: 0 }}>
-          {files.map((file) => (
+          {items.map(({ key, name, size, file, upload }) => (
             <Stack
               component="li"
-              key={file.name}
-              aria-label={file.name}
+              key={key}
+              aria-label={name}
               direction="row"
               spacing={1.5}
               sx={{ alignItems: "center", py: 0.75, borderBottom: 1, borderColor: "divider", fontSize: 14 }}
             >
-              <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{file.name}</Box>
+              <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                {name}
+                {(upload?.kind === "sending" || upload?.kind === "saving") && (
+                  <LinearProgress
+                    aria-label={`Uploading ${name}`}
+                    variant={upload.kind === "sending" ? "determinate" : "indeterminate"}
+                    value={upload.kind === "sending" ? upload.percent : undefined}
+                    sx={{ mt: 0.75, maxWidth: 360, borderRadius: 1 }}
+                  />
+                )}
+              </Box>
               <Typography component="span" variant="caption" color="text.secondary">
-                {fileSize(file.size)}
+                {fileSize(size)}
               </Typography>
-              <Typography component="span" variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                {sentOnLabel(file.uploadedOn)}
-              </Typography>
-              {VIEWABLE.test(file.name) ? (
-                <Button size="small" onClick={() => setViewing(file.name)} aria-label={`View ${file.name}`}>
-                  View
-                </Button>
-              ) : (
-                <Button size="small" onClick={() => download(file.name)} aria-label={`Download ${file.name}`}>
-                  Download
-                </Button>
+              {upload && (
+                <Typography
+                  component="span"
+                  variant="caption"
+                  color={upload.kind === "waiting" ? "text.secondary" : "text.primary"}
+                  sx={{ whiteSpace: "nowrap" }}
+                >
+                  {uploadStatus(upload)}
+                </Typography>
               )}
-              <Button
-                size="small"
-                color="error"
-                disabled={busy}
-                onClick={() => askDelete(file.name)}
-                aria-label={`Delete ${file.name}`}
-              >
-                Delete
-              </Button>
+              {file && (
+                <>
+                  <Typography component="span" variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+                    {sentOnLabel(file.uploadedOn)}
+                  </Typography>
+                  {VIEWABLE.test(file.name) ? (
+                    <Button size="small" onClick={() => setViewing(file.name)} aria-label={`View ${file.name}`}>
+                      View
+                    </Button>
+                  ) : (
+                    <Button size="small" onClick={() => download(file.name)} aria-label={`Download ${file.name}`}>
+                      Download
+                    </Button>
+                  )}
+                  <Button
+                    size="small"
+                    color="error"
+                    disabled={busy}
+                    onClick={() => askDelete(file.name)}
+                    aria-label={`Delete ${file.name}`}
+                  >
+                    Delete
+                  </Button>
+                </>
+              )}
             </Stack>
           ))}
         </Box>

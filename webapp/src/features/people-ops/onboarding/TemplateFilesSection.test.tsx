@@ -17,7 +17,7 @@
 // A template's Files section. The People App's hooks and the file helpers are
 // faked; the size and type checks and the confirmations are real.
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -267,5 +267,111 @@ describe("uploading", () => {
     await pick(named("one.pdf"), named("two.pdf"));
     expect(await screen.findByText(/one\.pdf: That PDF is damaged\./)).toBeInTheDocument();
     expect(mutations.upload.mutateAsync).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("upload progress", () => {
+  type Send = { progress: (share: number) => void; finish: (files?: TemplateFile[]) => void };
+  // Uploads that wait to be told how far they are and when they're done.
+  function heldUploads() {
+    const sends = new Map<string, Send>();
+    mutations.upload.mutateAsync.mockImplementation(
+      ({ file, onProgress }: { file: File; onProgress?: (share: number) => void }) =>
+        new Promise<TemplateFile[]>((resolve) => {
+          sends.set(file.name, { progress: (share) => onProgress?.(share), finish: (files = FILES) => resolve(files) });
+        }),
+    );
+    return {
+      async next(name: string): Promise<Send> {
+        await waitFor(() => expect(sends.has(name)).toBe(true));
+        return sends.get(name)!;
+      },
+    };
+  }
+  const uploadButton = () => screen.getByRole("button", { name: /^Upload/ });
+
+  it("lists every picked file as Waiting, and shows how far the one being sent is", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("one.pdf"), named("two.png"));
+    const one = await held.next("one.pdf");
+    expect(within(row("two.png")).getByText("Waiting")).toBeInTheDocument();
+    act(() => one.progress(0.42));
+    expect(within(row("one.pdf")).getByText("42%")).toBeInTheDocument();
+    expect(within(row("one.pdf")).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "42");
+  });
+
+  it("says Saving once the whole file has reached the People App", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("one.pdf"));
+    const one = await held.next("one.pdf");
+    act(() => one.progress(1));
+    expect(within(row("one.pdf")).getByText("Saving…")).toBeInTheDocument();
+    expect(within(row("one.pdf")).getByRole("progressbar")).not.toHaveAttribute("aria-valuenow");
+  });
+
+  it("drops a file's row once it is saved and moves on to the next", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("one.pdf"), named("two.png"));
+    (await held.next("one.pdf")).finish();
+    await held.next("two.png");
+    expect(screen.queryByRole("listitem", { name: "one.pdf" })).not.toBeInTheDocument();
+    expect(within(row("two.png")).getByText("0%")).toBeInTheDocument();
+  });
+
+  it("shows a replacement's progress on the file it replaces", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("Policy.pdf"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Replace" }));
+    const policy = await held.next("Policy.pdf");
+    act(() => policy.progress(0.5));
+    expect(screen.getAllByRole("listitem", { name: "Policy.pdf" })).toHaveLength(1);
+    expect(within(row("Policy.pdf")).getByText("50%")).toBeInTheDocument();
+    expect(within(row("Policy.pdf")).getByText("2 KB")).toBeInTheDocument();
+  });
+
+  it("counts the files on the button while several upload", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("one.pdf"), named("two.png"));
+    await held.next("one.pdf");
+    expect(uploadButton()).toHaveTextContent("Uploading 1 of 2…");
+    expect(uploadButton()).toBeDisabled();
+    (await held.next("one.pdf")).finish();
+    await held.next("two.png");
+    expect(uploadButton()).toHaveTextContent("Uploading 2 of 2…");
+    (await held.next("two.png")).finish();
+    await waitFor(() => expect(uploadButton()).toHaveTextContent("Upload files"));
+    expect(uploadButton()).toBeEnabled();
+  });
+
+  it("says only Uploading for a single file", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("one.pdf"));
+    await held.next("one.pdf");
+    expect(uploadButton()).toHaveTextContent("Uploading…");
+  });
+
+  it("takes a file that fails its checks off the rows and says why at once", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("bad.exe"), named("good.pdf"));
+    await held.next("good.pdf");
+    expect(screen.queryByRole("listitem", { name: "bad.exe" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("bad.exe:");
+  });
+
+  it("takes a file off the rows when its replacement is cancelled", async () => {
+    const held = heldUploads();
+    show();
+    await pick(named("Policy.pdf"), named("New.pdf"));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await held.next("New.pdf");
+    expect(within(row("Policy.pdf")).queryByText("Waiting")).not.toBeInTheDocument();
+    expect(within(row("Policy.pdf")).queryByRole("progressbar")).not.toBeInTheDocument();
   });
 });

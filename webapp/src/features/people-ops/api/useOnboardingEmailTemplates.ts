@@ -21,7 +21,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
-import { authedDeleteJson, authedDelete, authedGet, authedPatch, authedPost, authedPut } from "@api/http";
+import { authedDeleteJson, authedDelete, authedGet, authedPatch, authedPost, authedPutWithProgress } from "@api/http";
 import { httpRetry } from "@api/errors";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { foldIdentityError, useAsgardeoSub } from "@hooks/useAsgardeoSub";
@@ -170,12 +170,19 @@ function filesChanged(qc: QueryClient, id: number, files: TemplateFile[]): void 
 export function useUploadTemplateFile(id: number) {
   const getAccessToken = useAccessToken();
   const qc = useQueryClient();
-  return useMutation<TemplateFile[], Error, { file: File; replace: boolean }>({
-    mutationFn: async ({ file, replace }) => {
+  // onProgress gets the share of the file sent to the People App, from 0 to 1.
+  // At 1 the People App is still saving it in Google Drive.
+  return useMutation<TemplateFile[], Error, { file: File; replace: boolean; onProgress?: (share: number) => void }>({
+    mutationFn: async ({ file, replace, onProgress }) => {
       const base = peopleServiceUrls.onboardingEmailTemplateFiles(id);
       const body = { name: file.name, content: await fileToBase64(file) };
       return requireBody(
-        await authedPut<TemplateFile[]>(replace ? `${base}?replace=true` : base, await getAccessToken(), body),
+        await authedPutWithProgress<TemplateFile[]>(
+          replace ? `${base}?replace=true` : base,
+          await getAccessToken(),
+          body,
+          (share) => onProgress?.(share),
+        ),
       );
     },
     onSuccess: (files) => filesChanged(qc, id, files),

@@ -25,6 +25,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   put: vi.fn(),
+  putWithProgress: vi.fn(),
   del: vi.fn(),
   delJson: vi.fn(),
   post: vi.fn(),
@@ -40,6 +41,7 @@ vi.mock("@api/http", async (orig) => ({
   ...(await orig<typeof import("@api/http")>()),
   authedGet: mocks.get,
   authedPut: mocks.put,
+  authedPutWithProgress: mocks.putWithProgress,
   authedDelete: mocks.del,
   authedDeleteJson: mocks.delJson,
   authedPost: mocks.post,
@@ -189,29 +191,50 @@ describe("changing templates", () => {
 });
 
 describe("template files", () => {
-  const upload = (file: File, replace: boolean) => {
+  const upload = (file: File, replace: boolean, onProgress = vi.fn()) => {
     const { result } = renderHook(() => useUploadTemplateFile(4), { wrapper });
-    return act(() => result.current.mutateAsync({ file, replace }));
+    return act(() => result.current.mutateAsync({ file, replace, onProgress }));
   };
   const pdf = () => new File(["abc"], "a.pdf", { type: "application/pdf" });
 
   it("replaces a file with ?replace=true", async () => {
-    mocks.put.mockResolvedValue([FILE]);
+    mocks.putWithProgress.mockResolvedValue([FILE]);
     await upload(pdf(), true);
-    expect(mocks.put).toHaveBeenCalledWith(`${BASE}/4/files?replace=true`, "tok", { name: "a.pdf", content: "YWJj" });
+    expect(mocks.putWithProgress).toHaveBeenCalledWith(
+      `${BASE}/4/files?replace=true`,
+      "tok",
+      { name: "a.pdf", content: "YWJj" },
+      expect.any(Function),
+    );
   });
 
   it("adds a file without ?replace", async () => {
-    mocks.put.mockResolvedValue([FILE]);
+    mocks.putWithProgress.mockResolvedValue([FILE]);
     await upload(pdf(), false);
-    expect(mocks.put).toHaveBeenCalledWith(`${BASE}/4/files`, "tok", { name: "a.pdf", content: "YWJj" });
+    expect(mocks.putWithProgress).toHaveBeenCalledWith(
+      `${BASE}/4/files`,
+      "tok",
+      { name: "a.pdf", content: "YWJj" },
+      expect.any(Function),
+    );
+  });
+
+  it("passes on how much of the file has been sent", async () => {
+    mocks.putWithProgress.mockImplementation(async (_url, _token, _body, onProgress: (share: number) => void) => {
+      onProgress(0.4);
+      onProgress(1);
+      return [FILE];
+    });
+    const onProgress = vi.fn();
+    await upload(pdf(), false, onProgress);
+    expect(onProgress.mock.calls).toEqual([[0.4], [1]]);
   });
 
   it("puts the returned files into the cached view and marks the counts and attachments stale", async () => {
     mocks.get.mockResolvedValue(VIEW);
     const view = renderHook(() => useOnboardingEmailTemplate(4), { wrapper });
     await waitFor(() => expect(view.result.current.data).toEqual(VIEW));
-    mocks.put.mockResolvedValue([FILE]);
+    mocks.putWithProgress.mockResolvedValue([FILE]);
     await upload(pdf(), false);
     await waitFor(() => expect(view.result.current.data?.files).toEqual([FILE]));
     expect(mocks.get).toHaveBeenCalledTimes(1);

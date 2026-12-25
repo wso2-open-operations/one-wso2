@@ -167,13 +167,22 @@ function buildHeaders(extraHeaders?: Record<string, string>, withJsonBody?: bool
 // receipts — see @features/finance/util/financeReceipts) can get the
 // same retry-on-401 behavior without going through authedGet's JSON
 // parsing.
-export async function fetchWithReauth(url: string, init: RequestInit, accessToken: string): Promise<Response> {
+//
+// `send` makes each request, `fetch` unless the caller needs another way to
+// send it (authedPutWithProgress reports upload progress), so every rule
+// above applies however the request goes out.
+export async function fetchWithReauth(
+  url: string,
+  init: RequestInit,
+  accessToken: string,
+  send: (url: string, init: RequestInit) => Promise<Response> = (u, i) => fetch(u, i),
+): Promise<Response> {
   const withAuth = (token: string): RequestInit => ({
     ...init,
     headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` },
   });
   const sentAt = Date.now();
-  const first = await fetch(url, withAuth(accessToken));
+  const first = await send(url, withAuth(accessToken));
   if (first.status !== 401) return first;
 
   // Whose fault is this 401?
@@ -236,7 +245,7 @@ export async function fetchWithReauth(url: string, init: RequestInit, accessToke
   resetUnauthorizedOrigins();
 
   if (!isReplaySafe) return first;
-  return fetch(url, withAuth(freshToken));
+  return send(url, withAuth(freshToken));
 }
 
 // Parse a 2xx response body as JSON. Both the empty-body case (204,
@@ -465,6 +474,65 @@ export async function authedPut<T>(
     accessToken,
   );
   if (!res.ok) await throwFromError(url, res, "authedPut");
+  return readJsonOrNull<T>(res, url);
+}
+
+// Sends one request the way fetch does, but through XMLHttpRequest, because
+// fetch can't report how much of a request body has gone. `onProgress` gets
+// the share sent, from 0 to 1, and 1 once the whole body is out. Resolves with
+// a Response like fetch, and rejects with a TypeError, as fetch does, when no
+// answer comes back.
+export function sendWithUploadProgress(
+  url: string,
+  init: RequestInit,
+  onProgress: (share: number) => void,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(init.method ?? "GET", url);
+    for (const [name, value] of Object.entries((init.headers ?? {}) as Record<string, string>)) {
+      xhr.setRequestHeader(name, value);
+    }
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress(Math.min(1, event.loaded / event.total));
+    };
+    xhr.upload.onload = () => onProgress(1);
+    xhr.onload = () => {
+      if (xhr.status < 200 || xhr.status > 599) {
+        reject(new TypeError(`Failed to fetch: no usable answer from ${url}`));
+        return;
+      }
+      const headers = new Headers();
+      for (const line of xhr.getAllResponseHeaders().split(/\r?\n/)) {
+        const at = line.indexOf(":");
+        if (at > 0) headers.append(line.slice(0, at).trim(), line.slice(at + 1).trim());
+      }
+      // A Response with one of these statuses can't carry a body at all.
+      const noBody = [204, 205, 304].includes(xhr.status);
+      resolve(new Response(noBody ? null : xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }));
+    };
+    xhr.onerror = () => reject(new TypeError(`Failed to fetch ${url}`));
+    xhr.onabort = () => reject(new DOMException("The request was aborted.", "AbortError"));
+    xhr.send((init.body ?? null) as XMLHttpRequestBodyInit | null);
+  });
+}
+
+// authedPut for a large body, such as a file sent as base64 JSON, that also
+// reports how much of it has been sent (see sendWithUploadProgress). Same
+// renewal rules and error semantics as authedPut.
+export async function authedPutWithProgress<T>(
+  url: string,
+  accessToken: string,
+  body: unknown,
+  onProgress: (share: number) => void,
+): Promise<T | null> {
+  const res = await fetchWithReauth(
+    url,
+    { method: "PUT", headers: buildHeaders(undefined, true), body: JSON.stringify(body) },
+    accessToken,
+    (u, i) => sendWithUploadProgress(u, i, onProgress),
+  );
+  if (!res.ok) await throwFromError(url, res, "authedPutWithProgress");
   return readJsonOrNull<T>(res, url);
 }
 

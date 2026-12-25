@@ -174,6 +174,11 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
 - **Names** follow the candidate-upload rules (`documents:documentNameProblem`).
 - **Uploads go one at a time,** as base64 JSON `{name, content}`, the same as candidate uploads. That
   gets past Cloudflare in front of `apis.wso2.com`.
+- **Upload progress,** as in the Careers app. Every picked file gets a row saying "Waiting". The one
+  being sent shows a filling bar and its percentage, then a moving bar and "Saving…" while the People
+  App puts it in Drive. A replacement shows on the file it replaces. A file that fails its checks, or
+  whose replacement is cancelled, leaves the rows and its reason shows at once. The button reads
+  "Uploading 2 of 3…", or "Uploading…" for one file.
 - **Everything in the folder shows.** The Files section lists every file in the template's Drive
   folder, so nothing is attached unseen. Only the People App puts files there.
 - **No version on files.** A file change doesn't change the template's version, so an upload never
