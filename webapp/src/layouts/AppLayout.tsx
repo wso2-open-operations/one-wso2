@@ -137,7 +137,8 @@ export default function AppLayout(): JSX.Element {
         >
           {/* The footer sits OUTSIDE the scroller, pinned to the bottom of the
               content column, which is where it was before this shell rewrite.
-              Moving it inside would make it scroll away with the page. */}
+              Moving it inside would make it scroll away with the page. A
+              loaded app fills the area above it, so its pages keep it too. */}
           <Box
             ref={mainRef}
             // The id is for the lifted GRC screens under /security, which scroll
@@ -168,7 +169,7 @@ export default function AppLayout(): JSX.Element {
               <Outlet />
             </PageErrorBoundary>
           </Box>
-          {!embedded && <AppFooter />}
+          <AppFooter />
         </AppShellLayout>
         </NoveraHistoryProvider>
 

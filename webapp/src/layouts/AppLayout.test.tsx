@@ -62,4 +62,11 @@ describe("AppLayout side rail", () => {
     renderAt("/legal/nda");
     expect(screen.getByTestId("side-rail")).toBeInTheDocument();
   });
+
+  it("keeps the rail and the footer on a loaded app's page", () => {
+    renderAt("/csm/cases");
+    expect(screen.getByTestId("side-rail")).toBeInTheDocument();
+    expect(screen.getByTestId("footer")).toBeInTheDocument();
+    expect(screen.getByTestId("page")).toBeInTheDocument();
+  });
 });
