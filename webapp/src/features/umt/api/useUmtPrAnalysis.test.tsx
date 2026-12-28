@@ -87,8 +87,9 @@ describe("useUmtUploadPullRequestAnalysisFile", () => {
     await act(async () => {
       await result.current.mutateAsync({
         relativePath: "/repository/components/plugins/bundle.jar",
-        sourceFilePath: "",
+        sourceFilePath: null,
         file,
+        filePath: "bundle.jar",
       });
     });
 
@@ -99,7 +100,9 @@ describe("useUmtUploadPullRequestAnalysisFile", () => {
     const formData = init.body as FormData;
     expect(formData.get("relativePath")).toBe("/repository/components/plugins/bundle.jar");
     expect(formData.get("id")).toBe("42");
-    expect(formData.get("file")).toBe(file);
+    expect(formData.get("file")).toBeInstanceOf(File);
+    expect(formData.has("sourceFilePath")).toBe(false);
+    expect(formData.has("filePath")).toBe(false);
   });
 
   it("sends the product file path as the file part's filename", async () => {
@@ -110,7 +113,7 @@ describe("useUmtUploadPullRequestAnalysisFile", () => {
     await act(async () => {
       await result.current.mutateAsync({
         relativePath: "repository/components/lib/andes-4.0.0.jar",
-        sourceFilePath: "",
+        sourceFilePath: null,
         file: new File(["contents"], "andes-4.0.0.jar"),
         filePath: "repository/components/lib/andes-4.0.0.jar",
       });
@@ -120,13 +123,33 @@ describe("useUmtUploadPullRequestAnalysisFile", () => {
     expect((formData.get("file") as File).name).toBe("repository/components/lib/andes-4.0.0.jar");
   });
 
+  it("sends a GitHub raw URL and its product file path as fields, with no file part", async () => {
+    fetchWithReauth.mockResolvedValue({ ok: true });
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const { result } = renderHook(() => useUmtUploadPullRequestAnalysisFile("42"), { wrapper: wrapper(client) });
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        relativePath: "repository/conf",
+        sourceFilePath: "https://raw.githubusercontent.com/owner/repo/main/x.xml",
+        file: null,
+        filePath: "repository/conf/x.xml",
+      });
+    });
+
+    const formData = fetchWithReauth.mock.calls[0][1].body as FormData;
+    expect(formData.get("sourceFilePath")).toBe("https://raw.githubusercontent.com/owner/repo/main/x.xml");
+    expect(formData.get("filePath")).toBe("repository/conf/x.xml");
+    expect(formData.has("file")).toBe(false);
+  });
+
   it("throws when the upload response is not ok", async () => {
     fetchWithReauth.mockResolvedValue({ ok: false, status: 400, text: async () => "bad request" });
     const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
     const { result } = renderHook(() => useUmtUploadPullRequestAnalysisFile("42"), { wrapper: wrapper(client) });
 
     await expect(
-      result.current.mutateAsync({ relativePath: "/a", sourceFilePath: "", file: new File([], "a") }),
+      result.current.mutateAsync({ relativePath: "", sourceFilePath: null, file: new File([], "a"), filePath: "a" }),
     ).rejects.toThrow();
   });
 });

@@ -62,7 +62,6 @@ async function addZip(file: File, files: UmtFileOperation[] = []) {
   const onFilesChange = vi.fn();
   render(
     <UmtAddManualFilesSection
-      updateId="1"
       disabled={false}
       files={files}
       onFilesChange={onFilesChange}
@@ -90,7 +89,6 @@ describe("UmtAddManualFilesSection zip entries", () => {
   it("tells the user files are uploaded on Analyze", async () => {
     render(
       <UmtAddManualFilesSection
-        updateId="1"
         disabled={false}
         files={[]}
         onFilesChange={vi.fn()}

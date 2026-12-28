@@ -18,6 +18,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { authedPost, fetchWithReauth, HttpError } from "@api/http";
 import { umtServiceUrls } from "@config/apiConfig";
 import { useAccessToken } from "@hooks/useAccessToken";
+import type { UmtManualFileContent } from "../lib/umtPrAnalysis";
 import type { UmtPullRequestAnalysisRequest } from "./umtUpdates";
 
 // The update itself, refetched here and then polled by useUmtUpdate, follows
@@ -43,34 +44,30 @@ export function useUmtStartPullRequestAnalysis(id: string) {
 
 // Mirrors financeReceipts.ts's uploadReceipt: calls fetchWithReauth directly
 // with a non-JSON body instead of going through the shared JSON helpers.
-// When there's no local file (an SVN-location- or GitHub-raw-URL-only
-// source), the caller passes a small placeholder blob — the backend already
-// expects a `file` part on every call regardless of source.
 //
-// The backend stores the upload under the `file` part's filename and ignores
-// the `relativePath` field, so `filePath` — the path the PR analysis request
-// will later reference — must be sent as that filename. Otherwise the file
-// lands at its bare name and the analysis fails with "File does not exist in
-// UMT-container" (the Java and ui-revamp UIs both sent the full path).
+// `filePath` is the path the PR analysis request will later reference, and it
+// must match the path the backend stores the file at. Otherwise the analysis
+// fails with "File does not exist in UMT-container". How it is sent depends on
+// where the content comes from:
+// - A picked file goes in the `file` part, with `filePath` as its filename.
+// - A GitHub raw URL goes in the `sourceFilePath` field, with `filePath` in a
+//   field of its own. The backend downloads the file, and rejects a request
+//   that has both a URL and a `file` part.
 export function useUmtUploadPullRequestAnalysisFile(id: string) {
   const getAccessToken = useAccessToken();
 
-  return useMutation<
-    void,
-    Error,
-    { relativePath: string; sourceFilePath: string; file: File | Blob; filePath?: string }
-  >({
-    mutationFn: async ({ relativePath, sourceFilePath, file, filePath }) => {
+  return useMutation<void, Error, UmtManualFileContent & { relativePath: string; filePath: string }>({
+    mutationFn: async (upload) => {
       const accessToken = await getAccessToken();
       const url = umtServiceUrls.updatePullRequestAnalysisFile(id);
       const formData = new FormData();
-      formData.append("relativePath", relativePath);
+      formData.append("relativePath", upload.relativePath);
       formData.append("id", id);
-      formData.append("sourceFilePath", sourceFilePath);
-      if (filePath) {
-        formData.append("file", file, filePath);
+      if (upload.file !== null) {
+        formData.append("file", upload.file, upload.filePath);
       } else {
-        formData.append("file", file);
+        formData.append("sourceFilePath", upload.sourceFilePath);
+        formData.append("filePath", upload.filePath);
       }
 
       const res = await fetchWithReauth(url, { method: "POST", body: formData }, accessToken);
