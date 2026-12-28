@@ -15,10 +15,11 @@
 // under the License.
 
 import type { JSX, ReactNode } from "react";
-import { alpha, Box, Stack, Typography, type Theme } from "@wso2/oxygen-ui";
+import { Box, Stack, Typography, type Theme } from "@wso2/oxygen-ui";
+import { schemePalette, tint } from "@utils/schemeColors";
 
 /** The tree's lines. */
-const LINE = (t: Theme) => t.palette.divider;
+const LINE = (t: Theme) => schemePalette(t).divider;
 /** How far each step of the chain steps in, and where its line runs (px). */
 const STEP_INDENT = 24;
 const LINE_X = 12;
@@ -82,7 +83,7 @@ export function BranchCard({ icon, title, subtitle }: { readonly icon: ReactNode
       sx={(t) => ({
         bgcolor: "background.paper",
         border: 1,
-        borderColor: alpha(t.palette.primary.main, 0.4),
+        borderColor: tint(schemePalette(t).primary.main, 40),
         borderRadius: 1.5,
         px: 2,
         py: 1.25,
@@ -94,7 +95,7 @@ export function BranchCard({ icon, title, subtitle }: { readonly icon: ReactNode
           display: "flex",
           p: 0.75,
           borderRadius: 1,
-          bgcolor: alpha(t.palette.primary.main, 0.1),
+          bgcolor: tint(schemePalette(t).primary.main, 10),
           color: "primary.main",
         })}
       >

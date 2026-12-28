@@ -15,10 +15,11 @@
 // under the License.
 
 import type { JSX } from "react";
-import { alpha, Avatar, Box, Chip, Stack, Typography } from "@wso2/oxygen-ui";
+import { Avatar, Box, Chip, Stack, Typography } from "@wso2/oxygen-ui";
 import type { ApproverGroup, ApproverRole } from "@features/sales/cado2/admin/approvers/api/useApproverDirectory";
 import { regionsWith, shownGroups } from "@features/sales/cado2/admin/approvers/model/directoryModel";
 import { initialsOf } from "@features/sales/cado2/utils/initials";
+import { schemePalette, textTint, tint } from "@utils/schemeColors";
 
 /** One person who holds the role. */
 function Person({ email, regional }: { readonly email: string; readonly regional: boolean }): JSX.Element {
@@ -30,7 +31,7 @@ function Person({ email, regional }: { readonly email: string; readonly regional
           height: 22,
           fontSize: 10,
           fontWeight: 600,
-          bgcolor: alpha(regional ? t.palette.secondary.main : t.palette.primary.main, 0.15),
+          bgcolor: tint(schemePalette(t)[regional ? "secondary" : "primary"].main, 15),
           color: regional ? "secondary.main" : "primary.main",
         })}
         aria-hidden
@@ -103,8 +104,9 @@ export default function RoleCard({
         <Chip
           size="small"
           variant="outlined"
-          color={role.regional ? "secondary" : "default"}
+          color={role.regional ? "primary" : "default"}
           label={role.regional ? "By region" : "All regions"}
+          sx={role.regional ? (t) => ({ color: textTint(t, schemePalette(t).primary.main, 55) }) : undefined}
         />
       </Stack>
       {byRegion ? (
