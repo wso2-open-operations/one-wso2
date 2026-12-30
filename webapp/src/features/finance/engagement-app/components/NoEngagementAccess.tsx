@@ -38,8 +38,8 @@ export default function NoEngagementAccess({
 }): JSX.Element {
   const email = accessRequestEmail?.trim();
   const meLinks = [
-    ...(access.myAllocations ? [{ label: "Allocations", to: myEngagementPaths.allocations }] : []),
-    ...(access.myTravelRequests ? [{ label: "Travels", to: myEngagementPaths.travelRequests }] : []),
+    ...(access.myAllocations ? [{ label: "My Allocations", to: myEngagementPaths.allocations }] : []),
+    ...(access.myTravelRequests ? [{ label: "My Travels", to: myEngagementPaths.travelRequests }] : []),
   ];
   return (
     <Box>

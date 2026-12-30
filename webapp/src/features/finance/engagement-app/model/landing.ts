@@ -33,7 +33,7 @@ export function firstFinanceScreen(access: EngagementAccess): string {
 }
 
 export function myLanding(access: EngagementAccess): string {
-  // The order of the Me menu: Allocations, Travels, Passport & Visas.
+  // The order of the Me menu: My Allocations, My Travels, My Passports & Visas.
   if (access.myAllocations) return myEngagementPaths.allocations;
   if (access.myTravelRequests) return myEngagementPaths.travelRequests;
   if (access.myDocuments || access.myVisas) return myEngagementPaths.documents();
