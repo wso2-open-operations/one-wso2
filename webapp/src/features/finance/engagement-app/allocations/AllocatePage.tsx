@@ -24,6 +24,7 @@ import {
   Stack,
   ToggleButton,
   ToggleButtonGroup,
+  Typography,
 } from "@wso2/oxygen-ui";
 import { localIsoDate } from "@utils/localDate";
 import type { Allocation, EmployeeOption, Engagement, Person } from "../api/engagementTypes";
@@ -247,10 +248,13 @@ function Allocate({ e }: { e: Engagement }): JSX.Element {
               <FilterSelect label="Team" value={team.team} options={teams.map((t) => t.name)} onChange={(v) => setTeam((t) => ({ ...t, team: v }))} />
             </>
           ) : null}
-          <FilterDate label="Start Date" value={draftRange.start} onChange={(v) => setDraftRange((r) => ({ ...r, start: v }))} />
-          <FilterDate label="End Date" value={draftRange.end} onChange={(v) => setDraftRange((r) => ({ ...r, end: v }))} />
+          <FilterDate label="Show From" value={draftRange.start} onChange={(v) => setDraftRange((r) => ({ ...r, start: v }))} />
+          <FilterDate label="Show To" value={draftRange.end} onChange={(v) => setDraftRange((r) => ({ ...r, end: v }))} />
           <SearchSelect label="Select Time Zone" value={zone} options={ref.data?.timeZones ?? []} onChange={(v) => v && setTimeZone(v)} />
         </FilterBar>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
+          {`Showing allocations for ${fmtRange(range.start, range.end)}. The engagement dates are ${fmtRange(e.start, e.end)}.`}
+        </Typography>
         {notice ? (
           <Alert severity="info" sx={{ mb: 1.5 }} onClose={() => setNotice("")}>
             {notice}
