@@ -20,11 +20,13 @@ import {
   AccordionSummary,
   Alert,
   Box,
+  Button,
   LinearProgress,
   Skeleton,
   Stack,
   Typography,
 } from "@wso2/oxygen-ui";
+import { FileDownIcon } from "@wso2/oxygen-ui-icons-react";
 import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { useLeadership360Summary, useLeadership360SurveyWithTemplate } from "../api/useLeadership360";
 import { useEmployeeThumbnails } from "../api/useEmployeeThumbnails";
@@ -36,6 +38,7 @@ import type {
   Leadership360View,
 } from "../api/leadership360Types";
 import { allQuestions, stepSections } from "../util/leadership360Form";
+import { downloadLeadership360Pdf, leadership360PdfFilename, leadership360Report } from "../util/leadership360Pdf";
 import { formatShortDate } from "../util/parDate";
 import { formatIndex } from "../util/review360Form";
 import { MIN_360_RESPONSES } from "../api/review360Types";
@@ -48,15 +51,21 @@ import { SummaryMetric } from "./Par360SummaryView";
 // (REPORTS) and PAR admins (ALL) get every response in full from the first,
 // every answer included (anonymous ones without a name or date), and the
 // summary from 3: averages, comments and, for admins, the relationship
-// breakdown. Laid out like a PAR 360° summary.
+// breakdown. Laid out like a PAR 360° summary. PAR admins (ALL) can also download
+// the summary as a PDF: the overall average, each area's and the comments.
 export function Leadership360Results({
   surveyId,
   view,
   leaderEmail,
+  leaderName,
+  leaderJobRole,
 }: {
   surveyId: number;
   view: Leadership360View;
   leaderEmail: string;
+  /** The leader's name and role, for the downloaded summary. */
+  leaderName?: string;
+  leaderJobRole?: string | null;
 }) {
   const survey = useLeadership360SurveyWithTemplate(surveyId);
   const summary = useLeadership360Summary(surveyId, view, leaderEmail);
@@ -78,10 +87,32 @@ export function Leadership360Results({
       </ErrorNotice>
     );
   }
-  return summary.data && definition ? <SummaryContent summary={summary.data} definition={definition} /> : null;
+  if (!summary.data || !definition) return null;
+  // Only PAR admins can download: the file can be passed on, unlike what a leader's leads see on screen.
+  const download =
+    view === "ALL"
+      ? () => {
+          const surveyName = survey.data?.survey?.surveyName;
+          const name = leaderName ?? leaderEmail;
+          downloadLeadership360Pdf(
+            leadership360Report(summary.data!, definition, { name, jobRole: leaderJobRole, surveyName }),
+            leadership360PdfFilename(name, surveyName),
+          );
+        }
+      : undefined;
+  return <SummaryContent summary={summary.data} definition={definition} onDownload={download} />;
 }
 
-function SummaryContent({ summary, definition }: { summary: Leadership360Summary; definition: FormDefinition }) {
+function SummaryContent({
+  summary,
+  definition,
+  onDownload,
+}: {
+  summary: Leadership360Summary;
+  definition: FormDefinition;
+  /** Downloads the summary as a PDF; only for PAR admins. */
+  onDownload?: () => void;
+}) {
   const thumbnailOf = useEmployeeThumbnails(Boolean(summary.namedResponses?.length));
   if (!summary.available) {
     return (
@@ -112,11 +143,23 @@ function SummaryContent({ summary, definition }: { summary: Leadership360Summary
 
   return (
     <Stack spacing={2.5}>
-      <Box sx={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+      <Box sx={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "flex-start" }}>
         {averagesShown && (
           <SummaryMetric label="Overall" value={formatIndex(summary.overallAverage)} hint={`out of ${max}`} />
         )}
         <SummaryMetric label="Responses" value={String(summary.responseCount)} />
+        {/* The summary it holds shows from 3 responses, as on screen. */}
+        {onDownload && averagesShown && (
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<FileDownIcon size={14} />}
+            onClick={onDownload}
+            sx={{ ml: "auto" }}
+          >
+            Download PDF
+          </Button>
+        )}
       </Box>
 
       {!averagesShown && (

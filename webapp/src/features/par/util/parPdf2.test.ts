@@ -27,7 +27,7 @@ vi.mock("jspdf", () => ({
   },
 }));
 
-const { downloadParPdf, downloadPar2Pdf } = await import("./parPdf");
+const { downloadParPdf, downloadPar2Pdf, downloadParReviewPdf } = await import("./parPdf");
 
 const selfReviewDefinition: FormDefinition = {
   kind: "SELF_REVIEW",
@@ -212,3 +212,134 @@ describe("downloadParPdf, the admin comment", () => {
   });
 });
 
+
+describe("downloadParReviewPdf (a lead's or PAR admin's PAR details in a PAR 2.0 cycle)", () => {
+  const rating = {
+    parEmployeeEmail: "e@x.com",
+    parRating: "Successful",
+    parSpecialRating: "NOT_ASSIGNED",
+  } as ParRating;
+  const par360Definition: FormDefinition = {
+    kind: "PEER_360",
+    version: 1,
+    title: "360° feedback",
+    scales: {},
+    sections: [
+      { id: "traits", title: "Traits", questions: [{ id: "ownership", type: "RATING", text: "Ownership" }] },
+      { id: "written", title: "Written", questions: [{ id: "feedback", type: "TEXT", text: "Written feedback" }] },
+    ],
+  };
+  const l360Definition: FormDefinition = {
+    kind: "LEADERSHIP_360",
+    version: 1,
+    title: "Leadership 360°",
+    scales: {},
+    sections: [
+      {
+        id: "relationship",
+        title: "How you work with them",
+        questions: [
+          { id: "relationship", type: "CHOICE", text: "How do you work with this leader?", options: [{ value: "TEAM", label: "In my team" }] },
+        ],
+      },
+      { id: "traits", title: "Personal traits", questions: [{ id: "integrity", type: "RATING", text: "Shows integrity" }] },
+      { id: "other", title: "Other", questions: [{ id: "other-feedback", type: "TEXT", text: "Anything else" }] },
+    ],
+  };
+  const l360Summary = {
+    leaderEmail: "e@x.com",
+    responseCount: 3,
+    available: true,
+    overallAverage: 4.12,
+    questionAverages: [{ questionId: "integrity", average: 4.33, ratingCount: 3 }],
+    comments: ["Share more context"],
+    namedComments: [{ respondentEmail: "m@x.com", respondentName: "Maya", comment: "Clear goals" }],
+    namedResponses: [
+      { respondentEmail: "m@x.com", respondentName: "Maya", submittedOn: "2026-11-25", latest: true, answers: { integrity: 5, "other-feedback": "Clear goals" } },
+    ],
+    anonymousResponses: [{ answers: { relationship: "TEAM", integrity: 4, "other-feedback": "Share more context" } }],
+  };
+
+  it("has the self-review, the lead's and admin's comments, and each PAR 360° response with its reviewer", () => {
+    downloadParReviewPdf({
+      rating,
+      leadComment: "<p>Great cycle.</p>",
+      adminComment: "<p>Checked.</p>",
+      selfReview: { definition: selfReviewDefinition, answers: { impact: "Shipped it.", growth: "Learned to plan." } },
+      review360: {
+        kind: "PAR",
+        deadlinePassedEverywhere: true,
+        responses: {
+          template: { definition: par360Definition } as never,
+          responseCount: 3,
+          index: 3.67,
+          teamIndex: 3.4,
+          questionAverages: [{ questionId: "ownership", average: 3.67, ratingCount: 3 }],
+          responses: [
+            { reviewerEmail: "r@x.com", reviewerName: "Ravi", answers: { ownership: 4, feedback: "Owns releases." } },
+            // Plain text that looks like HTML stays as typed.
+            { reviewerEmail: "s@x.com", reviewerName: "Sam", answers: { ownership: 3, feedback: "<b>Fixed</b> parser bug" } },
+          ],
+        },
+      },
+    });
+    const text = JSON.stringify(tables.at(-1));
+    for (const expected of ["Great cycle.", "Checked.", "Shipped it.", "Learned to plan.", "PAR 360° results (3 responses)",
+      "3.67", "Team average", "3.40", "Ravi", "Ownership: 4\\nWritten feedback: Owns releases."]) {
+      expect(text).toContain(expected);
+    }
+    expect(text).toContain("Written feedback: <b>Fixed</b> parser bug");
+    // No PAR 1.0 leftovers: a raw "not assigned" or a dash for a rating.
+    expect(text).not.toContain("NOT_ASSIGNED");
+    expect(text).not.toContain("Top 5%/20% Rating");
+  });
+
+  it("says when the self-review isn't shared, and why there's no 360° index below 3 responses", () => {
+    downloadParReviewPdf({
+      rating,
+      leadComment: "",
+      selfReview: null,
+      review360: {
+        kind: "PAR",
+        deadlinePassedEverywhere: true,
+        responses: { template: { definition: par360Definition } as never, responseCount: 1, questionAverages: [], responses: [] },
+      },
+    });
+    const text = JSON.stringify(tables.at(-1));
+    expect(text).toContain("The employee hasn't shared their self-review yet");
+    expect(text).toContain("PAR 360° results (1 response)");
+    expect(text).toContain("Fewer than 3 people submitted by the 360° deadline");
+  });
+
+  it("gives a leader's lead the Leadership 360° averages and comments, not the whole responses", () => {
+    downloadParReviewPdf({
+      rating,
+      leadComment: "",
+      selfReview: null,
+      review360: { kind: "LEADERSHIP", full: false, results: { definition: l360Definition, summary: l360Summary } },
+    });
+    const text = JSON.stringify(tables.at(-1));
+    expect(text).toContain("Leadership 360° results (3 responses)");
+    expect(text).toContain("4.12");
+    expect(text).toContain("Shows integrity");
+    expect(text).toContain("• Clear goals (Maya)");
+    expect(text).toContain("• Share more context (Anonymous)");
+    expect(text).not.toContain('"Responses"');
+    expect(text).not.toContain("How do you work with this leader?: In my team");
+  });
+
+  it("gives PAR admins every Leadership 360° response in full, anonymous ones without a name or date", () => {
+    downloadParReviewPdf({
+      rating,
+      leadComment: "",
+      selfReview: null,
+      review360: { kind: "LEADERSHIP", full: true, results: { definition: l360Definition, summary: l360Summary } },
+    });
+    const text = JSON.stringify(tables.at(-1));
+    expect(text).toContain('"Responses"');
+    expect(text).toContain("Maya · 25 Nov '26");
+    expect(text).toContain("Shows integrity: 5\\nAnything else: Clear goals");
+    expect(text).toContain('"Anonymous"');
+    expect(text).toContain("How do you work with this leader?: In my team\\nShows integrity: 4\\nAnything else: Share more context");
+  });
+});

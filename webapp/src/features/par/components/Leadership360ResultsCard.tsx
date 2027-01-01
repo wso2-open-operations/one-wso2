@@ -27,6 +27,7 @@ import {
   type SxProps,
   type Theme,
 } from "@wso2/oxygen-ui";
+import ErrorNotice from "@components/error-notice/ErrorNotice";
 import { cycleSurvey, useLeadership360Results, useLeadership360Surveys } from "../api/useLeadership360";
 import { Leadership360Results } from "./Leadership360Results";
 
@@ -62,6 +63,15 @@ export default function Leadership360ResultsCard({
   const results = useLeadership360Results(survey?.surveyId, view);
 
   if (surveys.isLoading || results.isLoading) return null;
+  // A lookup that failed after its retries says so, with Retry, rather than reading as no results.
+  const failed = [surveys, results].find((q) => q.isError && q.data === undefined);
+  if (failed) {
+    return (
+      <ErrorNotice error={failed.error} onRetry={() => void failed.refetch()} retrying={failed.isFetching}>
+        Couldn't load the Leadership 360° results.
+      </ErrorNotice>
+    );
+  }
   const entry =
     view === "SELF"
       ? results.data?.[0]
@@ -118,7 +128,13 @@ export default function Leadership360ResultsCard({
       </Typography>
       {entry.available ? (
         <Box sx={{ mt: 1 }}>
-          <Leadership360Results surveyId={survey.surveyId} view={view} leaderEmail={entry.leader.workEmail} />
+          <Leadership360Results
+            surveyId={survey.surveyId}
+            view={view}
+            leaderEmail={entry.leader.workEmail}
+            leaderName={entry.leader.employeeName}
+            leaderJobRole={entry.leader.jobRole}
+          />
         </Box>
       ) : (
         <Typography variant="body2" color="text.secondary">

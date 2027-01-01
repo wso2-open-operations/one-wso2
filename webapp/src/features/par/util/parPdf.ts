@@ -17,7 +17,9 @@
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import type { Par360Review, ParLegacyHistory, ParLegacyQuestionAnswer, ParRating } from "../api/types";
-import type { FormDefinition, Leadership360Summary } from "../api/leadership360Types";
+import type { FormAnswers, FormDefinition, FormQuestion, Leadership360Summary } from "../api/leadership360Types";
+import type { Review360Responses } from "../api/review360Types";
+import { MIN_360_RESPONSES } from "../api/review360Types";
 import type { SelfReviewAnswers } from "../api/selfReviewTypes";
 import { answerViewHtml, isQuestionAnswered } from "./selfReviewForm";
 import { decodeParComment, isEmptyHtml, sanitizeParHtml } from "./parComment";
@@ -165,12 +167,27 @@ export function downloadPar2Pdf({
   }
 
   section("Self-review");
+  rows.push(...selfReviewRows(selfReview));
+
+  if (leadership360?.summary.available) {
+    const { summary, asOf } = leadership360;
+    section(
+      `Leadership 360° results (${summary.responseCount} responses${asOf ? `, as of ${formatShortDate(asOf)}` : ""})`,
+    );
+    rows.push(...leadership360SummaryRows(leadership360));
+  }
+
+  savePar2Pdf(doc, rating, rows);
+}
+
+// The guided self-review, section by section as on screen: a section of one question named by its title (with its
+// hint under it), with more each answer by its question.
+function selfReviewRows(selfReview: { definition: FormDefinition; answers: SelfReviewAnswers }): PdfRow[] {
+  const rows: PdfRow[] = [];
   for (const s of selfReview.definition.sections) {
     for (const q of s.questions) {
       // Rich text, or plain text from before the editor (one paragraph per line).
       const answered = isQuestionAnswered(q, selfReview.answers);
-      // A section of one question is named by its title, with its hint under it as on screen; with more,
-      // each answer by its question.
       const label = s.questions.length > 1 ? q.text : s.hint ? `${s.title}\n${s.hint}` : s.title;
       rows.push([
         label,
@@ -178,33 +195,51 @@ export function downloadPar2Pdf({
       ]);
     }
   }
+  return rows;
+}
 
-  if (leadership360?.summary.available) {
-    const { definition, summary, asOf } = leadership360;
-    section(
-      `Leadership 360° results (${summary.responseCount} responses${asOf ? `, as of ${formatShortDate(asOf)}` : ""})`,
-    );
-    rows.push(["Overall", { content: summary.overallAverage?.toFixed(2) ?? "-", styles: TEXT_CELL }]);
-    // Grouped under the form's own sections, in its order, as on screen.
-    for (const s of definition.sections) {
-      const rated = s.questions.filter((q) => q.type === "RATING");
-      if (rated.length === 0) continue;
-      rows.push([{ content: s.title, colSpan: 2, styles: SUBSECTION_ROW }]);
-      for (const q of rated) {
-        const a = summary.questionAverages.find((x) => x.questionId === q.id);
-        if (a) {
-          rows.push([q.text, { content: `${a.average.toFixed(2)} (${a.ratingCount} ratings)`, styles: TEXT_CELL }]);
-        }
+// A Leadership 360° summary as the results show it: the overall average, each rating's average under the form's
+// own sections, and the comments, each with its writer or "Anonymous".
+function leadership360SummaryRows({ definition, summary }: Leadership360PdfSection): PdfRow[] {
+  const rows: PdfRow[] = [["Overall", { content: summary.overallAverage?.toFixed(2) ?? "-", styles: TEXT_CELL }]];
+  for (const s of definition.sections) {
+    const rated = s.questions.filter((q) => q.type === "RATING");
+    if (rated.length === 0) continue;
+    rows.push([{ content: s.title, colSpan: 2, styles: SUBSECTION_ROW }]);
+    for (const q of rated) {
+      const a = summary.questionAverages.find((x) => x.questionId === q.id);
+      if (a) {
+        rows.push([q.text, { content: `${a.average.toFixed(2)} (${a.ratingCount} ratings)`, styles: TEXT_CELL }]);
       }
     }
-    const comments = [
-      ...summary.namedComments.map((c) => `• ${c.comment} (${c.respondentName ?? c.respondentEmail})`),
-      ...summary.comments.map((c) => `• ${c} (Anonymous)`),
-    ];
-    if (comments.length > 0) rows.push(["Comments", { content: comments.join("\n"), styles: TEXT_CELL }]);
   }
+  const comments = [
+    ...summary.namedComments.map((c) => `• ${c.comment} (${c.respondentName ?? c.respondentEmail})`),
+    ...summary.comments.map((c) => `• ${c} (Anonymous)`),
+  ];
+  if (comments.length > 0) rows.push(["Comments", { content: comments.join("\n"), styles: TEXT_CELL }]);
+  return rows;
+}
 
-  // A Top 5%/20% line only for a Top 5% or Top 20%, as on screen.
+// One response's answers, every one in the form's order: a rating as its number, a choice by its label (from its
+// own question), written feedback as it was typed. 360° forms take plain text, so it's never read as HTML: "<b>x</b>"
+// stays exactly that, as on screen.
+function answersText(questions: FormQuestion[], answers: FormAnswers): string {
+  return questions
+    .filter((q) => {
+      const a = answers[q.id];
+      return a !== undefined && a !== null && a !== "";
+    })
+    .map((q) => {
+      const a = String(answers[q.id]);
+      const value = q.type === "CHOICE" ? (q.options?.find((o) => o.value === a)?.label ?? a) : a;
+      return `${q.text}: ${value}`;
+    })
+    .join("\n");
+}
+
+// The header every PAR 2.0 PDF has, with a Top 5%/20% line only for a Top 5% or Top 20%, as on screen.
+function savePar2Pdf(doc: jsPDF, rating: ParRating, rows: PdfRow[]): void {
   const specialRating =
     rating.parSpecialRating && rating.parSpecialRating !== "NOT_ASSIGNED" ? rating.parSpecialRating : undefined;
   autoTable(doc, {
@@ -229,6 +264,105 @@ export function downloadPar2Pdf({
   });
 
   doc.save(`${rating.parEmployeeEmail}_par_summary.pdf`);
+}
+
+/** A PAR's 360° feedback as its lead and PAR admins see it in a PAR 2.0 cycle: an employee's PAR 360°, or a
+ * leader's Leadership 360°. `full` adds every Leadership 360° response in full, for PAR admins only. */
+export type ParReview360PdfSection =
+  | { kind: "PAR"; responses: Review360Responses; deadlinePassedEverywhere: boolean }
+  | { kind: "LEADERSHIP"; results?: Leadership360PdfSection; full: boolean };
+
+// A PAR of a PAR 2.0 cycle as its lead or a PAR admin reviews it, with what the review screen shows: the lead's
+// feedback with their 360° summary, the admin comment (PAR admins only), the guided self-review and the 360°
+// feedback. A leader's Leadership 360° has the averages and comments for their lead, and every response in full only
+// for PAR admins: only they can take the whole responses away.
+export function downloadParReviewPdf({
+  rating,
+  leadComment,
+  adminComment,
+  selfReview,
+  review360,
+}: {
+  rating: ParRating;
+  leadComment: string;
+  adminComment?: string;
+  /** Null when the employee hasn't shared it. */
+  selfReview: { definition: FormDefinition; answers: SelfReviewAnswers } | null;
+  review360: ParReview360PdfSection;
+}): void {
+  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  const rows: PdfRow[] = [];
+  const section = (title: string) => rows.push([{ content: title, colSpan: 2, styles: SECTION_ROW }]);
+  const note = (label: string, text: string) => rows.push([label, { content: text, styles: TEXT_CELL }]);
+
+  section("Lead's feedback");
+  note("Lead comment", leadComment ? htmlToPdfText(leadComment) : "-");
+  const lead360Summary = decodeParComment(rating.parLead360Summary);
+  if (!isEmptyHtml(lead360Summary)) note("360° summary", htmlToPdfText(lead360Summary));
+  if (adminComment !== undefined && !isEmptyHtml(adminComment)) note("Admin comment", htmlToPdfText(adminComment));
+
+  section("Self-review");
+  if (selfReview) rows.push(...selfReviewRows(selfReview));
+  else note("Self-review", "The employee hasn't shared their self-review yet");
+
+  if (review360.kind === "PAR") {
+    const { responses, deadlinePassedEverywhere } = review360;
+    const definition = responses.template.definition;
+    section(`PAR 360° results (${responsesText(responses.responseCount)})`);
+    if (responses.responseCount >= MIN_360_RESPONSES) {
+      note("360° index", responses.index?.toFixed(2) ?? "-");
+      if (responses.teamIndex !== undefined) note("Team average", responses.teamIndex.toFixed(2));
+      for (const q of allFormQuestions(definition).filter((x) => x.type === "RATING")) {
+        const a = responses.questionAverages.find((x) => x.questionId === q.id);
+        if (a) note(q.text, `${a.average.toFixed(2)} (${a.ratingCount} ratings)`);
+      }
+    } else {
+      note(
+        "360° index",
+        deadlinePassedEverywhere
+          ? `Fewer than ${MIN_360_RESPONSES} people submitted by the 360° deadline, so there's no 360° index this cycle.`
+          : `The 360° index shows after ${MIN_360_RESPONSES} or more submissions.`,
+      );
+    }
+    if (responses.responses.length > 0) {
+      rows.push([{ content: "Responses", colSpan: 2, styles: SUBSECTION_ROW }]);
+      for (const r of responses.responses) {
+        note(r.reviewerName ?? r.reviewerEmail, answersText(allFormQuestions(definition), r.answers));
+      }
+    }
+  } else {
+    const results = review360.results;
+    const summary = results?.summary;
+    section(`Leadership 360° results${summary ? ` (${responsesText(summary.responseCount)})` : ""}`);
+    if (!results || !summary?.available) {
+      note("Results", summary?.reason ?? "No Leadership 360° results for this cycle yet");
+    } else if (summary.responseCount < MIN_360_RESPONSES) {
+      note("Results", `The averages and comments show after ${MIN_360_RESPONSES} or more responses.`);
+    } else {
+      rows.push(...leadership360SummaryRows(results));
+    }
+    const questions = results ? allFormQuestions(results.definition) : [];
+    const named = review360.full ? (summary?.namedResponses ?? []) : [];
+    const anonymous = review360.full ? (summary?.anonymousResponses ?? []) : [];
+    if (named.length + anonymous.length > 0) {
+      rows.push([{ content: "Responses", colSpan: 2, styles: SUBSECTION_ROW }]);
+      for (const r of named) {
+        const who = [r.respondentName ?? r.respondentEmail, r.submittedOn ? formatShortDate(r.submittedOn) : ""]
+          .filter(Boolean)
+          .join(" · ");
+        note(r.latest ? who : `${who} · earlier response`, answersText(questions, r.answers));
+      }
+      for (const r of anonymous) note("Anonymous", answersText(questions, r.answers));
+    }
+  }
+
+  savePar2Pdf(doc, rating, rows);
+}
+
+const responsesText = (count: number) => `${count} ${count === 1 ? "response" : "responses"}`;
+
+function allFormQuestions(definition: FormDefinition): FormQuestion[] {
+  return definition.sections.flatMap((s) => s.questions);
 }
 
 // Legacy counterpart to downloadParPdf above: every titled group (Employee

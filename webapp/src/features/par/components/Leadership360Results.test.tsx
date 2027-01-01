@@ -68,6 +68,12 @@ const definition = {
   ],
 } as unknown as FormDefinition;
 
+const downloadPdf = vi.fn();
+vi.mock("../util/leadership360Pdf", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../util/leadership360Pdf")>()),
+  downloadLeadership360Pdf: (...args: unknown[]) => downloadPdf(...args),
+}));
+
 vi.mock("../api/useLeadership360", () => ({
   useLeadership360SurveyWithTemplate: () => query({ template: { definition } }),
   useLeadership360Summary: () => query(summary),
@@ -143,6 +149,54 @@ describe("Leadership360Results", () => {
     render(<Leadership360Results surveyId={5} view="SELF" leaderEmail="ada@example.com" />);
     expect(screen.queryByText(/^Responses \(/)).not.toBeInTheDocument();
     expect(screen.getByText("Share more context")).toBeInTheDocument();
+  });
+
+  it("lets PAR admins download the summary as a PDF: overall, each area and the comments, no responses", () => {
+    downloadPdf.mockReset();
+    summary = {
+      ...results(3),
+      namedComments: [{ respondentEmail: "bob@example.com", respondentName: "Bob Silva", comment: "Clear goals" }],
+      namedResponses: [
+        { respondentEmail: "bob@example.com", respondentName: "Bob Silva", submittedOn: "2026-11-20", latest: true, answers: { integrity: 5 } },
+      ],
+      anonymousResponses: [{ answers: { integrity: 3 } }],
+    };
+    render(
+      <Leadership360Results surveyId={5} view="ALL" leaderEmail="ada@example.com" leaderName="Ada Lovelace" leaderJobRole="Director" />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Download PDF" }));
+    expect(downloadPdf).toHaveBeenCalledTimes(1);
+    const [report, filename] = downloadPdf.mock.calls[0];
+    expect(filename).toBe("Leadership 360 - Ada Lovelace.pdf");
+    expect(report).toEqual({
+      leaderName: "Ada Lovelace",
+      jobRole: "Director",
+      surveyName: undefined,
+      responseCount: 3,
+      overallAverage: 4,
+      scaleMax: 5,
+      areas: [{ title: "Personal traits", average: 4, statements: [{ text: "Shows integrity", average: 4, ratingCount: 3 }] }],
+      comments: [
+        { text: "Clear goals", by: "Bob Silva" },
+        { text: "Share more context", by: "Anonymous" },
+      ],
+    });
+  });
+
+  it("has no download below 3 responses, when there's no summary yet", () => {
+    summary = { ...results(2), anonymousResponses: [{ answers: { integrity: 2 } }] };
+    render(<Leadership360Results surveyId={5} view="ALL" leaderEmail="ada@example.com" />);
+    expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
+  });
+
+  it("has no download for a leader's leads or the leader, who can't take the results away", () => {
+    summary = { ...results(3), anonymousResponses: [{ answers: { integrity: 2 } }] };
+    const { unmount } = render(<Leadership360Results surveyId={5} view="REPORTS" leaderEmail="ada@example.com" />);
+    expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
+    unmount();
+    summary = { ...results(3), namedResponses: undefined };
+    render(<Leadership360Results surveyId={5} view="SELF" leaderEmail="ada@example.com" />);
+    expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
   });
 
   it("from 3, shows the averages", () => {

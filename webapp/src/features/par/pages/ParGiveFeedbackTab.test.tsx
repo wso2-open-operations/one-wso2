@@ -105,6 +105,11 @@ let mine: Leadership360MyFeedback;
 let surveyLookup: object | undefined;
 let mineLookup: object | undefined;
 let requests: Par360ReviewRequest[];
+// After the open cycle's 360° deadline (held): the requests and your Leadership 360° feedback in that cycle.
+let cycleRequests: Par360ReviewRequest[];
+let cycleMine: Leadership360MyFeedback;
+// A test's own lookup of the cycle survey's form (a failed one).
+let pastSurveyLookup: object | undefined;
 let participants: ParParticipant[];
 let participantsError: Error | null = null;
 const offerMutate = vi.fn();
@@ -135,7 +140,8 @@ vi.mock("../api/useParFeedbackParts", () => ({
 }));
 
 vi.mock("../api/usePar360", () => ({
-  useReviewRequests: () => query(requests),
+  // While feedback is held, cycle 0 is the held list; any other cycle is the open cycle past its deadline.
+  useReviewRequests: (parCycleId?: number) => query(parts.held && parCycleId !== 0 ? cycleRequests : requests),
   useReviewers: () => query([]),
   useSubmitReview: () => ({ ...mutation(), mutate: declineMutate }),
   useParticipants: () =>
@@ -169,12 +175,18 @@ vi.mock("../api/useLeadership360", () => ({
   useDiscardLeadership360Draft: () => ({ ...mutation(), mutate: discardLeadershipMutate }),
   useCurrentLeadership360Survey: () => surveyLookup ?? query(currentSurvey),
   useLeadership360Surveys: () => query(surveys),
-  useMyLeadership360Feedback: () => mineLookup ?? query(mine),
+  useMyLeadership360Feedback: (surveyId?: number) =>
+    mineLookup ?? query(parts.held && surveyId !== undefined && surveyId !== 0 ? cycleMine : mine),
+  useLeadership360SurveyWithTemplate: () => pastSurveyLookup ?? query(survey),
+  cycleSurvey: (list: Leadership360Survey[] | undefined, parCycleId: number | undefined) =>
+    (list ?? []).find((s) => s.parCycleId === parCycleId),
   useLeadership360Leaders: () => leaders,
 }));
 
 vi.mock("../components/Par360FeedbackDialog", () => ({
-  default: ({ employeeName }: { employeeName: string }) => <div>PAR form for {employeeName}</div>,
+  default: ({ employeeName, parCycleId }: { employeeName: string; parCycleId: number }) => (
+    <div data-cycle={parCycleId}>PAR form for {employeeName}</div>
+  ),
 }));
 vi.mock("../components/Leadership360FeedbackDialog", () => ({
   default: ({
@@ -240,6 +252,9 @@ beforeEach(() => {
   mineLookup = undefined;
   window.localStorage.clear();
   requests = [];
+  cycleRequests = [];
+  cycleMine = noFeedback();
+  pastSurveyLookup = undefined;
   offerMutate.mockReset();
   offerPending = false;
   discardMutate.mockReset();
@@ -483,6 +498,90 @@ describe("ParGiveFeedbackTab", () => {
     expect(screen.getByText("Alex")).toBeInTheDocument();
     // All of it is voluntary, so the search to give more is there.
     expect(screen.getByRole("combobox", { name: "Search people" })).toBeInTheDocument();
+  });
+});
+
+describe("Provide Feedback after the cycle's 360° deadline, until it closes", () => {
+  const passed = { ...cycle, parThreeSixtyRatingDeadline: "2026-12-31" };
+  beforeEach(() => {
+    parts = {
+      cycle: passed,
+      feedbackCycle: { ...passed, parCycleId: 0, parThreeSixtyRatingDeadline: "9999-12-31" },
+      held: true,
+      hasLead: true,
+      leadership: true,
+    };
+    currentSurvey = { ...survey, survey: { surveyId: 0, surveyName: "Next PAR cycle", formTemplateId: 1, status: "OPEN", held: true } };
+    surveys = [{ ...survey.survey, parCycleId: passed.parCycleId }];
+    cycleRequests = [
+      { employeeEmail: "alex@example.com", employeeName: "Alex", reviewStatus: "SHARED", isRequested: true },
+      { employeeEmail: "pat@example.com", employeeName: "Pat", reviewStatus: "REJECTED", isRequested: true },
+      { employeeEmail: "kim@example.com", employeeName: "Kim", reviewStatus: "PENDING", isRequested: true },
+    ];
+    cycleMine = { drafts: [], named: [{ leaderEmail: elena.workEmail, submittedOn: "2026-12-20", answers: { q1: 4 } }], anonymous: [] };
+    // Feedback you started since the deadline, for the next cycle.
+    requests = [{ employeeEmail: "sam@example.com", employeeName: "Sam", reviewStatus: "DRAFT", isRequested: false }];
+  });
+  const noActions = () =>
+    ["Respond", "Continue", "Decline", "Discard"].forEach((name) =>
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument(),
+    );
+
+  it("keeps the same filters, and Requested lists the cycle's requests read-only", async () => {
+    const user = userEvent.setup();
+    show();
+    expect(screen.getByRole("group", { name: "Show" })).toBeInTheDocument();
+    expect(screen.getByText(/help your colleagues recognise their strengths/)).toBeInTheDocument();
+    expect(screen.queryByText(/submission deadline has now passed/)).not.toBeInTheDocument();
+    expect(screen.getByText("Alex")).toBeInTheDocument();
+    expect(screen.getByText("Declined")).toBeInTheDocument();
+    expect(screen.getByText("Closed")).toBeInTheDocument();
+    expect(screen.queryByText("Sam")).not.toBeInTheDocument();
+    noActions();
+    // View opens what you submitted, in the cycle's own form.
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect(screen.getByText("PAR form for Alex")).toHaveAttribute("data-cycle", String(passed.parCycleId));
+  });
+
+  it("under Voluntary, gives feedback for the next cycle and lists it with the cycle's, read-only", async () => {
+    const user = userEvent.setup();
+    show("?show=voluntary");
+    expect(screen.getByRole("combobox", { name: "Search people" })).toBeInTheDocument();
+    // Feedback started for the next cycle can still be finished or discarded.
+    expect(screen.getByText("Sam")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Discard" })).toBeInTheDocument();
+    // Leadership 360° feedback you gave in the cycle opens with its answers.
+    await user.click(screen.getByRole("button", { name: "View" }));
+    expect(screen.getByText('Leadership form for Elena (viewing {"q1":4} from 2026-12-20)')).toBeInTheDocument();
+  });
+
+  it("says when the cycle survey's form couldn't be loaded, with Retry, rather than offering a View that can't open", () => {
+    const refetch = vi.fn();
+    pastSurveyLookup = { ...query(undefined), isError: true, error: new Error("HTTP 500"), refetch };
+    show("?show=voluntary");
+    expect(screen.getByText(/Couldn't load the feedback you gave in this cycle/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
+  it("lists both under All, the next cycle's first", () => {
+    show("?show=all");
+    expect(rowNames()).toEqual(["Sam", "Alex", "Elena"]);
+  });
+
+  it("is as before while the cycle takes feedback, and between cycles", () => {
+    parts = { cycle, hasLead: true, leadership: true };
+    requests = [];
+    const { unmount } = show();
+    expect(screen.queryByText("Alex")).not.toBeInTheDocument();
+    unmount();
+    // Between cycles there's no open cycle to list, and no filter.
+    parts = { cycle: undefined, feedbackCycle: { ...cycle, parCycleId: 0 }, held: true, hasLead: true, leadership: true };
+    show();
+    expect(screen.queryByRole("group", { name: "Show" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Alex")).not.toBeInTheDocument();
   });
 });
 
