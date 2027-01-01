@@ -15,7 +15,7 @@
 // under the License.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { HttpError } from "@api/http";
@@ -24,7 +24,7 @@ import type { IndexStatusItem, IndexStatusPage } from "./smartSearchAdmin";
 vi.setConfig({ testTimeout: 20_000 });
 
 // Mocked: the Asgardeo package does not resolve under vitest's ESM loader.
-const mocks = vi.hoisted(() => ({ status: {} as Record<string, unknown>, asked: vi.fn(), refetch: vi.fn(), start: vi.fn() }));
+const mocks = vi.hoisted(() => ({ status: {} as Record<string, unknown>, asked: vi.fn(), refetch: vi.fn(), start: vi.fn(), estimate: {} as Record<string, unknown>, startReindex: vi.fn(), stopReindex: vi.fn(), retry: vi.fn() }));
 vi.mock("../api/useSmartSearchAdmin", async (original) => ({
   ...(await original<typeof import("../api/useSmartSearchAdmin")>()),
   useIndexStatus: (query: { page: number }) => {
@@ -33,14 +33,18 @@ vi.mock("../api/useSmartSearchAdmin", async (original) => ({
     return { ...mocks.status, data: data ? { ...data, page: Math.min(query.page, data.totalPages) } : undefined, refetch: mocks.refetch };
   },
   useStartIndexAll: () => ({ mutateAsync: mocks.start, isPending: false }),
+  useRetryIndex: () => ({ mutateAsync: mocks.retry, isPending: false }),
+  useReindexEstimate: () => ({ ...mocks.estimate, refetch: vi.fn() }),
+  useStartReindex: () => ({ mutateAsync: mocks.startReindex, isPending: false }),
+  useStopReindex: () => ({ mutateAsync: mocks.stopReindex, isPending: false }),
 }));
 
 import IndexExistingTab from "./IndexExistingTab";
 
-const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", contentHidden: false, pageHidden: false, status: "not_started", failureReason: null, ...over });
+const item = (id: number, over: Partial<IndexStatusItem> = {}): IndexStatusItem => ({ contentId: id, description: `Content ${id}`, contentType: "slides", contentSubtype: null, contentLink: `https://example.com/${id}`, routePath: "/products", contentHidden: false, pageHidden: false, status: "not_started", failureReason: null, indexedAt: null, ...over });
 const page = (over: Partial<IndexStatusPage> = {}): IndexStatusPage => ({ items: [item(1), item(2, { status: "failed", failureReason: "Not shared" })], page: 1, totalPages: 3, totalCount: 45, countIsApproximate: false, running: false, ...over });
 const q = (over: Record<string, unknown>) => ({ data: undefined, isPending: false, isError: false, isFetching: false, isPlaceholderData: false, dataUpdatedAt: 1000, error: null, ...over });
-const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; sort: string; page: number; count: number };
+const last = () => mocks.asked.mock.calls[mocks.asked.mock.calls.length - 1][0] as { contentType: string; contentSubtype: string; status: string; visibility: string; sort: string; page: number; count: number; indexedFrom?: number; indexedBefore?: number };
 // The marks shown in the row with this title.
 const marksOf = (title: string): string[] => {
   const row = within(screen.getByText(title).parentElement as HTMLElement);
@@ -54,7 +58,7 @@ const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, o
 
 beforeEach(() => {
   mocks.status = q({ data: page() });
-  [mocks.asked, mocks.refetch, mocks.start].forEach((m) => m.mockReset());
+  [mocks.asked, mocks.refetch, mocks.start, mocks.retry].forEach((m) => m.mockReset());
   mocks.start.mockResolvedValue(true);
   mocks.refetch.mockResolvedValue({});
 });
@@ -292,7 +296,7 @@ describe("Index everything", () => {
     expect(screen.queryByText("Content 1")).not.toBeInTheDocument();
     expect(screen.queryByText(/in this batch/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Index everything$/ })).toBeDisabled();
   });
 
   it("does the same on the very first load, when there are no earlier rows at all", async () => {
@@ -302,7 +306,7 @@ describe("Index everything", () => {
     await user.type(screen.getByLabelText("Max to index (optional)"), "5");
     expect(screen.getByLabelText("Loading the list")).toBeInTheDocument();
     expect(screen.queryByText(/Showing the next 5/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /index everything/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Index everything$/ })).toBeDisabled();
   });
 
   it("does the same when retrying failed items with a maximum", async () => {
@@ -346,5 +350,323 @@ describe("Index everything", () => {
     renderTab();
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     expect(mocks.refetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the Index everything button and what is being looked at", () => {
+  const button = () => screen.getByRole("button", { name: /^Index everything$/ });
+
+  it("is on, for anything that is not about what is already indexed", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(button()).toBeEnabled();
+    await choose(user, "Status", "Failed");
+    expect(button()).toBeEnabled();
+    await choose(user, "Status", "Not started");
+    expect(button()).toBeEnabled();
+  });
+
+  it("does not describe a run it cannot start: no preview note in the Indexed view", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Status", "Indexed");
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(screen.queryByText(/this is what "Index everything" will index if you click it now/)).not.toBeInTheDocument();
+    expect(button()).toBeDisabled();
+  });
+
+  it("is off when looking at what is already indexed, and says where to go instead", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Status", "Indexed");
+    expect(button()).toBeDisabled();
+    await user.hover(button().parentElement as HTMLElement);
+    expect(await screen.findByText(/already indexed\. To index it again, use the Index again box below/)).toBeInTheDocument();
+    await choose(user, "Status", "All statuses");
+    expect(button()).toBeEnabled();
+  });
+});
+
+describe("indexing one item again", () => {
+  const rows = (...items: IndexStatusItem[]) => { mocks.status = q({ data: page({ items }) }); };
+  const indexAgain = (title: string) => screen.getByRole("button", { name: `Index again: ${title}` });
+
+  it("offers Index again on each row, and Retry on one that failed", () => {
+    rows(item(1, { status: "indexed" }), item(2, { status: "failed", failureReason: "Not shared" }), item(3, { status: "not_started" }));
+    renderTab();
+    expect(indexAgain("Content 1")).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Retry: Content 2" })).toBeEnabled();
+    expect(indexAgain("Content 3")).toBeEnabled();
+  });
+
+  it("indexes just that item, says so, and reads the list again", async () => {
+    mocks.retry.mockResolvedValue(undefined);
+    rows(item(1, { status: "indexed" }), item(2, { status: "indexed" }));
+    const user = userEvent.setup();
+    renderTab();
+    await user.click(indexAgain("Content 2"));
+    expect(mocks.retry).toHaveBeenCalledTimes(1);
+    expect(mocks.retry).toHaveBeenCalledWith(2);
+    expect(screen.getByText(/Started indexing "Content 2" again/)).toBeInTheDocument();
+    expect(mocks.refetch).toHaveBeenCalled();
+  });
+
+  it("says when it was tried too often, and with the server's words or plain ones when it fails", async () => {
+    rows(item(1, { status: "indexed" }));
+    const user = userEvent.setup();
+    renderTab();
+    mocks.retry.mockRejectedValueOnce(new HttpError("u", 429, ""));
+    await user.click(indexAgain("Content 1"));
+    expect(await screen.findByText("Too many tries in a row. Please try again in a minute.")).toBeInTheDocument();
+    mocks.retry.mockRejectedValueOnce(new HttpError("u", 500, ""));
+    await user.click(indexAgain("Content 1"));
+    expect(await screen.findByText(/Couldn't index this item again right now/)).toBeInTheDocument();
+    expect(screen.queryByText("Too many tries in a row. Please try again in a minute.")).not.toBeInTheDocument();
+  });
+
+  it("is switched off while an indexing run is going, and for what is being indexed or waiting", () => {
+    rows(item(1, { status: "in_progress" }), item(2, { status: "queued" }));
+    renderTab();
+    expect(indexAgain("Content 1")).toBeDisabled();
+    expect(indexAgain("Content 2")).toBeDisabled();
+  });
+
+  it("is switched off during a run", () => {
+    mocks.status = q({ data: page({ running: true, items: [item(1, { status: "indexed" })] }) });
+    renderTab();
+    expect(indexAgain("Content 1")).toBeDisabled();
+  });
+
+  it("is not offered for what is never indexed: YouTube videos and page tiles", () => {
+    rows(item(1, { contentType: "youtube" }), item(2, { contentType: "route_content" }), item(3, { contentType: "slides" }));
+    renderTab();
+    expect(screen.queryByRole("button", { name: "Index again: Content 1" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Index again: Content 2" })).not.toBeInTheDocument();
+    expect(indexAgain("Content 3")).toBeEnabled();
+  });
+});
+
+describe("when things were indexed", () => {
+  const dayOf = (text: string) => new Date(Number(text.slice(0, 4)), Number(text.slice(5, 7)) - 1, Number(text.slice(8, 10))).getTime() / 1000;
+  const setDate = (value: string) => fireEvent.change(screen.getByLabelText("Date"), { target: { value } });
+
+  it("shows when each item was indexed, and that one was not", () => {
+    mocks.status = q({ data: page({ items: [item(1, { status: "indexed", indexedAt: new Date(2027, 0, 2, 14, 5).getTime() / 1000 }), item(2, { status: "not_started", indexedAt: null })] }) });
+    renderTab();
+    expect(screen.getByText(/^Indexed .*2027/)).toBeInTheDocument();
+    expect(screen.getByText("Not indexed yet")).toBeInTheDocument();
+  });
+
+  it("asks for no date until one is chosen", () => {
+    renderTab();
+    expect(last().indexedFrom).toBeUndefined();
+    expect(last().indexedBefore).toBeUndefined();
+    expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
+  });
+
+  it("on or after: starts with today, and asks for what was indexed from the start of that day", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "On or after");
+    const today = (screen.getByLabelText("Date") as HTMLInputElement).value;
+    expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(last().indexedFrom).toBe(dayOf(today));
+    expect(last().indexedBefore).toBeUndefined();
+    expect(screen.getByText(/Showing what was indexed on or after/)).toBeInTheDocument();
+  });
+
+  it("before: asks for what was indexed earlier or never, and says these may be out of date", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "Before (or never)");
+    expect(last().indexedBefore).toBe(dayOf((screen.getByLabelText("Date") as HTMLInputElement).value));
+    expect(last().indexedFrom).toBeUndefined();
+    expect(screen.getByText(/and what is not indexed at all: these are the ones that may not be up to date/)).toBeInTheDocument();
+  });
+
+  it("follows the day that is typed, and the Yesterday and Today buttons", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "On or after");
+    setDate("2027-01-01");
+    expect(last().indexedFrom).toBe(new Date(2027, 0, 1).getTime() / 1000);
+    await user.click(screen.getByRole("button", { name: "Yesterday" }));
+    const yesterday = (screen.getByLabelText("Date") as HTMLInputElement).value;
+    expect(last().indexedFrom).toBe(dayOf(yesterday));
+    expect(yesterday).not.toBe("2027-01-01");
+    await user.click(screen.getByRole("button", { name: "Today" }));
+    expect(last().indexedFrom).toBeGreaterThan(dayOf(yesterday));
+  });
+
+  it("asks for nothing while the date is empty or not a real day, and says to pick one", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "On or after");
+    expect(screen.queryByText("Pick a date")).not.toBeInTheDocument();
+    setDate("");
+    expect(last().indexedFrom).toBeUndefined();
+    expect(screen.queryByText(/Showing what was indexed/)).not.toBeInTheDocument();
+    expect(screen.getByText("Pick a date")).toBeInTheDocument();
+    setDate("2027-01-01");
+    expect(screen.queryByText("Pick a date")).not.toBeInTheDocument();
+  });
+
+  it("says the top Index everything button does not use the date filter", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "On or after");
+    expect(screen.getByText(/button does not use this date filter/)).toBeInTheDocument();
+  });
+
+  it("goes back to the first page when the date changes, and clears with Any time", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "On or after");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(last().page).toBe(2);
+    await user.click(screen.getByRole("button", { name: "Yesterday" }));
+    expect(last().page).toBe(1);
+    await choose(user, "Last indexed", "Any time");
+    expect(last().indexedFrom).toBeUndefined();
+    expect(last().indexedBefore).toBeUndefined();
+    expect(screen.queryByLabelText("Date")).not.toBeInTheDocument();
+  });
+
+  it("is not used while previewing a run with a maximum, and says so", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "On or after");
+    await user.type(screen.getByLabelText("Max to index (optional)"), "5");
+    expect(last().indexedFrom).toBeUndefined();
+    expect(screen.getByRole("combobox", { name: "Last indexed" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText(/indexed date filter is not used/)).toBeInTheDocument();
+  });
+
+  it("is not used for what is being indexed or waiting, which is not about when it was indexed", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await choose(user, "Last indexed", "On or after");
+    await choose(user, "Status", "In progress");
+    expect(last().indexedFrom).toBeUndefined();
+    expect(screen.getByText(/indexed date filter is not used/)).toBeInTheDocument();
+    await choose(user, "Status", "All statuses");
+    expect(last().indexedFrom).toBeDefined();
+  });
+});
+
+describe("indexing everything again", () => {
+  const reindexing = (over: Record<string, unknown> = {}) => page({ running: true, reindex: { total: 40, done: 10, failed: 0, stopping: false }, ...over });
+  const openIt = async (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Index everything again…" }));
+
+  beforeEach(() => {
+    mocks.status = q({ data: page() });
+    mocks.estimate = { data: { itemsToReindex: 1200, estimatedMinutes: 150, running: false }, isPending: false, isError: false, error: null };
+    mocks.startReindex.mockReset();
+    mocks.stopReindex.mockReset();
+    mocks.refetch.mockReset();
+  });
+
+  it("asks nothing, and shows no question, until the button is clicked", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    expect(screen.queryByText("Index everything again?")).not.toBeInTheDocument();
+    await openIt(user);
+    expect(screen.getByText("Index everything again?")).toBeInTheDocument();
+    expect(screen.getByText("1200 items will be indexed.")).toBeInTheDocument();
+  });
+
+  it("starts nothing by itself: opening the question only asks it", async () => {
+    const user = userEvent.setup();
+    renderTab();
+    await openIt(user);
+    expect(mocks.startReindex).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByText("Index everything again?")).not.toBeInTheDocument();
+    expect(mocks.startReindex).not.toHaveBeenCalled();
+  });
+
+  it("once started, closes the question, says so, and reads the list again", async () => {
+    mocks.startReindex.mockResolvedValue({ started: true, reason: null, items: 1200 });
+    const user = userEvent.setup();
+    renderTab();
+    await openIt(user);
+    await user.click(screen.getByRole("button", { name: "Index everything again" }));
+    expect(screen.queryByText("Index everything again?")).not.toBeInTheDocument();
+    expect(screen.getByText(/Started! 1200 items are being indexed in the background/)).toBeInTheDocument();
+    expect(mocks.refetch).toHaveBeenCalled();
+  });
+
+  it("cannot be opened while Smart Search is off or a run is going", () => {
+    mocks.status = q({ data: undefined, isError: true, error: new HttpError("u", 404, "") });
+    const off = renderTab();
+    expect(screen.getByRole("button", { name: "Index everything again…" })).toBeDisabled();
+    off.unmount();
+    mocks.status = q({ data: page({ running: true }) });
+    renderTab();
+    expect(screen.getByRole("button", { name: "Index everything again…" })).toBeDisabled();
+  });
+
+  it("shows how far a run has got instead of the plain 'still indexing' note, and the other button stays off", () => {
+    mocks.status = q({ data: reindexing() });
+    renderTab();
+    expect(screen.getByText("Indexing everything again: 10 of 40 done.")).toBeInTheDocument();
+    expect(screen.queryByText(/Still indexing - click Refresh/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Indexing..." })).toBeDisabled();
+  });
+
+  it("shows no progress when none is going", () => {
+    mocks.status = q({ data: page({ reindex: null }) });
+    renderTab();
+    expect(screen.queryByText(/Indexing everything again:/)).not.toBeInTheDocument();
+  });
+
+  it("says how it ended once the progress is gone, with what it reached", () => {
+    mocks.status = q({ data: reindexing({ reindex: { total: 40, done: 37, failed: 3, stopping: false } }) });
+    const view = renderTab();
+    // An answer fetched after the one that showed the run
+    mocks.status = q({ data: page({ running: false, reindex: null }), dataUpdatedAt: 2000 });
+    view.rerender(<MemoryRouter><IndexExistingTab /></MemoryRouter>);
+    expect(screen.getByText(/Finished indexing everything again: 37 of 40 done, 3 could not be finished/)).toBeInTheDocument();
+  });
+
+  it("does not say it ended from an older saved answer, or while a newer one is still being fetched", () => {
+    mocks.status = q({ data: reindexing(), dataUpdatedAt: 1000 });
+    const view = renderTab();
+    const again = () => view.rerender(<MemoryRouter><IndexExistingTab /></MemoryRouter>);
+    // What another filter showed before the run began: older than what showed the run
+    mocks.status = q({ data: page({ running: false, reindex: null }), dataUpdatedAt: 500 });
+    again();
+    expect(screen.queryByText(/Finished indexing everything again/)).not.toBeInTheDocument();
+    // Newer, but a fresh read is still under way
+    mocks.status = q({ data: page({ running: false, reindex: null }), dataUpdatedAt: 2000, isFetching: true });
+    again();
+    expect(screen.queryByText(/Finished indexing everything again/)).not.toBeInTheDocument();
+    // Kept from the last request while the new one loads
+    mocks.status = q({ data: page({ running: false, reindex: null }), dataUpdatedAt: 2500, isPlaceholderData: true });
+    again();
+    expect(screen.queryByText(/Finished indexing everything again/)).not.toBeInTheDocument();
+    // A fresh answer that says it is over
+    mocks.status = q({ data: page({ running: false, reindex: null }), dataUpdatedAt: 3000 });
+    again();
+    expect(screen.getByText(/Finished indexing everything again: 10 of 40 done/)).toBeInTheDocument();
+  });
+
+  it("does not keep a run shown as going because a list never loaded", async () => {
+    mocks.start.mockResolvedValue(true);
+    const user = userEvent.setup();
+    const view = renderTab();
+    await user.click(screen.getByRole("button", { name: /^Index everything$/ }));
+    expect(await screen.findByText(/Still indexing/)).toBeInTheDocument();
+    mocks.status = q({ data: undefined, isError: true, error: new HttpError("u", 500, ""), dataUpdatedAt: 0 });
+    view.rerender(<MemoryRouter><IndexExistingTab /></MemoryRouter>);
+    expect(screen.queryByText(/Still indexing/)).not.toBeInTheDocument();
+  });
+
+  it("does not say it ended while the run is still going, even if the progress is missing from one read", () => {
+    mocks.status = q({ data: reindexing() });
+    const view = renderTab();
+    mocks.status = q({ data: page({ running: true, reindex: null }) });
+    view.rerender(<MemoryRouter><IndexExistingTab /></MemoryRouter>);
+    expect(screen.queryByText(/Finished indexing everything again/)).not.toBeInTheDocument();
   });
 });
