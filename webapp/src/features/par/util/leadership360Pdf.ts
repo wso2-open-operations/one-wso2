@@ -197,19 +197,34 @@ export function downloadLeadership360Pdf(report: Leadership360Report, filename: 
     doc.text("No written comments.", margin, y);
     y += 16;
   }
+  // A comment longer than the room left goes on in further boxes on the next pages, its writer under the last part.
+  const bottom = height - margin - 24;
   for (const c of report.comments) {
-    const lines = doc.setFont("helvetica", "normal").setFontSize(10).splitTextToSize(c.text, content - 28) as string[];
-    const boxHeight = lines.length * 13 + 34;
-    room(boxHeight + 10);
-    doc.setFillColor(...PANEL);
-    doc.roundedRect(margin, y, content, boxHeight, 6, 6, "F");
-    doc.setFillColor(...ORANGE);
-    doc.rect(margin, y, 3, boxHeight, "F");
-    doc.setTextColor(...INK);
-    doc.text(lines, margin + 14, y + 18);
-    doc.setFontSize(9).setTextColor(...MUTED);
-    doc.text(`— ${c.by}`, margin + 14, y + boxHeight - 10);
-    y += boxHeight + 10;
+    let lines = doc.setFont("helvetica", "normal").setFontSize(10).splitTextToSize(c.text, content - 28) as string[];
+    while (lines.length > 0) {
+      const fit = Math.floor((bottom - y - 34) / 13);
+      // At least a few lines together, unless that's all there is.
+      if (fit < Math.min(lines.length, 3)) {
+        doc.addPage();
+        y = margin;
+        continue;
+      }
+      const part = lines.slice(0, fit);
+      lines = lines.slice(fit);
+      const last = lines.length === 0;
+      const boxHeight = part.length * 13 + (last ? 34 : 20);
+      doc.setFillColor(...PANEL);
+      doc.roundedRect(margin, y, content, boxHeight, 6, 6, "F");
+      doc.setFillColor(...ORANGE);
+      doc.rect(margin, y, 3, boxHeight, "F");
+      doc.setFont("helvetica", "normal").setFontSize(10).setTextColor(...INK);
+      doc.text(part, margin + 14, y + 18);
+      if (last) {
+        doc.setFontSize(9).setTextColor(...MUTED);
+        doc.text(`— ${c.by}`, margin + 14, y + boxHeight - 10);
+      }
+      y += boxHeight + (last ? 10 : 6);
+    }
   }
 
   // Footer on every page.

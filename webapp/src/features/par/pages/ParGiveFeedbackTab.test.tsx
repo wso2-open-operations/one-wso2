@@ -108,6 +108,8 @@ let requests: Par360ReviewRequest[];
 // After the open cycle's 360° deadline (held): the requests and your Leadership 360° feedback in that cycle.
 let cycleRequests: Par360ReviewRequest[];
 let cycleMine: Leadership360MyFeedback;
+// A test's own lookup of the cycle survey's form (a failed one).
+let pastSurveyLookup: object | undefined;
 let participants: ParParticipant[];
 let participantsError: Error | null = null;
 const offerMutate = vi.fn();
@@ -175,7 +177,7 @@ vi.mock("../api/useLeadership360", () => ({
   useLeadership360Surveys: () => query(surveys),
   useMyLeadership360Feedback: (surveyId?: number) =>
     mineLookup ?? query(parts.held && surveyId !== undefined && surveyId !== 0 ? cycleMine : mine),
-  useLeadership360SurveyWithTemplate: () => query(survey),
+  useLeadership360SurveyWithTemplate: () => pastSurveyLookup ?? query(survey),
   cycleSurvey: (list: Leadership360Survey[] | undefined, parCycleId: number | undefined) =>
     (list ?? []).find((s) => s.parCycleId === parCycleId),
   useLeadership360Leaders: () => leaders,
@@ -252,6 +254,7 @@ beforeEach(() => {
   requests = [];
   cycleRequests = [];
   cycleMine = noFeedback();
+  pastSurveyLookup = undefined;
   offerMutate.mockReset();
   offerPending = false;
   discardMutate.mockReset();
@@ -551,6 +554,16 @@ describe("Provide Feedback after the cycle's 360° deadline, until it closes", (
     // Leadership 360° feedback you gave in the cycle opens with its answers.
     await user.click(screen.getByRole("button", { name: "View" }));
     expect(screen.getByText('Leadership form for Elena (viewing {"q1":4} from 2026-12-20)')).toBeInTheDocument();
+  });
+
+  it("says when the cycle survey's form couldn't be loaded, with Retry, rather than offering a View that can't open", () => {
+    const refetch = vi.fn();
+    pastSurveyLookup = { ...query(undefined), isError: true, error: new Error("HTTP 500"), refetch };
+    show("?show=voluntary");
+    expect(screen.getByText(/Couldn't load the feedback you gave in this cycle/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
   });
 
   it("lists both under All, the next cycle's first", () => {

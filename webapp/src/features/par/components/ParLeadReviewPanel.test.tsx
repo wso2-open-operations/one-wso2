@@ -107,11 +107,13 @@ vi.mock("./ParLead360Evidence", () => ({ default: () => null, ParLead360Guidance
 vi.mock("./Leadership360ResultsCard", () => ({ default: () => null }));
 // A leader's Leadership 360° results, for the PAR details PDF.
 const l360Summary = { responseCount: 3, available: true };
+// A test's own lookup of the leader's results (a failed one).
+let l360SummaryLookup: object | undefined;
 vi.mock("../api/useLeadership360", () => ({
   cycleSurvey: () => ({ surveyId: 9 }),
   useLeadership360Surveys: () => ({ isSuccess: true, data: [] }),
   useLeadership360SurveyWithTemplate: () => ({ isSuccess: true, data: { template: { definition: { sections: [] } } } }),
-  useLeadership360Summary: () => ({ isSuccess: true, data: l360Summary }),
+  useLeadership360Summary: () => l360SummaryLookup ?? { isSuccess: true, data: l360Summary },
 }));
 const downloadParPdf = vi.fn();
 const downloadParReviewPdf = vi.fn();
@@ -1118,6 +1120,18 @@ describe("ParLeadReviewPanel: Download PAR details", () => {
     downloadParPdf.mockReset();
     downloadParReviewPdf.mockReset();
     selfReviewLookup = { data: null, isSuccess: true };
+    l360SummaryLookup = undefined;
+  });
+
+  it("tries a failed lookup again when clicked, rather than waiting as if still loading", () => {
+    const refetch = vi.fn();
+    l360SummaryLookup = { isSuccess: false, isError: true, data: undefined, refetch };
+    show({ parIsLeadershipEmployee: true });
+    const icon = screen.getByRole("button", { name: "download" });
+    expect(icon).toBeEnabled();
+    download();
+    expect(refetch).toHaveBeenCalled();
+    expect(downloadParReviewPdf).not.toHaveBeenCalled();
   });
 
   it("in a PAR 2.0 cycle has the PAR 360° responses, and the admin comment only for PAR admins", () => {

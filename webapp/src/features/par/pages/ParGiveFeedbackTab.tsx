@@ -198,10 +198,16 @@ export default function ParGiveFeedbackTab() {
         : { kind: "PAR", email: item.email, name: item.name ?? item.email },
     );
   const pastLoading =
-    Boolean(pastCycle) && (pastRequests.isLoading || surveys.isLoading || (pastSurveyId !== undefined && pastMine.isLoading));
+    Boolean(pastCycle) &&
+    (pastRequests.isLoading ||
+      surveys.isLoading ||
+      (pastSurveyId !== undefined && (pastMine.isLoading || pastSurvey.isLoading)));
   const loading = requests.isLoading || survey.isLoading || leaders.isLoading || mine.isLoading || pastLoading;
-  // Without the cycle's requests, its survey or your feedback in it, its rows would be missing or read as closed.
-  const pastFailed = pastCycle ? [pastRequests, surveys, pastMine].find((q) => q.isError && !q.data) : undefined;
+  // Without the cycle's requests, its survey or your feedback in it, its rows would be missing or read as closed; without
+  // the survey's form, View would have nothing to open.
+  const pastFailed = pastCycle
+    ? [pastRequests, surveys, pastMine, pastSurvey].find((q) => q.isError && !q.data)
+    : undefined;
   // Without the leadership team, a request for Leadership 360° feedback would open the PAR form.
   const leadersFailed = leaders.isError && !leaders.data;
   // Without the open survey, a Leadership 360° request would read as closed, and without your own feedback a saved

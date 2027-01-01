@@ -276,6 +276,12 @@ export default function ParLeadReviewPanel({
         ? pdfSurveys.isSuccess && (pdfSurveyId === undefined || (pdfSurvey.isSuccess && pdfSummary.isSuccess))
         : pdfResponses.isSuccess)
     : reviews.isSuccess;
+  // A lookup the PDF needs that failed after its retries: the icon says so and tries it again when clicked, rather
+  // than reading as still loading.
+  const pdfLookups = showsPar2
+    ? [selfReview, ...(leaderPar ? [pdfSurveys, ...(pdfSurveyId === undefined ? [] : [pdfSurvey, pdfSummary])] : [pdfResponses])]
+    : [reviews];
+  const pdfFailed = pdfLookups.filter((q) => q.isError && q.data === undefined);
   const saveSummary = useSaveLead360Summary(cycle.parCycleId, employeeEmail);
   const savedLead360Summary = decodeParComment(parRatingData?.parLead360Summary);
   const summaryToSave = isEmptyHtml(lead360Summary) ? "" : lead360Summary;
@@ -616,18 +622,24 @@ export default function ParLeadReviewPanel({
           )}
           <Tooltip
             title={
-              pdfReady
-                ? "Download PAR details"
-                : showsPar2
-                  ? "The PAR details are still loading"
-                  : "360° reviews are still loading"
+              pdfFailed.length > 0
+                ? "Couldn't load the PAR details. Click to try again."
+                : pdfReady
+                  ? "Download PAR details"
+                  : showsPar2
+                    ? "The PAR details are still loading"
+                    : "360° reviews are still loading"
             }
           >
             <span>
               <IconButton
                 aria-label="download"
-                disabled={!pdfReady}
+                disabled={!pdfReady && pdfFailed.length === 0}
                 onClick={() => {
+                  if (pdfFailed.length > 0) {
+                    pdfFailed.forEach((q) => void q.refetch());
+                    return;
+                  }
                   if (!showsPar2) {
                     downloadParPdf(
                       parRatingData,

@@ -22,11 +22,13 @@ const query = <T,>(data: T) => ({ data, isLoading: false, isError: false, refetc
 
 let surveys: Leadership360Survey[] = [];
 let results: Leadership360ResultsEntry[] = [];
+// A test's own survey-list lookup (a failed one).
+let surveysLookup: object | undefined;
 const asked: { surveyId: number | undefined; view: string }[] = [];
 
 vi.mock("../api/useLeadership360", async (importOriginal) => ({
   cycleSurvey: (await importOriginal<typeof import("../api/useLeadership360")>()).cycleSurvey,
-  useLeadership360Surveys: () => query(surveys),
+  useLeadership360Surveys: () => surveysLookup ?? query(surveys),
   useLeadership360Results: (surveyId: number | undefined, view: string) => {
     asked.push({ surveyId, view });
     return query(results);
@@ -55,9 +57,20 @@ beforeEach(() => {
   surveys = [survey(5, "OPEN", 9), survey(2, "CLOSED")];
   results = [];
   asked.length = 0;
+  surveysLookup = undefined;
 });
 
 describe("Leadership360ResultsCard", () => {
+  it("says when the surveys couldn't be loaded, with Retry, rather than that there are no results", () => {
+    const refetch = vi.fn();
+    surveysLookup = { ...query(undefined), isError: true, error: new Error("HTTP 500"), refetch };
+    render(<Leadership360ResultsCard view="ALL" leaderEmail="ada@example.com" parCycleId={9} fallback={<div>No results</div>} />);
+    expect(screen.getByText(/Couldn't load the Leadership 360° results/)).toBeInTheDocument();
+    expect(screen.queryByText("No results")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(refetch).toHaveBeenCalled();
+  });
+
   it("shows the cycle's survey's results in place, live, asking only for your own", () => {
     results = [{ leader: ada, responseCount: 4, available: true }];
     render(<Leadership360ResultsCard view="SELF" parCycleId={9} />);

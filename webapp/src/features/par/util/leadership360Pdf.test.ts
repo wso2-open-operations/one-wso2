@@ -17,8 +17,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { FormDefinition, Leadership360Summary } from "../api/leadership360Types";
 
-// Every text the PDF writes, the pages it adds and the file it saves.
+// Every text the PDF writes (and where), the boxes it draws, the pages it adds and the file it saves.
 const written: string[] = [];
+const placed: { text: string; y: number; page: number }[] = [];
+const boxes: { y: number; h: number; page: number }[] = [];
 let pagesAdded = 0;
 let saved = "";
 vi.mock("jspdf", () => ({
@@ -30,10 +32,16 @@ vi.mock("jspdf", () => ({
     setFillColor() { return this; }
     setDrawColor() { return this; }
     rect() { return this; }
-    roundedRect() { return this; }
+    roundedRect(_x: number, y: number, _w: number, h: number) { boxes.push({ y, h, page: this.page }); return this; }
     line() { return this; }
-    text(t: string | string[]) { written.push(...(Array.isArray(t) ? t : [t])); return this; }
-    splitTextToSize(t: string) { return [t]; }
+    text(t: string | string[], _x: number, y: number) {
+      const lines = Array.isArray(t) ? t : [t];
+      written.push(...lines);
+      lines.forEach((text, i) => placed.push({ text, y: y + i * 13, page: this.page }));
+      return this;
+    }
+    // One line per line of text, as a narrow page would wrap it.
+    splitTextToSize(t: string) { return t.split("\n"); }
     addPage() { pagesAdded++; this.page++; return this; }
     getNumberOfPages() { return this.page; }
     setPage() { return this; }
@@ -144,6 +152,26 @@ describe("downloadLeadership360Pdf", () => {
     downloadLeadership360Pdf(leadership360Report(many, definition, { name: "Ada" }), "a.pdf");
     expect(pagesAdded).toBeGreaterThan(0);
     expect(written).toContain("Comment 40");
+  });
+
+  it("carries a comment longer than a page on to the next, keeping every line and its writer on the page", () => {
+    written.length = 0;
+    placed.length = 0;
+    boxes.length = 0;
+    const long = Array.from({ length: 100 }, (_, i) => `Line ${i + 1}`).join("\n");
+    downloadLeadership360Pdf(
+      leadership360Report({ ...summary, namedComments: [], comments: [long] }, definition, { name: "Ada" }),
+      "a.pdf",
+    );
+    const pageBottom = 841.89 - 48 - 24;
+    for (const box of boxes) expect(box.y + box.h).toBeLessThanOrEqual(pageBottom);
+    const lines = placed.filter((p) => p.text.startsWith("Line "));
+    expect(lines.map((p) => p.text)).toEqual(Array.from({ length: 100 }, (_, i) => `Line ${i + 1}`));
+    for (const line of lines) expect(line.y).toBeLessThan(pageBottom);
+    const by = placed.find((p) => p.text === "— Anonymous")!;
+    expect(by.y).toBeLessThan(pageBottom);
+    expect(by.page).toBe(lines.at(-1)!.page);
+    expect(lines.at(-1)!.page).toBeGreaterThan(lines[0].page);
   });
 
   it("names the file after the leader and the survey, without characters a file name can't hold", () => {

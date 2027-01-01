@@ -275,7 +275,11 @@ describe("downloadParReviewPdf (a lead's or PAR admin's PAR details in a PAR 2.0
           index: 3.67,
           teamIndex: 3.4,
           questionAverages: [{ questionId: "ownership", average: 3.67, ratingCount: 3 }],
-          responses: [{ reviewerEmail: "r@x.com", reviewerName: "Ravi", answers: { ownership: 4, feedback: "Owns releases." } }],
+          responses: [
+            { reviewerEmail: "r@x.com", reviewerName: "Ravi", answers: { ownership: 4, feedback: "Owns releases." } },
+            // Plain text that looks like HTML stays as typed.
+            { reviewerEmail: "s@x.com", reviewerName: "Sam", answers: { ownership: 3, feedback: "<b>Fixed</b> parser bug" } },
+          ],
         },
       },
     });
@@ -284,6 +288,7 @@ describe("downloadParReviewPdf (a lead's or PAR admin's PAR details in a PAR 2.0
       "3.67", "Team average", "3.40", "Ravi", "Ownership: 4\\nWritten feedback: Owns releases."]) {
       expect(text).toContain(expected);
     }
+    expect(text).toContain("Written feedback: <b>Fixed</b> parser bug");
     // No PAR 1.0 leftovers: a raw "not assigned" or a dash for a rating.
     expect(text).not.toContain("NOT_ASSIGNED");
     expect(text).not.toContain("Top 5%/20% Rating");

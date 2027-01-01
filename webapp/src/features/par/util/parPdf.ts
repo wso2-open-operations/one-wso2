@@ -222,7 +222,8 @@ function leadership360SummaryRows({ definition, summary }: Leadership360PdfSecti
 }
 
 // One response's answers, every one in the form's order: a rating as its number, a choice by its label (from its
-// own question), written feedback as text.
+// own question), written feedback as it was typed. 360° forms take plain text, so it's never read as HTML: "<b>x</b>"
+// stays exactly that, as on screen.
 function answersText(questions: FormQuestion[], answers: FormAnswers): string {
   return questions
     .filter((q) => {
@@ -231,12 +232,7 @@ function answersText(questions: FormQuestion[], answers: FormAnswers): string {
     })
     .map((q) => {
       const a = String(answers[q.id]);
-      const value =
-        q.type === "CHOICE"
-          ? (q.options?.find((o) => o.value === a)?.label ?? a)
-          : q.type === "TEXT"
-            ? htmlToPdfText(answerViewHtml(a))
-            : a;
+      const value = q.type === "CHOICE" ? (q.options?.find((o) => o.value === a)?.label ?? a) : a;
       return `${q.text}: ${value}`;
     })
     .join("\n");
