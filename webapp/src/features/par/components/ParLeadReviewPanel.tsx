@@ -62,9 +62,9 @@ import { useLeadRatingUpdate } from "../api/useLeadRatingUpdate";
 import { useParEmployeeReviews } from "../api/useLeadHistory";
 import { useGoogleDrivePicker } from "../hooks/useGoogleDrivePicker";
 import { decodeParComment, encodeParComment, isEmptyHtml, paragraphsToHtml } from "../util/parComment";
-import { deadlinePassedEverywhereAt, isDeadlinePassed } from "../util/parDeadline";
+import { deadlinePassedEverywhereAt, hasEndedEverywhere, isDeadlinePassed } from "../util/parDeadline";
 import { formatShortDate, formatShortDateTime } from "../util/parDate";
-import { downloadParPdf } from "../util/parPdf";
+import { downloadParPdf, downloadParReviewPdf } from "../util/parPdf";
 import { isOpenableUrl, parseSavedUrls, type DriveFile } from "../util/parDriveFile";
 import { isEvidenceMissing, missedDeadlineRatingFor, ratingOptions, ratingRulesFor } from "../util/parLeadership";
 import { employeeDeadlineFor, needsNoEvidence, shareOpensAfter } from "../util/parDepartments";
@@ -74,6 +74,12 @@ import { ParAutoAssignedChip } from "./ParChips";
 import ParDriveFileChip from "./ParDriveFileChip";
 import ParEmptyState from "./ParEmptyState";
 import Leadership360ResultsCard from "./Leadership360ResultsCard";
+import {
+  cycleSurvey,
+  useLeadership360Summary,
+  useLeadership360Surveys,
+  useLeadership360SurveyWithTemplate,
+} from "../api/useLeadership360";
 import ParSelfReviewView from "./ParSelfReviewView";
 import ParHistoryReviewSection from "./ParHistoryReviewSection";
 import type { ParCycle } from "../api/types";
@@ -252,6 +258,24 @@ export default function ParLeadReviewPanel({
 
   const summaryShown = showsPar2 && Boolean(parRatingData) && !parRatingData?.parIsLeadershipEmployee;
   const responses = useReviewResponses(cycle.parCycleId, employeeEmail, summaryShown && !readOnly);
+  // "Download PAR details" in a PAR 2.0 cycle has what the review shows, its 360° feedback included: the PAR
+  // 360° responses, or a leader's Leadership 360° results as this viewer reads them (in full only for PAR admins).
+  const leaderPar = showsPar2 && parRatingData?.parIsLeadershipEmployee === true;
+  const pdfResponses = useReviewResponses(cycle.parCycleId, employeeEmail, showsPar2 && Boolean(parRatingData) && !leaderPar);
+  const pdfSurveys = useLeadership360Surveys(leaderPar);
+  const pdfSurveyId = leaderPar ? cycleSurvey(pdfSurveys.data, cycle.parCycleId)?.surveyId : undefined;
+  const pdfSurvey = useLeadership360SurveyWithTemplate(pdfSurveyId);
+  const pdfSummary = useLeadership360Summary(
+    pdfSurveyId,
+    isAdminView ? "ALL" : "REPORTS",
+    leaderPar ? employeeEmail : undefined,
+  );
+  const pdfReady = showsPar2
+    ? selfReview.isSuccess &&
+      (leaderPar
+        ? pdfSurveys.isSuccess && (pdfSurveyId === undefined || (pdfSurvey.isSuccess && pdfSummary.isSuccess))
+        : pdfResponses.isSuccess)
+    : reviews.isSuccess;
   const saveSummary = useSaveLead360Summary(cycle.parCycleId, employeeEmail);
   const savedLead360Summary = decodeParComment(parRatingData?.parLead360Summary);
   const summaryToSave = isEmptyHtml(lead360Summary) ? "" : lead360Summary;
@@ -590,20 +614,54 @@ export default function ParLeadReviewPanel({
               </IconButton>
             </Tooltip>
           )}
-          <Tooltip title={reviews.isSuccess ? "Download PAR details" : "360° reviews are still loading"}>
+          <Tooltip
+            title={
+              pdfReady
+                ? "Download PAR details"
+                : showsPar2
+                  ? "The PAR details are still loading"
+                  : "360° reviews are still loading"
+            }
+          >
             <span>
               <IconButton
                 aria-label="download"
-                disabled={!reviews.isSuccess}
-                onClick={() =>
-                  downloadParPdf(
-                    parRatingData,
-                    employeeComment,
-                    savedLeadComment,
-                    reviews.data,
-                    isAdminView ? savedAdminComment : undefined,
-                  )
-                }
+                disabled={!pdfReady}
+                onClick={() => {
+                  if (!showsPar2) {
+                    downloadParPdf(
+                      parRatingData,
+                      employeeComment,
+                      savedLeadComment,
+                      reviews.data,
+                      isAdminView ? savedAdminComment : undefined,
+                    );
+                    return;
+                  }
+                  const selfReviewShared = selfReview.data && Object.keys(selfReview.data.answers).length > 0;
+                  downloadParReviewPdf({
+                    rating: parRatingData,
+                    leadComment: savedLeadComment,
+                    adminComment: isAdminView ? savedAdminComment : undefined,
+                    selfReview: selfReviewShared
+                      ? { definition: selfReview.data!.template.definition, answers: selfReview.data!.answers }
+                      : null,
+                    review360: leaderPar
+                      ? {
+                          kind: "LEADERSHIP",
+                          full: isAdminView,
+                          results:
+                            pdfSurvey.data && pdfSummary.data
+                              ? { definition: pdfSurvey.data.template.definition, summary: pdfSummary.data }
+                              : undefined,
+                        }
+                      : {
+                          kind: "PAR",
+                          responses: pdfResponses.data!,
+                          deadlinePassedEverywhere: hasEndedEverywhere(cycle.parThreeSixtyRatingDeadline),
+                        },
+                  });
+                }}
               >
                 <FileDownIcon size={18} />
               </IconButton>

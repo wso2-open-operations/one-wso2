@@ -42,14 +42,16 @@ vi.mock("../api/useLeadRatingUpdate", () => ({
 vi.mock("../api/useLeadHistory", () => ({ useParEmployeeReviews: () => ({ isSuccess: true, data: [] }) }));
 let textMaxLimit = 10000;
 vi.mock("../api/useParTextMaxLength", () => ({ useParTextMaxLength: () => textMaxLimit }));
-let selfReviewLookup: { data?: null; isError?: boolean; error?: Error; refetch?: () => void } = { data: null };
+let selfReviewLookup: { data?: null; isSuccess?: boolean; isError?: boolean; error?: Error; refetch?: () => void } = {
+  data: null,
+};
 vi.mock("../api/useSelfReview", () => ({ useSelfReview: () => selfReviewLookup }));
 vi.mock("../api/useReview360", () => ({
   useParShowsPar2: () => ({ showsPar2: true }),
   useReviewResponses: () =>
     responsesFail
       ? { data: undefined, isError: true, error: new Error("Unavailable"), isFetching: false, refetch: retryResponses }
-      : { data: { responseCount } },
+      : { data: { responseCount }, isSuccess: true },
 }));
 vi.mock("../api/useLead360Summary", () => ({
   useLead360SummarySuggestion: (_cycle: number, _email: string, _count: number, enabled: boolean) => {
@@ -103,6 +105,20 @@ vi.mock("./ParRichTextField", () => ({
 }));
 vi.mock("./ParLead360Evidence", () => ({ default: () => null, ParLead360Guidance: () => null }));
 vi.mock("./Leadership360ResultsCard", () => ({ default: () => null }));
+// A leader's Leadership 360° results, for the PAR details PDF.
+const l360Summary = { responseCount: 3, available: true };
+vi.mock("../api/useLeadership360", () => ({
+  cycleSurvey: () => ({ surveyId: 9 }),
+  useLeadership360Surveys: () => ({ isSuccess: true, data: [] }),
+  useLeadership360SurveyWithTemplate: () => ({ isSuccess: true, data: { template: { definition: { sections: [] } } } }),
+  useLeadership360Summary: () => ({ isSuccess: true, data: l360Summary }),
+}));
+const downloadParPdf = vi.fn();
+const downloadParReviewPdf = vi.fn();
+vi.mock("../util/parPdf", () => ({
+  downloadParPdf: (...args: unknown[]) => downloadParPdf(...args),
+  downloadParReviewPdf: (...args: unknown[]) => downloadParReviewPdf(...args),
+}));
 
 const { default: ParLeadReviewPanel } = await import("./ParLeadReviewPanel");
 
@@ -1093,5 +1109,43 @@ describe("ParLeadReviewPanel: text limits", () => {
     expect(screen.getByRole("button", { name: "Save comment" })).toBeDisabled();
     fireEvent.change(adminField, { target: { value: "<p>Checked with the lead.</p>" } });
     expect(screen.getByRole("button", { name: "Save comment" })).toBeEnabled();
+  });
+});
+
+describe("ParLeadReviewPanel: Download PAR details", () => {
+  const download = () => fireEvent.click(screen.getByRole("button", { name: "download" }));
+  beforeEach(() => {
+    downloadParPdf.mockReset();
+    downloadParReviewPdf.mockReset();
+    selfReviewLookup = { data: null, isSuccess: true };
+  });
+
+  it("in a PAR 2.0 cycle has the PAR 360° responses, and the admin comment only for PAR admins", () => {
+    show({ parAdminComment: encodeParComment("<p>Checked.</p>") });
+    download();
+    expect(downloadParPdf).not.toHaveBeenCalled();
+    expect(downloadParReviewPdf).toHaveBeenLastCalledWith(
+      expect.objectContaining({ adminComment: undefined, review360: expect.objectContaining({ kind: "PAR" }) }),
+    );
+    cleanup();
+    render(<ParLeadReviewPanel cycle={cycle} employeeEmail="alex@example.com" isAdminView />);
+    download();
+    expect(downloadParReviewPdf).toHaveBeenLastCalledWith(expect.objectContaining({ adminComment: "<p>Checked.</p>" }));
+  });
+
+  it("for a leader, has their Leadership 360°: in full only for PAR admins", () => {
+    show({ parIsLeadershipEmployee: true });
+    download();
+    expect(downloadParReviewPdf).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        review360: expect.objectContaining({ kind: "LEADERSHIP", full: false, results: expect.objectContaining({ summary: l360Summary }) }),
+      }),
+    );
+    cleanup();
+    render(<ParLeadReviewPanel cycle={cycle} employeeEmail="alex@example.com" isAdminView />);
+    download();
+    expect(downloadParReviewPdf).toHaveBeenLastCalledWith(
+      expect.objectContaining({ review360: expect.objectContaining({ kind: "LEADERSHIP", full: true }) }),
+    );
   });
 });
