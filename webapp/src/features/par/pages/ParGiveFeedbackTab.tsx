@@ -41,10 +41,12 @@ import { useReviewers, useReviewRequests, useSubmitReview } from "../api/usePar3
 import { useDiscardReviewForm } from "../api/useReview360";
 import { useParFeedbackParts } from "../api/useParFeedbackParts";
 import {
+  cycleSurvey,
   useCurrentLeadership360Survey,
   useDiscardLeadership360Draft,
   useLeadership360Leaders,
   useLeadership360Surveys,
+  useLeadership360SurveyWithTemplate,
   useMyLeadership360Feedback,
 } from "../api/useLeadership360";
 import type { Leadership360Leader } from "../api/leadership360Types";
@@ -98,6 +100,13 @@ export default function ParGiveFeedbackTab() {
   const openSurvey = survey.data ?? undefined;
   const surveyId = openSurvey?.survey.surveyId;
   const mine = useMyLeadership360Feedback(surveyId);
+  // After the open cycle's 360° deadline, new feedback is held for the next cycle, but the cycle's own list stays,
+  // read-only, until the cycle closes: what you were asked for and gave in it, with View for what you submitted.
+  const pastCycle = held ? parts.cycle : undefined;
+  const pastRequests = useReviewRequests(pastCycle?.parCycleId, workEmail);
+  const pastSurveyId = cycleSurvey(surveys.data, pastCycle?.parCycleId)?.surveyId;
+  const pastSurvey = useLeadership360SurveyWithTemplate(pastSurveyId);
+  const pastMine = useMyLeadership360Feedback(pastSurveyId);
   const leaders = useLeadership360Leaders();
   const thumbnailOf = useEmployeeThumbnails();
   const decline = useSubmitReview(cycle?.parCycleId);
@@ -106,13 +115,16 @@ export default function ParGiveFeedbackTab() {
   const { showSuccess, showError } = useNotifications();
   const [giving, setGiving] = useState<FeedbackStart | null>(null);
   const [viewing, setViewing] = useState<GiveFeedbackItem | null>(null);
+  const [viewingPast, setViewingPast] = useState<GiveFeedbackItem | null>(null);
   const [declining, setDeclining] = useState<GiveFeedbackItem | null>(null);
   const [discarding, setDiscarding] = useState<GiveFeedbackItem | null>(null);
-  // Which rows to show, kept in the URL so a reload or a link keeps it; Requested unless said otherwise.
-  // While feedback is held for the next cycle nobody can ask: all of it is voluntary, with no filter.
+  // Which rows to show, kept in the URL so a reload or a link keeps it; Requested unless said otherwise. The filter
+  // stays while the cycle is open, its 360° deadline passed or not. Between cycles nobody can ask: all of it is
+  // voluntary, with no filter.
   const [params, setParams] = useSearchParams();
   const showParam = params.get("show");
-  const show: Show = held ? "voluntary" : (FILTERS.find((f) => f === showParam) ?? "requested");
+  const filtered = !held || Boolean(pastCycle);
+  const show: Show = filtered ? (FILTERS.find((f) => f === showParam) ?? "requested") : "voluntary";
 
   const employee = profile.data?.employee;
   const workedWith = useMemo(
@@ -148,36 +160,48 @@ export default function ParGiveFeedbackTab() {
   const deadlinePassed = isDeadlinePassed(cycle.parThreeSixtyRatingDeadline);
   // Anonymous drafts live in this browser only (read again on every render, so a closed form shows up).
   const localDrafts = surveyId !== undefined ? localDraftLeaders(workEmail, surveyId) : [];
+  const leaderEmails = new Set(leaderByEmail.keys());
+  const leaderNames = new Map([...leaderByEmail].map(([email, l]) => [email, l.employeeName]));
   const items = giveFeedbackItems({
     requests: requests.data ?? [],
-    leaderEmails: new Set(leaderByEmail.keys()),
-    leaderNames: new Map([...leaderByEmail].map(([email, l]) => [email, l.employeeName])),
+    leaderEmails,
+    leaderNames,
     mine: mine.data,
     localDraftLeaders: localDrafts,
     parDeadlinePassed: deadlinePassed,
     surveyOpen: Boolean(openSurvey),
   });
-  const voluntary = items.filter(isVoluntary);
-  const requested = items.filter((item) => !isVoluntary(item));
-  const shown = show === "voluntary" ? voluntary : show === "requested" ? requested : items;
-  const waiting = shown.filter(isWaiting);
+  // The cycle's own rows after its deadline can only be submitted (with View), declined or closed.
+  const pastItems = pastCycle
+    ? giveFeedbackItems({
+        requests: pastRequests.data ?? [],
+        leaderEmails,
+        leaderNames,
+        mine: pastMine.data,
+        parDeadlinePassed: true,
+        surveyOpen: false,
+      })
+    : [];
+  const rows = [...items.map((item) => ({ item, past: false })), ...pastItems.map((item) => ({ item, past: true }))];
+  const shown = rows.filter(({ item }) =>
+    show === "voluntary" ? isVoluntary(item) : show === "requested" ? !isVoluntary(item) : true,
+  );
+  const waiting = shown.filter(({ item }) => isWaiting(item));
   // Anonymous feedback is given once per leader per cycle.
   const anonymousGiven = (leaderEmail: string) =>
     (mine.data?.anonymous ?? []).some((g) => g.leaderEmail.toLowerCase() === leaderEmail.toLowerCase());
-  const leaderOf = (item: GiveFeedbackItem): Leadership360Leader =>
-    leaderByEmail.get(item.email.toLowerCase()) ?? {
-      workEmail: item.email,
-      employeeName: item.name ?? item.email,
-      jobRole: null,
-      employeeThumbnail: null,
-    };
+  const leaderOf = (item: GiveFeedbackItem) => leaderFor(leaderByEmail, item);
   const open = (item: GiveFeedbackItem) =>
     setGiving(
       item.kind === "LEADERSHIP"
         ? { kind: "LEADERSHIP", leader: leaderOf(item) }
         : { kind: "PAR", email: item.email, name: item.name ?? item.email },
     );
-  const loading = requests.isLoading || survey.isLoading || leaders.isLoading || mine.isLoading;
+  const pastLoading =
+    Boolean(pastCycle) && (pastRequests.isLoading || surveys.isLoading || (pastSurveyId !== undefined && pastMine.isLoading));
+  const loading = requests.isLoading || survey.isLoading || leaders.isLoading || mine.isLoading || pastLoading;
+  // Without the cycle's requests, its survey or your feedback in it, its rows would be missing or read as closed.
+  const pastFailed = pastCycle ? [pastRequests, surveys, pastMine].find((q) => q.isError && !q.data) : undefined;
   // Without the leadership team, a request for Leadership 360° feedback would open the PAR form.
   const leadersFailed = leaders.isError && !leaders.data;
   // Without the open survey, a Leadership 360° request would read as closed, and without your own feedback a saved
@@ -189,12 +213,12 @@ export default function ParGiveFeedbackTab() {
     <Stack spacing={2} sx={{ pt: 0.5 }}>
       {/* Between cycles there's no filter, and Voluntary's description stands in for the tab's: voluntary
           feedback is all the tab offers then. */}
-      {!held && (
+      {filtered && (
         <Typography variant="body2" color="text.secondary">
           Share your feedback to help your colleagues recognise their strengths and find opportunities to grow.
         </Typography>
       )}
-      {!held && (
+      {filtered && (
         <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
           <ToggleButtonGroup
             exclusive
@@ -251,10 +275,14 @@ export default function ParGiveFeedbackTab() {
         <ErrorNotice error={mine.error} onRetry={() => mine.refetch()} retrying={mine.isFetching}>
           Couldn't load your Leadership 360° feedback.
         </ErrorNotice>
+      ) : pastFailed ? (
+        <ErrorNotice error={pastFailed.error} onRetry={() => pastFailed.refetch()} retrying={pastFailed.isFetching}>
+          Couldn't load the feedback you gave in this cycle.
+        </ErrorNotice>
       ) : (
         <Card variant="outlined" sx={{ p: 2 }}>
           {shown.length === 0 ? (
-            <ParEmptyState text={held ? "You haven't given any feedback yet" : EMPTY[show]} />
+            <ParEmptyState text={filtered ? EMPTY[show] : "You haven't given any feedback yet"} />
           ) : (
             <>
               {/* The due date only while a cycle is taking feedback. */}
@@ -264,9 +292,9 @@ export default function ParGiveFeedbackTab() {
                 </Box>
               )}
               <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
-                {shown.map((item, i) => (
+                {shown.map(({ item, past }, i) => (
                   <PersonRow
-                    key={`${item.kind}-${item.email}-${i}`}
+                    key={`${past ? "past" : "now"}-${item.kind}-${item.email}-${i}`}
                     name={item.name}
                     email={item.email}
                     note={feedbackSource(item)}
@@ -275,13 +303,23 @@ export default function ParGiveFeedbackTab() {
                       thumbnailOf(item.email) ?? leaderByEmail.get(item.email.toLowerCase())?.employeeThumbnail ?? undefined
                     }
                   >
-                    <ItemActions
-                      item={item}
-                      onOpen={() => open(item)}
-                      onView={() => setViewing(item)}
-                      onDecline={() => setDeclining(item)}
-                      onDiscard={() => setDiscarding(item)}
-                    />
+                    {past ? (
+                      <ItemActions
+                        item={item}
+                        onOpen={nothing}
+                        onView={() => setViewingPast(item)}
+                        onDecline={nothing}
+                        onDiscard={nothing}
+                      />
+                    ) : (
+                      <ItemActions
+                        item={item}
+                        onOpen={() => open(item)}
+                        onView={() => setViewing(item)}
+                        onDecline={() => setDeclining(item)}
+                        onDiscard={() => setDiscarding(item)}
+                      />
+                    )}
                   </PersonRow>
                 ))}
               </Stack>
@@ -328,6 +366,28 @@ export default function ParGiveFeedbackTab() {
           )}
           anonymousGiven={anonymousGiven(giving.leader.workEmail)}
           onSubmitted={(leader) => showSuccess(`Your feedback on ${leader.employeeName} was submitted.`)}
+        />
+      )}
+
+      {viewingPast?.kind === "PAR" && pastCycle && (
+        <Par360FeedbackDialog
+          open
+          onClose={() => setViewingPast(null)}
+          parCycleId={pastCycle.parCycleId}
+          employeeEmail={viewingPast.email}
+          employeeName={viewingPast.name ?? viewingPast.email}
+          deadline={pastCycle.parThreeSixtyRatingDeadline}
+        />
+      )}
+      {viewingPast?.kind === "LEADERSHIP" && viewingPast.given?.anonymous === false && pastSurvey.data && (
+        <Leadership360FeedbackDialog
+          open
+          onClose={() => setViewingPast(null)}
+          survey={pastSurvey.data}
+          leader={leaderOf(viewingPast)}
+          workEmail={workEmail}
+          submitted={{ answers: viewingPast.given.answers ?? {}, on: viewingPast.given.on }}
+          onSubmitted={nothing}
         />
       )}
 
@@ -399,6 +459,20 @@ export default function ParGiveFeedbackTab() {
     </Stack>
   );
 }
+
+// A leader as the forms need them: from the leadership team, or from the row when they've left it.
+function leaderFor(leaderByEmail: Map<string, Leadership360Leader>, item: GiveFeedbackItem): Leadership360Leader {
+  return (
+    leaderByEmail.get(item.email.toLowerCase()) ?? {
+      workEmail: item.email,
+      employeeName: item.name ?? item.email,
+      jobRole: null,
+      employeeThumbnail: null,
+    }
+  );
+}
+
+const nothing = () => {};
 
 // What discarding deletes: PAR feedback you offered (the lead stops seeing it too), or a Leadership 360°
 // draft, which was only ever yours; a leader's request to you stays.
