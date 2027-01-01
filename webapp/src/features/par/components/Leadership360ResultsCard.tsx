@@ -118,7 +118,13 @@ export default function Leadership360ResultsCard({
       </Typography>
       {entry.available ? (
         <Box sx={{ mt: 1 }}>
-          <Leadership360Results surveyId={survey.surveyId} view={view} leaderEmail={entry.leader.workEmail} />
+          <Leadership360Results
+            surveyId={survey.surveyId}
+            view={view}
+            leaderEmail={entry.leader.workEmail}
+            leaderName={entry.leader.employeeName}
+            leaderJobRole={entry.leader.jobRole}
+          />
         </Box>
       ) : (
         <Typography variant="body2" color="text.secondary">
