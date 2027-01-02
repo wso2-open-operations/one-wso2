@@ -38,7 +38,8 @@ export type Capability =
   // People App roles narrower than admin:
   | "employeeView" // reads any employee's record and the employee reports
   | "resignation" // the same reading, plus recording resignations
-  | "qrExport"; // the QR codes report
+  | "qrExport" // the QR codes report
+  | "recruitment"; // the New Joiners page, alongside admin
 
 // people-app privilege numbers (backend/modules/authorization/constants.bal).
 // One WSO2's /user-info proxies people-app, so these are the numbers we receive.
@@ -50,6 +51,7 @@ const PRIVILEGE = {
   EMPLOYEE_VIEW: 989,
   RESIGNATION: 985,
   QR_EXPORT: 983,
+  RECRUITMENT: 981,
 } as const;
 
 // Derive the caller's capability set from their /user-info privileges.
@@ -65,6 +67,7 @@ export function capabilitiesFromPrivileges(privileges: number[] | undefined): Se
   if (p.includes(PRIVILEGE.EMPLOYEE_VIEW)) caps.add("employeeView");
   if (p.includes(PRIVILEGE.RESIGNATION)) caps.add("resignation");
   if (p.includes(PRIVILEGE.QR_EXPORT)) caps.add("qrExport");
+  if (p.includes(PRIVILEGE.RECRUITMENT)) caps.add("recruitment");
   return caps;
 }
 
@@ -77,6 +80,7 @@ export const CAPABILITY_LABEL: Record<Capability, string> = {
   employeeView: "Employee View",
   resignation: "Resignation",
   qrExport: "QR Export",
+  recruitment: "Recruitment",
 };
 
 // ---- registry shape --------------------------------------------------------

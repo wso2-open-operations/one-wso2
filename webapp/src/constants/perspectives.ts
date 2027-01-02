@@ -405,7 +405,10 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
     requires: ["admin", "employeeView", "resignation"],
   },
   // Adding employees, as the People App does: one at a time through its
-  // wizard, or many from a CSV. Admin only, as the backend has it.
+  // wizard, or many from a CSV — and New Joiners, everyone who accepted an
+  // ATS offer, read from the ATS by the People App backend. Single and Bulk
+  // are admin only; New Joiners is also open to the recruitment team, as the
+  // backend has it.
   {
     id: "people-onboarding",
     label: "Onboarding",
@@ -423,6 +426,12 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
         label: "Bulk",
         path: "/people-ops/onboarding/bulk",
         requires: ["admin"],
+      },
+      {
+        id: "people-onboarding-new-joiners",
+        label: "New Joiners",
+        path: "/people-ops/onboarding/new-joiners",
+        requires: ["admin", "recruitment"],
       },
     ],
   },
@@ -448,7 +457,8 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
     ],
   },
   // A group, not a leaf: people-app's Master Data has three screens — Org
-  // Structure, Career Functions and Leadership Attributes.
+  // Structure, Career Functions and Leadership Attributes — and One WSO2 adds a
+  // fourth, Onboarding Emails.
   {
     id: "people-master-data",
     label: "Master Data",
@@ -471,6 +481,12 @@ export const PEOPLE_OPS_SECTIONS: PerspectiveSection[] = [
         id: "people-master-data-leadership-attributes",
         label: "Leadership Attributes",
         path: "/people-ops/master-data/leadership-attributes",
+        requires: ["admin"],
+      },
+      {
+        id: "people-master-data-onboarding-emails",
+        label: "Onboarding Emails",
+        path: "/people-ops/master-data/onboarding-emails",
         requires: ["admin"],
       },
     ],

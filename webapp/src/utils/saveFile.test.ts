@@ -51,6 +51,7 @@ describe("saving a file", () => {
     for (const type of [
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "text/csv;charset=utf-8",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       "image/jpeg",
       "image/png",
     ]) {
