@@ -145,7 +145,7 @@ on the rows loaded.
 
 ### Documents
 
-**Documents** opens a dialog titled "Documents", with the joiner's name and the template's recruiter (or "No recruiter") under it and a status chip. It reads `GET new-joiners/{cvId}/documents` fresh every time it opens.
+**Documents** opens a dialog titled "Documents", with the joiner's name and the template's recruiter (or "No recruiter") under it and a status chip. It reads `GET new-joiners/{cvId}/documents` fresh every time it opens. The dialog has its own address, `/people-ops/onboarding/new-joiners/{cvId}/documents`, which opens it whatever dates the page shows (see [new-joiners-documents.md](new-joiners-documents.md)).
 
 - **Personal details,** read-only, in four groups: Name, Identity, Contact and Address. A blank shows as "—".
 - **Files:** each with its size and upload date. **View** opens PDFs and images in the finance receipt viewer; **Download** saves DOCX and XLSX under their own name. Both fetch through the People App with the user's sign-in.

@@ -333,7 +333,8 @@ App). If it doesn't, the per-file limit drops to what fits.
 - a member of the new recruitment role, on new joiners whose template's `recruiter` is their own
   email (case-insensitive)
 
-This applies to the list, the four onboarding email endpoints and the documents endpoints below.
+This applies to the list, the single new joiner, the four onboarding email endpoints and the documents endpoints
+below.
 Single, Bulk and everything else stay admin-only.
 
 **The list:**
@@ -341,6 +342,9 @@ Single, Bulk and everything else stay admin-only.
 - `GET new-joiners` gains `documentsStatus` on each row, `null` until the email is sent.
 - It gains `mine=true`, which keeps only new joiners whose template's recruiter is the caller.
 - For a recruitment member who isn't an admin, the list is always filtered that way.
+- `GET new-joiners/{cvId}` is one new joiner as a row of the list, whatever their start date, for a link to their
+  documents. It answers 403 to anyone but an admin or the joiner's recruiter, and 404 when the application isn't a
+  new joiner.
 
 **The documents endpoints:**
 
@@ -384,6 +388,16 @@ Single, Bulk and everything else stay admin-only.
   - **Undo verification** when it's `VERIFIED`
   - "Verified by … on …"
   - Files are fetched through the People App with the user's sign-in, never by a Google Drive link.
+- **The Documents dialog's address.** The dialog is a child route of New Joiners:
+  `/people-ops/onboarding/new-joiners/{cvId}/documents`. The recruiter's email links to it.
+  - The eye button opens it. Close and the browser's Back both return to the list, with its dates and search as
+    they were.
+  - Opened by its address, the dialog uses the joiner's row when the loaded list has it. Otherwise it asks for
+    `GET new-joiners/{cvId}` once the list is in, so the page's dates and "Mine only" never keep it shut. Close
+    goes to the list.
+  - When the People App refuses (not an admin or the joiner's recruiter) or the application isn't a new joiner, a
+    notice above the list gives its reason. An address whose `{cvId}` isn't a number says "That link doesn't name a
+    new joiner."
 
 ## Access at a glance
 
@@ -409,9 +423,10 @@ template names.
 - **Body:** in the Choreo Labs email design the onboarding emails use: the logo bar, a navy "Ready to verify"
   header, a white card and a slim footer, with the same dark-mode handling. The card gives the joiner's name,
   position, employment type, offer country ("Sri Lanka (LK)"), start date ("12 Jan 2027") and "2 of 2 documents
-  uploaded". Then a **Review documents** button to
-  `[people.onboarding] newJoinersUrl`, the One App's New Joiners page, or, when that setting is empty, "Open
-  People Ops ▸ Onboarding ▸ New Joiners in One App to review and verify them." No personal details and no files.
+  uploaded". Then a **Review documents** button to that joiner's Documents dialog on New Joiners,
+  `<newJoinersUrl>/{cvId}/documents`. When `[people.onboarding] newJoinersUrl` is empty, the email says "Open
+  People Ops ▸ Onboarding ▸ New Joiners in One App to review and verify them." instead. No personal details and
+  no files.
 - **Best-effort:** the documents are already saved as ready, so a failed email is only logged. It's sent in the
   background, so the candidate's answer doesn't wait for it, and the candidate never sees an error because of it.
 
@@ -422,7 +437,8 @@ template names.
 - **People App:**
   - `careersAppClientId`
   - `[people.onboarding] careersAppUrl`
-  - optional: `[people.onboarding] newJoinersUrl`, the One App's New Joiners page, for the recruiter's email
+  - optional: `[people.onboarding] newJoinersUrl`, the One App's New Joiners page, for the recruiter's email's
+    Review documents link
   - the Google Drive settings: `[people.drive.driveConfig]` and `[people.onboarding]
     documentsDriveId` (see [new-joiners-file-storage.md](new-joiners-file-storage.md))
   - `RECRUITMENT_ROLE` in `authorizedRoles`

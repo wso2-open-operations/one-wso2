@@ -24,6 +24,22 @@ import type { DocumentsStatus, NewJoiner } from "../api/peopleOpsTypes";
 
 export const NEW_JOINERS_PAGE_SIZE = 25;
 
+/** The New Joiners page. A joiner's documents open over it at `<page>/<application ID>/documents`. */
+export const NEW_JOINERS_PATH = "/people-ops/onboarding/new-joiners";
+
+/** The router state a row's documents button carries, so closing them knows Back leads to the list. */
+export const FROM_LIST_STATE = { fromList: true } as const;
+
+/** Whether the documents were opened from the list (carrying {@link FROM_LIST_STATE}) rather than by their address. */
+export function openedFromList(state: unknown): boolean {
+  return typeof state === "object" && state !== null && "fromList" in state && state.fromList === true;
+}
+
+/** The ATS application ID in a documents address, or `null` when that part of it isn't one. */
+export function applicationIdFrom(segment: string): number | null {
+  return /^[1-9]\d{0,9}$/.test(segment) ? Number(segment) : null;
+}
+
 /** Start dates to load, yyyy-MM-dd and inclusive. `null` means no limit on that side. */
 export type StartRange = { from: string | null; to: string | null };
 

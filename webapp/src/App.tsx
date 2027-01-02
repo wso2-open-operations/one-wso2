@@ -88,6 +88,7 @@ import OnboardingEmailTemplatePage from "@features/people-ops/pages/OnboardingEm
 import SingleOnboardingPage from "@features/people-ops/pages/SingleOnboardingPage";
 import BulkOnboardingPage from "@features/people-ops/pages/BulkOnboardingPage";
 import NewJoinersPage from "@features/people-ops/pages/NewJoinersPage";
+import NewJoinerDocumentsRoute from "@features/people-ops/onboarding/NewJoinerDocumentsRoute";
 import MySubscriptionsPage from "@features/subscriptions/pages/MySubscriptionsPage";
 import ManageSubscriptionsPage from "@features/subscriptions/pages/ManageSubscriptionsPage";
 import EmployeeDetailPage from "@features/people-ops/pages/EmployeeDetailPage";
@@ -1108,10 +1109,14 @@ export default function App() {
               gate as the reports; the backend lets those roles read anyone. */}
           <Route path="people-ops/employees" element={<AllEmployeesPage />} />
           {/* Onboarding: one employee through the wizard, or a CSV of them;
-              and New Joiners, everyone who accepted an ATS offer. */}
+              and New Joiners, everyone who accepted an ATS offer, with one
+              joiner's documents open over it at their own address — the link
+              the People App's documents-ready email sends. */}
           <Route path="people-ops/onboarding/single" element={<SingleOnboardingPage />} />
           <Route path="people-ops/onboarding/bulk" element={<BulkOnboardingPage />} />
-          <Route path="people-ops/onboarding/new-joiners" element={<NewJoinersPage />} />
+          <Route path="people-ops/onboarding/new-joiners" element={<NewJoinersPage />}>
+            <Route path=":candidateVacancyId/documents" element={<NewJoinerDocumentsRoute />} />
+          </Route>
           <Route
             path="people-ops/employees/:employeeId"
             element={<EmployeeDetailPage />}

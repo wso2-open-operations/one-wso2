@@ -15,11 +15,13 @@
 // under the License.
 
 // New Joiners: everyone who accepted an ATS offer, as the spec
-// (docs/specs/new-joiners.md) lays the page out. The list rules are the real
-// ones; only the request and "30 days ago" are faked.
+// (docs/specs/new-joiners.md) lays the page out, and a joiner's documents at
+// their own address (docs/specs/new-joiners-documents.md). The list rules are
+// the real ones; only the requests and "30 days ago" are faked.
 
 import type { ReactNode } from "react";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@api/http";
@@ -36,11 +38,23 @@ const state = vi.hoisted(() => ({
   mines: [] as boolean[],
   isAdmin: true,
 }));
+// The one new joiner a link names, asked for when the list hasn't got them.
+const one = vi.hoisted(() => ({
+  data: undefined as unknown,
+  isError: false,
+  error: null as unknown,
+  refetch: vi.fn(),
+  ids: [] as (number | null)[],
+}));
 vi.mock("../api/useNewJoiners", () => ({
   useNewJoiners: (range: unknown, mine: boolean) => {
     state.ranges.push(range);
     state.mines.push(mine);
     return state;
+  },
+  useNewJoiner: (candidateVacancyId: number | null) => {
+    one.ids.push(candidateVacancyId);
+    return one;
   },
 }));
 vi.mock("../api/usePeopleOpsGate", () => ({ usePeopleOpsGate: () => ({ isAdmin: state.isAdmin }) }));
@@ -74,6 +88,29 @@ vi.mock("@utils/localDate", async (importOriginal) => ({
 }));
 
 const { default: NewJoinersPage } = await import("./NewJoinersPage");
+const { default: NewJoinerDocumentsRoute } = await import("../onboarding/NewJoinerDocumentsRoute");
+
+const LIST = "/people-ops/onboarding/new-joiners";
+
+// Where the app is: the page's own address, or a joiner's documents on it.
+function Address() {
+  return <output aria-label="Address">{useLocation().pathname}</output>;
+}
+const address = () => screen.getByLabelText("Address").textContent;
+
+// The page as App.tsx routes it.
+function renderPage(path = LIST) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path={LIST} element={<NewJoinersPage />}>
+          <Route path=":candidateVacancyId/documents" element={<NewJoinerDocumentsRoute />} />
+        </Route>
+      </Routes>
+      <Address />
+    </MemoryRouter>,
+  );
+}
 
 function joiner(overrides: Partial<NewJoiner>): NewJoiner {
   return {
@@ -116,11 +153,12 @@ async function clearDate(label: string) {
 describe("NewJoinersPage", () => {
   beforeEach(() => {
     Object.assign(state, { data: [], isPending: false, isError: false, error: null, refetch: vi.fn(), ranges: [], mines: [], isAdmin: true });
+    Object.assign(one, { data: undefined, isError: false, error: null, refetch: vi.fn(), ids: [] });
   });
 
   it("lists each new joiner under the ten columns, with — for an empty value", () => {
     state.data = [joiner({ offerCountry: null, offerLocation: null })];
-    render(<NewJoinersPage />);
+    renderPage();
     expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
       "Candidate",
       "Personal email",
@@ -147,7 +185,7 @@ describe("NewJoinersPage", () => {
       joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Jane", employmentType: "Internship" }),
       joiner({ offerId: 2, candidateVacancyId: 2, firstName: "John", employmentType: "" }),
     ];
-    render(<NewJoinersPage />);
+    renderPage();
     const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
     expect(headers.indexOf("Employment type")).toBe(headers.indexOf("Position") + 1);
     expect(within(screen.getByRole("row", { name: /Jane Doe/ })).getByText("Internship")).toBeInTheDocument();
@@ -159,14 +197,14 @@ describe("NewJoinersPage", () => {
       joiner({ offerId: 1, candidateVacancyId: 1, firstName: "Jane", offerCountry: "LK", offerCountryName: "Sri Lanka" }),
       joiner({ offerId: 2, candidateVacancyId: 2, firstName: "John", offerCountry: "AR", offerCountryName: null }),
     ];
-    render(<NewJoinersPage />);
+    renderPage();
     expect(within(screen.getByRole("row", { name: /Jane Doe/ })).getByText("Sri Lanka (LK)")).toBeInTheDocument();
     expect(within(screen.getByRole("row", { name: /John Doe/ })).getByText("AR")).toBeInTheDocument();
   });
 
   it("opens the onboarding email and documents from eye buttons, named for the joiner and with a tooltip", async () => {
     state.data = [joiner({ onboardingEmailStatus: "SENT", documentsStatus: "NOT_STARTED" })];
-    render(<NewJoinersPage />);
+    renderPage();
     const row = screen.getByRole("row", { name: /Jane Doe/ });
     const preview = within(row).getByRole("button", { name: "Preview onboarding email for Jane Doe" });
     const documents = within(row).getByRole("button", { name: "Open documents for Jane Doe" });
@@ -185,7 +223,7 @@ describe("NewJoinersPage", () => {
 
   it("puts each status chip before its eye button", () => {
     state.data = [joiner({ onboardingEmailStatus: "SENT", documentsStatus: "READY" })];
-    render(<NewJoinersPage />);
+    renderPage();
     const row = screen.getByRole("row", { name: /Jane Doe/ });
     const before = (first: HTMLElement, second: HTMLElement) =>
       Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -198,7 +236,7 @@ describe("NewJoinersPage", () => {
       joiner({ offerId: 1, candidateVacancyId: 11, firstName: "Jane" }),
       joiner({ offerId: 2, candidateVacancyId: 22, firstName: "John" }),
     ];
-    render(<NewJoinersPage />);
+    renderPage();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Preview onboarding email for John Doe" }));
     expect(screen.getByRole("dialog", { name: "Onboarding email" })).toHaveTextContent("John Doe (22)");
@@ -212,7 +250,7 @@ describe("NewJoinersPage", () => {
       joiner({ offerId: 2, candidateVacancyId: 2, firstName: "John", onboardingEmailStatus: "DRAFT" }),
       joiner({ offerId: 3, candidateVacancyId: 3, firstName: "Jim", onboardingEmailStatus: null }),
     ];
-    render(<NewJoinersPage />);
+    renderPage();
     const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-2)!;
     expect(cell("Jane Doe")).toHaveTextContent(/^Sent$/);
     expect(cell("John Doe")).toHaveTextContent(/^Draft$/);
@@ -225,7 +263,7 @@ describe("NewJoinersPage", () => {
 
   it("leaves the Documents cell empty until the documents step opens", () => {
     state.data = [joiner({ documentsStatus: null })];
-    render(<NewJoinersPage />);
+    renderPage();
     const cell = within(screen.getByRole("row", { name: /Jane Doe/ })).getAllByRole("cell").at(-1)!;
     expect(cell).toBeEmptyDOMElement();
   });
@@ -237,7 +275,7 @@ describe("NewJoinersPage", () => {
       joiner({ offerId: 3, candidateVacancyId: 3, firstName: "Cat", documentsStatus: "READY" }),
       joiner({ offerId: 4, candidateVacancyId: 4, firstName: "Dan", documentsStatus: "VERIFIED" }),
     ];
-    render(<NewJoinersPage />);
+    renderPage();
     const cell = (name: string) => within(screen.getByRole("row", { name: new RegExp(name) })).getAllByRole("cell").at(-1)!;
     expect(cell("Ann Doe")).toHaveTextContent(/^Not started$/);
     expect(cell("Bob Doe")).toHaveTextContent(/^In progress$/);
@@ -251,21 +289,85 @@ describe("NewJoinersPage", () => {
     expect(within(cell("Dan Doe")).getByText("Verified").closest(".MuiChip-root")).toHaveClass("MuiChip-colorSuccess");
   });
 
-  it("opens a joiner's documents from their row, and closes it", async () => {
+  it("opens a joiner's documents from their row at their own address, and closes back to the list", async () => {
     state.data = [
       joiner({ offerId: 1, candidateVacancyId: 11, firstName: "Jane", documentsStatus: "READY" }),
       joiner({ offerId: 2, candidateVacancyId: 22, firstName: "John", documentsStatus: "VERIFIED" }),
     ];
-    render(<NewJoinersPage />);
+    renderPage();
     await userEvent.click(screen.getByRole("button", { name: "Open documents for John Doe" }));
     expect(screen.getByRole("dialog", { name: "Documents" })).toHaveTextContent("John Doe (22)");
+    expect(address()).toBe(`${LIST}/22/documents`);
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(address()).toBe(LIST);
+  });
+
+  it("keeps the search and dates while a joiner's documents open and close", async () => {
+    state.data = [joiner({ candidateVacancyId: 11, documentsStatus: "READY" })];
+    renderPage();
+    await userEvent.type(screen.getByPlaceholderText(SEARCH), "Jane");
+    await clearDate("Start date from");
+    await userEvent.click(screen.getByRole("button", { name: "Open documents for Jane Doe" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.getByPlaceholderText(SEARCH)).toHaveValue("Jane");
+    // Dates are asked for once they settle; a page that started again would settle back on 30 days ago.
+    await waitFor(() => expect(lastRange()).toEqual({ from: null, to: null }));
+  });
+
+  it("opens the documents a link names from the list, without asking for the joiner again", () => {
+    state.data = [joiner({ candidateVacancyId: 11, documentsStatus: "READY" })];
+    renderPage(`${LIST}/11/documents`);
+    expect(screen.getByRole("dialog", { name: "Documents" })).toHaveTextContent("Jane Doe (11)");
+    expect(one.ids.every((id) => id === null)).toBe(true);
+  });
+
+  it("asks for a linked joiner the list hasn't got, whatever its dates, and opens their documents", () => {
+    state.data = [joiner({ candidateVacancyId: 11 })];
+    one.data = joiner({ candidateVacancyId: 99, firstName: "Early" });
+    renderPage(`${LIST}/99/documents`);
+    expect(one.ids.at(-1)).toBe(99);
+    expect(screen.getByRole("dialog", { name: "Documents" })).toHaveTextContent("Early Doe (99)");
+  });
+
+  it("waits for the list before asking for a linked joiner", () => {
+    Object.assign(state, { data: undefined, isPending: true });
+    renderPage(`${LIST}/99/documents`);
+    expect(one.ids.every((id) => id === null)).toBe(true);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes a linked joiner's documents to the list", async () => {
+    state.data = [joiner({ candidateVacancyId: 11 })];
+    renderPage(`${LIST}/11/documents`);
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(address()).toBe(LIST);
+  });
+
+  it("says why a linked joiner can't be opened, above the list", () => {
+    state.data = [joiner({ candidateVacancyId: 11 })];
+    Object.assign(one, {
+      isError: true,
+      error: new HttpError("/new-joiners/99", 403, JSON.stringify({ message: "You are not this new joiner's recruiter" })),
+    });
+    renderPage(`${LIST}/99/documents`);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Couldn't open that new joiner's documents. You are not this new joiner's recruiter",
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Jane Doe/ })).toBeInTheDocument();
+  });
+
+  it("says a link with no application ID in it names no new joiner, and asks for nothing", () => {
+    renderPage(`${LIST}/abc/documents`);
+    expect(screen.getByRole("alert")).toHaveTextContent("That link doesn't name a new joiner.");
+    expect(one.ids.every((id) => id === null)).toBe(true);
   });
 
   it("shows a named spinner while loading", () => {
     Object.assign(state, { data: undefined, isPending: true });
-    render(<NewJoinersPage />);
+    renderPage();
     expect(screen.getByLabelText("Loading new joiners")).toBeInTheDocument();
     expect(screen.queryByText("No one has accepted an offer yet.")).not.toBeInTheDocument();
   });
@@ -276,7 +378,7 @@ describe("NewJoinersPage", () => {
       isError: true,
       error: new HttpError("/new-joiners", 500, JSON.stringify({ message: "Error getting new joiners" })),
     });
-    render(<NewJoinersPage />);
+    renderPage();
     expect(screen.getByText(/Error getting new joiners/)).toBeInTheDocument();
     expect(screen.queryByText("No one has accepted an offer yet.")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /retry/i }));
@@ -285,7 +387,7 @@ describe("NewJoinersPage", () => {
 
   it("says nothing matches a search that hides everyone", async () => {
     state.data = [joiner({})];
-    render(<NewJoinersPage />);
+    renderPage();
     await userEvent.type(screen.getByPlaceholderText(SEARCH), "nobody");
     expect(screen.getByText(`No new joiners match your search. ${WIDEN}`)).toBeInTheDocument();
   });
@@ -295,7 +397,7 @@ describe("NewJoinersPage", () => {
     state.data = Array.from({ length: 60 }, (_, i) =>
       joiner({ offerId: i, firstName: `Person${String(i).padStart(2, "0")}`, startDate: "2027-01-05" }),
     );
-    render(<NewJoinersPage />);
+    renderPage();
     expect(screen.getAllByRole("row")).toHaveLength(26); // header + 25
     await userEvent.click(screen.getByRole("button", { name: /next page/i }));
     expect(screen.getByText("Person25 Doe")).toBeInTheDocument();
@@ -305,14 +407,14 @@ describe("NewJoinersPage", () => {
   });
 
   it("asks for starts from 30 days ago, with no end, when it opens", () => {
-    render(<NewJoinersPage />);
+    renderPage();
     expect(lastRange()).toEqual({ from: "2026-11-14", to: null });
     expect(field("Start date from")).toHaveTextContent("11/14/2026");
     expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
   });
 
   it("asks for the start dates picked", async () => {
-    render(<NewJoinersPage />);
+    renderPage();
     await typeDate("Start date to", "01312027");
     await waitFor(() => expect(lastRange()).toEqual({ from: "2026-11-14", to: "2027-01-31" }));
   });
@@ -320,7 +422,7 @@ describe("NewJoinersPage", () => {
   it("never asks for a year still being typed", async () => {
     // Typing 2026 passes through year 2 first. That must load nothing (localIsoDate
     // would write it "2-11-…", unpadded), and the page should say what's missing.
-    render(<NewJoinersPage />);
+    renderPage();
     await clearDate("Start date from");
     await typeDate("Start date from", "11142");
     await waitFor(() => expect(lastRange()).toBeNull());
@@ -331,7 +433,7 @@ describe("NewJoinersPage", () => {
   });
 
   it("asks for everyone, and says nobody has accepted yet, when both dates are cleared", async () => {
-    render(<NewJoinersPage />);
+    renderPage();
     await clearDate("Start date from");
     await waitFor(() => expect(lastRange()).toEqual({ from: null, to: null }));
     expect(screen.getByText("No one has accepted an offer yet.")).toBeInTheDocument();
@@ -339,7 +441,7 @@ describe("NewJoinersPage", () => {
 
   it("empties a start date with its Clear button, and asks for everyone once both are empty", async () => {
     // The spec's route to the whole history must work with the mouse, not only Ctrl+A, Backspace.
-    render(<NewJoinersPage />);
+    renderPage();
     const from = field("Start date from").closest(".MuiFormControl-root") as HTMLElement;
     await userEvent.click(within(from).getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(lastRange()).toEqual({ from: null, to: null }));
@@ -347,7 +449,7 @@ describe("NewJoinersPage", () => {
   });
 
   it("loads nothing, and says why, while to is before from", async () => {
-    render(<NewJoinersPage />);
+    renderPage();
     await typeDate("Start date to", "11012026");
     expect(await screen.findByText(BAD_DATES)).toBeInTheDocument();
     expect(lastRange()).toBeNull();
@@ -355,13 +457,13 @@ describe("NewJoinersPage", () => {
   });
 
   it("says nobody starts in these dates, and to widen them", () => {
-    render(<NewJoinersPage />);
+    renderPage();
     expect(screen.getByText(`No new joiners start in these dates. ${WIDEN}`)).toBeInTheDocument();
   });
 
   it("Reset puts the dates back and clears the search", async () => {
     state.data = [joiner({})];
-    render(<NewJoinersPage />);
+    renderPage();
     await typeDate("Start date to", "01312027");
     await userEvent.type(screen.getByRole("textbox", { name: SEARCH }), "jane");
     await userEvent.click(screen.getByRole("button", { name: "Reset" }));
@@ -375,7 +477,7 @@ describe("NewJoinersPage", () => {
     state.data = Array.from({ length: 60 }, (_, i) =>
       joiner({ offerId: i, firstName: `Person${String(i).padStart(2, "0")}`, startDate: "2027-01-05" }),
     );
-    render(<NewJoinersPage />);
+    renderPage();
     await userEvent.click(screen.getByRole("button", { name: /next page/i }));
     expect(screen.getByText("Person25 Doe")).toBeInTheDocument();
     await typeDate("Start date to", "01312027");
@@ -390,7 +492,7 @@ describe("NewJoinersPage", () => {
     state.data = Array.from({ length: 60 }, (_, i) =>
       joiner({ offerId: i, firstName: `Person${String(i).padStart(2, "0")}` }),
     );
-    render(<NewJoinersPage />);
+    renderPage();
     const mine = screen.getByRole("switch", { name: "Mine only" });
     expect(mine).not.toBeChecked();
     expect(lastMine()).toBe(false);
@@ -404,7 +506,7 @@ describe("NewJoinersPage", () => {
   });
 
   it("Reset turns Mine only off", async () => {
-    render(<NewJoinersPage />);
+    renderPage();
     await userEvent.click(screen.getByRole("switch", { name: "Mine only" }));
     await userEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(screen.getByRole("switch", { name: "Mine only" })).not.toBeChecked();
@@ -413,7 +515,7 @@ describe("NewJoinersPage", () => {
 
   it("shows a recruiter who isn't an admin no switch, and always asks for their own", () => {
     state.isAdmin = false;
-    render(<NewJoinersPage />);
+    renderPage();
     expect(screen.queryByRole("switch", { name: "Mine only" })).not.toBeInTheDocument();
     expect(lastMine()).toBe(true);
   });

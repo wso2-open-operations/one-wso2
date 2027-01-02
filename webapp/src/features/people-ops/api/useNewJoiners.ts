@@ -20,6 +20,9 @@
 // team; anyone else gets a 403, which is not retried. With mine, only the new
 // joiners whose onboarding email template names the caller as recruiter. With no usable range (a date half typed, or "to"
 // before "from") nothing is requested.
+//
+// And one new joiner on their own, whatever their start date, for a link to
+// their documents that the loaded list hasn't got.
 
 import { useQuery } from "@tanstack/react-query";
 import { useAsgardeo } from "@asgardeo/react";
@@ -50,6 +53,30 @@ export function useNewJoiners(range: StartRange | null, mine: boolean) {
       if (range === null) throw new Error("No usable start dates to load new joiners for.");
       const url = peopleServiceUrls.newJoiners + newJoinersQueryString(range, mine);
       return (await authedGet<NewJoiner[]>(url, await getAccessToken())) ?? [];
+    },
+    staleTime: 60 * 1000,
+    retry: httpRetry,
+  });
+  return foldIdentityError(query, subState, retryIdentity);
+}
+
+export function useNewJoiner(candidateVacancyId: number | null) {
+  const { isSignedIn } = useAsgardeo();
+  const getAccessToken = useAccessToken();
+  const { state: subState, retry: retryIdentity } = useAsgardeoSub();
+  const userSub = subState.status === "ready" ? subState.sub : undefined;
+
+  const query = useQuery<NewJoiner>({
+    // Under the list's key, so whatever reads the list again reads them again too.
+    queryKey: [...NEW_JOINERS_KEY, userSub, "joiner", candidateVacancyId],
+    enabled: isSignedIn && Boolean(peopleBackendUrl) && Boolean(userSub) && candidateVacancyId !== null,
+    queryFn: async () => {
+      // refetch() runs even while disabled.
+      if (candidateVacancyId === null) throw new Error("No new joiner picked.");
+      const url = peopleServiceUrls.newJoiner(candidateVacancyId);
+      const joiner = await authedGet<NewJoiner>(url, await getAccessToken());
+      if (!joiner) throw new Error("The People App sent back no new joiner.");
+      return joiner;
     },
     staleTime: 60 * 1000,
     retry: httpRetry,

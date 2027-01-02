@@ -15,7 +15,8 @@
 // under the License.
 
 // The New Joiners request: one cache entry per start-date range, and nothing
-// asked for — or stored — while the dates can't be used.
+// asked for — or stored — while the dates can't be used. And one new joiner on
+// their own, for a link to their documents.
 
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -33,10 +34,13 @@ vi.mock("@hooks/useAccessToken", () => ({ useAccessToken: () => async () => "tok
 vi.mock("@api/http", async (orig) => ({ ...(await orig<typeof import("@api/http")>()), authedGet: mocks.get }));
 vi.mock("@config/apiConfig", () => ({
   peopleBackendUrl: "https://people.test",
-  peopleServiceUrls: { newJoiners: "https://people.test/new-joiners" },
+  peopleServiceUrls: {
+    newJoiners: "https://people.test/new-joiners",
+    newJoiner: (candidateVacancyId: number) => `https://people.test/new-joiners/${candidateVacancyId}`,
+  },
 }));
 
-const { useNewJoiners } = await import("./useNewJoiners");
+const { useNewJoiner, useNewJoiners } = await import("./useNewJoiners");
 
 const ROW = { offerId: 1, firstName: "Jane", lastName: "Doe", personalEmail: "jane@example.com" };
 
@@ -99,5 +103,29 @@ describe("useNewJoiners", () => {
     rerender({ range: { from: null, to: null }, mine: false });
     await waitFor(() => expect(mocks.get).toHaveBeenCalledWith("https://people.test/new-joiners", "tok"));
     await waitFor(() => expect(result.current.data).toEqual([ROW]));
+  });
+});
+
+describe("useNewJoiner", () => {
+  function renderOne(candidateVacancyId: number | null) {
+    const client = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    return renderHook(() => useNewJoiner(candidateVacancyId), { wrapper });
+  }
+
+  it("asks for one new joiner by their application ID", async () => {
+    mocks.get.mockResolvedValue(ROW);
+    const { result } = renderOne(5385);
+    await waitFor(() => expect(result.current.data).toEqual(ROW));
+    expect(mocks.get).toHaveBeenCalledWith("https://people.test/new-joiners/5385", "tok");
+  });
+
+  it("asks for nothing with no new joiner named", async () => {
+    const { result } = renderOne(null);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(mocks.get).not.toHaveBeenCalled();
+    expect(result.current.data).toBeUndefined();
   });
 });

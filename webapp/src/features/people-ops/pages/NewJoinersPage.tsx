@@ -15,6 +15,7 @@
 // under the License.
 
 import { useMemo, useState } from "react";
+import { Outlet, useNavigate } from "react-router";
 import {
   AdapterDateFns,
   Box,
@@ -47,10 +48,11 @@ import { usePeopleOpsGate } from "../api/usePeopleOpsGate";
 import { useNewJoiners } from "../api/useNewJoiners";
 import type { NewJoiner } from "../api/peopleOpsTypes";
 import { namedCountry } from "../masterdata/countryLabel";
-import NewJoinerDocumentsDialog from "../onboarding/NewJoinerDocumentsDialog";
+import type { NewJoinersOutletContext } from "../onboarding/NewJoinerDocumentsRoute";
 import OnboardingEmailDialog from "../onboarding/OnboardingEmailDialog";
 import {
   DOCUMENTS_STATUS_CHIP,
+  FROM_LIST_STATE,
   NEW_JOINERS_PAGE_SIZE,
   defaultStartFrom,
   isDefaultStartRange,
@@ -64,7 +66,10 @@ import {
 // joiner's onboarding email (OnboardingEmailDialog), to change and send it, and
 // marks it Draft or Sent once HR has saved or sent it.
 // Once the email is sent, the Documents column shows where the joiner's
-// documents stand and opens them (NewJoinerDocumentsDialog), to verify.
+// documents stand and opens them at their own address, <page>/<application
+// ID>/documents (NewJoinerDocumentsRoute, the page's child route), to verify.
+// That address is also the link in the email that tells the recruiter the
+// documents are ready, so it opens them whatever dates the page shows.
 // Open to People Ops admins and the recruitment team, as the People App backend
 // has it. A recruiter who isn't an admin only ever gets their own new joiners;
 // admins get a "Mine only" switch, off by default.
@@ -125,7 +130,7 @@ function NewJoinersList() {
   const mine = !isAdmin || adminMine;
   const joiners = useNewJoiners(range, mine);
   const [emailFor, setEmailFor] = useState<NewJoiner | null>(null);
-  const [documentsFor, setDocumentsFor] = useState<NewJoiner | null>(null);
+  const navigate = useNavigate();
 
   // The page belongs to one set of dates + search. Any change starts again
   // from the first page — even one back to a view seen before, so the stored
@@ -149,11 +154,20 @@ function NewJoinersList() {
   const page = lastRealPage(paging.key === viewKey ? paging.page : 0, rows.length, NEW_JOINERS_PAGE_SIZE);
   const pageRows = rows.slice(page * NEW_JOINERS_PAGE_SIZE, (page + 1) * NEW_JOINERS_PAGE_SIZE);
 
+  // The documents route finds its joiner in the rows loaded, and asks for them
+  // on their own once it's sure they aren't there.
+  const outlet: NewJoinersOutletContext = {
+    listed: joiners.isError || range === null ? [] : joiners.isPending ? undefined : (all ?? []),
+  };
+
   if (joiners.isError) {
     return (
-      <ErrorNotice error={joiners.error} onRetry={() => void joiners.refetch()}>
-        Couldn't load new joiners.
-      </ErrorNotice>
+      <>
+        <Outlet context={outlet} />
+        <ErrorNotice error={joiners.error} onRetry={() => void joiners.refetch()}>
+          Couldn't load new joiners.
+        </ErrorNotice>
+      </>
     );
   }
 
@@ -214,6 +228,8 @@ function NewJoinersList() {
           </Button>
         )}
       </Box>
+
+      <Outlet context={outlet} />
 
       {range === null ? (
         <Notice message={BAD_DATES} />
@@ -297,7 +313,9 @@ function NewJoinersList() {
                               <IconButton
                                 size="small"
                                 color="primary"
-                                onClick={() => setDocumentsFor(joiner)}
+                                onClick={() =>
+                                  void navigate(`${joiner.candidateVacancyId}/documents`, { state: FROM_LIST_STATE })
+                                }
                                 aria-label={`Open documents for ${newJoinerName(joiner) || "this new joiner"}`}
                               >
                                 <EyeIcon size={18} />
@@ -325,7 +343,6 @@ function NewJoinersList() {
         </>
       )}
       <OnboardingEmailDialog joiner={emailFor} onClose={() => setEmailFor(null)} />
-      <NewJoinerDocumentsDialog joiner={documentsFor} onClose={() => setDocumentsFor(null)} />
     </Box>
   );
 }

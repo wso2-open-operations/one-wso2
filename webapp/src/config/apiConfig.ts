@@ -88,6 +88,9 @@ export const peopleServiceUrls = {
   employeesBulk: `${peopleBackendUrl}/employees/bulk`,
   // GET: everyone whose latest ATS offer is accepted — New Joiners.
   newJoiners: `${peopleBackendUrl}/new-joiners`,
+  // GET: one new joiner as a row of that list, whatever their start date — for
+  // a link to their documents. 403 unless an admin or their recruiter.
+  newJoiner: (candidateVacancyId: number) => `${peopleBackendUrl}/new-joiners/${candidateVacancyId}`,
   // GET: one new joiner's onboarding email — as sent, else HR's draft, else
   // the template; 404 with the reason when there's none for their country and
   // type. PUT {subject, body, cc}: save HR's draft. DELETE: back to the template.
