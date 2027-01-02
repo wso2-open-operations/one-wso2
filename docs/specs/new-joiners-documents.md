@@ -48,7 +48,8 @@ Creating the employee from the verified details is the step after this one.
 - A document list kept in the app. The email tells the candidate what to upload, and any file goes.
 - A "needs changes" step. Fixes are agreed offline, by email or phone.
 - Ticking each file. Verification is one decision about the whole new joiner.
-- Emails or notifications when a candidate marks complete.
+- Notifications beyond the one email to the recruiter when a candidate marks complete (see "The recruiter's
+  email" below): nothing to the candidate, no reminders, and no fallback address when a template names no recruiter.
 - A screen for setting each template's recruiter in this feature. The Onboarding Emails page in Master Data now
   does it (see [new-joiners-email-templates.md](new-joiners-email-templates.md)).
 - Deleting documents automatically.
@@ -70,7 +71,8 @@ Creating the employee from the verified details is the step after this one.
 2. The candidate signs in to the Careers app and opens their application. Its stepper now ends with
    a sixth **Documents** step, and the form and files show on that same screen. They fill in the
    personal details form, upload the files the email lists, and press **Mark as complete**.
-3. New Joiners shows each new joiner's Documents status.
+3. The template's recruiter gets an email saying the documents are ready to verify. New Joiners
+   shows each new joiner's Documents status.
 4. The recruiter or an admin opens the new joiner's Documents dialog, reads the details, looks at each
    file and presses **Mark as verified**. The candidate's Documents section becomes read-only.
 5. If something turns out wrong after verifying, **Undo verification** reopens the candidate's
@@ -392,6 +394,25 @@ Single, Bulk and everything else stay admin-only.
 | People Ops admin | every new joiner | everything above, and create employees (later step) |
 | Careers app (client credentials) | only `careers/` endpoints | act for the candidate it names |
 
+### The recruiter's email
+
+When a candidate's **Mark as complete** makes their documents `READY`, the People App emails the recruiter their
+template names.
+
+- **When:** only the request that moves the status to `READY`, after it commits. A repeat press while already
+  `READY` sends nothing. A candidate who changes something goes back to `IN_PROGRESS`, and marking complete again
+  sends it again.
+- **To:** the template's `recruiter`, alone, with no cc. A template with no recruiter sends nothing, and the People
+  App logs a warning. Debug mode applies, as for every People App email.
+- **From:** `[people.onboarding] onboardingEmailFrom`.
+- **Subject:** `Documents ready to verify – Jane Doe (Software Engineer)`.
+- **Body:** the joiner's name, position, employment type, offer country ("Sri Lanka (LK)"), start date ("12 Jan
+  2027") and "2 of 2 documents uploaded". Then a **Review documents** button to
+  `[people.onboarding] newJoinersUrl`, the One App's New Joiners page, or, when that setting is empty, "Open
+  People Ops ▸ Onboarding ▸ New Joiners in One App to review and verify them." No personal details and no files.
+- **Best-effort:** the documents are already saved as ready, so a failed email is only logged. The candidate
+  never sees an error because of it.
+
 ## Release
 
 **Settings, before each component is promoted:**
@@ -399,6 +420,7 @@ Single, Bulk and everything else stay admin-only.
 - **People App:**
   - `careersAppClientId`
   - `[people.onboarding] careersAppUrl`
+  - optional: `[people.onboarding] newJoinersUrl`, the One App's New Joiners page, for the recruiter's email
   - the Google Drive settings: `[people.drive.driveConfig]` and `[people.onboarding]
     documentsDriveId` (see [new-joiners-file-storage.md](new-joiners-file-storage.md))
   - `RECRUITMENT_ROLE` in `authorizedRoles`
