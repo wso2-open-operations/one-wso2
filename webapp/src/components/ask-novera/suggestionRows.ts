@@ -16,16 +16,30 @@
 
 
 import type { AppResult } from "./appSearch";
+import type { EmbeddedSearchResult } from "@/remotes/embeddedApp";
 
 /** How many related screens the dropdown lists; the results page has the rest. */
 export const SUGGESTED_SCREENS = 5;
 
+/**
+ * How many of a loaded app's own results (CSM's) the dropdown lists, in the
+ * order the app ranks them, so this app's rows, "Show all results" and
+ * Ask Novera stay in view below them.
+ */
+export const SUGGESTED_EMBEDDED_RESULTS = 5;
+
 /** One row of the dropdown: an app or screen to open, or "Show all results". */
 export interface Suggestion {
   id: string;
-  /** What the row opens; null for "Show all results" and "Ask Novera". */
+  /** What the row opens; null for "Show all results", "Ask Novera" and an embedded app's result. */
   entry: AppResult | null;
-  kind: "best" | "screen" | "all" | "novera";
+  /**
+   * What the row is: the best match, a suggested screen, "all results", "ask Novera",
+   * or an "embedded" result from an app loaded inside One WSO2.
+   */
+  kind: "best" | "screen" | "all" | "novera" | "embedded";
+  /** A result from the app loaded inside One WSO2 (CSM), for kind "embedded". */
+  embedded?: EmbeddedSearchResult;
 }
 
 /**

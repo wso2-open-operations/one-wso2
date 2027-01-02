@@ -23,6 +23,9 @@ import { MAX_PINNED } from "@features/pinned/pinnedStore";
 import { pinnableRoute } from "@features/pinned/pinnableRoute";
 import { usePinnedEntries, useTogglePin } from "@features/pinned/usePinned";
 import { useNotifications } from "@context/notifications/NotificationsContext";
+import { useAsgardeoSub } from "@hooks/useAsgardeoSub";
+import { embeddedAppForPath } from "@config/microfrontends";
+import { useEmbeddedApp } from "@/remotes/embeddedApp";
 
 /**
  * Pins the CURRENT route into the top-bar working set.
@@ -35,13 +38,33 @@ export default function PinThisPageButton(): JSX.Element | null {
   const location = useLocation();
   const pinned = usePinnedEntries();
   const toggle = useTogglePin();
-  const { showWarning } = useNotifications();
+  const { showWarning, showError } = useNotifications();
+  const { state: identity, retry: retryIdentity } = useAsgardeoSub();
+  // A loaded app's page is named by the app (a case's subject, a menu page's
+  // name); this app's registry knows only where the app is mounted.
+  // The title is used only while it names this page: after a move, until the app
+  // sends the new one, the route's own label stands in.
+  const embeddedTitle = useEmbeddedApp((s) =>
+    s.pageTitleAddress === location.pathname + location.search ? s.pageTitle : null,
+  );
+  const embedded = embeddedAppForPath(location.pathname);
   if (!isSignedIn) return null;
 
-  const entry = pinnableRoute(location.pathname, location.search);
+  const routeEntry = pinnableRoute(location.pathname, location.search);
+  const entry =
+    embeddedTitle && embedded ? { ...routeEntry, label: `${embedded.label} · ${embeddedTitle}` } : routeEntry;
   const isPinned = pinned.some((e) => e.kind === entry.kind && e.id === entry.id);
 
   const onClick = () => {
+    // A page of a loaded app is written under the signed-in user's own bucket only: until
+    // the user is confirmed, the store may still point at the one remembered from before.
+    if (embedded && identity.status === "error") {
+      // Say so, and ask again: a later click pins once the user is confirmed.
+      showError("Couldn't confirm who is signed in, so this page wasn't pinned. Try again in a moment.");
+      retryIdentity();
+      return;
+    }
+    if (embedded && identity.status !== "ready") return;
     // No local state needed: the store fires its change event on a successful
     // write, which `usePinnedEntries` listens for, so the icon follows the list.
     if (toggle(entry) === "at-capacity") {

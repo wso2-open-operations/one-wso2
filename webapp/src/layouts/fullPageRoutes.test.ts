@@ -27,15 +27,9 @@ describe("isFullPageLocation", () => {
     expect(isFullPageLocation({ pathname: "/knowledge/today-i-learned/abc", search: "?view=other" })).toBe(false);
   });
 
-  it("drops the shell for CSM and every page under it", () => {
-    expect(isFullPageLocation({ pathname: "/csm", search: "" })).toBe(true);
-    expect(isFullPageLocation({ pathname: "/csm/", search: "" })).toBe(true);
-    expect(isFullPageLocation({ pathname: "/csm/cases/123", search: "?tab=activity" })).toBe(true);
-  });
-
-  it("keeps it for a path that only starts with the same letters", () => {
-    expect(isFullPageLocation({ pathname: "/csmx", search: "" })).toBe(false);
-    expect(isFullPageLocation({ pathname: "/customer-success", search: "" })).toBe(false);
+  it("keeps the shell for CSM, which fills it instead", () => {
+    expect(isFullPageLocation({ pathname: "/csm", search: "" })).toBe(false);
+    expect(isFullPageLocation({ pathname: "/csm/cases/123", search: "?tab=activity" })).toBe(false);
   });
 
   it("keeps it everywhere else, even with the same parameter", () => {

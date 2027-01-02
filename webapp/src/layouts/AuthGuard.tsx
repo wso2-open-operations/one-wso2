@@ -17,13 +17,14 @@
 import { useAsgardeo } from "@asgardeo/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router";
-import { Box, Button, CircularProgress, Typography } from "@wso2/oxygen-ui";
+import { Box, Button, Typography } from "@wso2/oxygen-ui";
 import {
   getRenewalInFlightSnapshot,
   SDK_SESSION_PICKUP_MS,
   sdkHasSession,
   subscribeRenewal,
 } from "@api/authBridge";
+import LoadingScreen from "@layouts/LoadingScreen";
 import SalesPreviewGate from "@layouts/SalesPreviewGate";
 import {
   forgetSignInRedirect,
@@ -181,18 +182,7 @@ export default function AuthGuard() {
   // page already has. Holding the children back then would unmount the page,
   // and anything typed into it, for the whole attempt.
   if ((isLoading && !renewing) || !isSignedIn || hasPendingRedirect) {
-    return (
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          height: "100vh",
-        }}
-      >
-        <CircularProgress />
-      </Box>
-    );
+    return <LoadingScreen />;
   }
 
   return (
