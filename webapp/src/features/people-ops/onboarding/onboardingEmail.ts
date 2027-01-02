@@ -72,14 +72,50 @@ function doctypeOf({ name, publicId, systemId }: DocumentType): string {
   return `<!DOCTYPE ${name}${ids}>`;
 }
 
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((item, i) => item === b[i]);
+
 // Whether HR has changed anything since the email was last loaded or saved.
 export function emailChanged(current: OnboardingEmailDraft, saved: OnboardingEmailDraft): boolean {
   return (
     current.subject !== saved.subject ||
     current.body !== saved.body ||
-    current.cc.length !== saved.cc.length ||
-    current.cc.some((address, i) => address !== saved.cc[i])
+    !sameList(current.cc, saved.cc) ||
+    !sameList(current.requiredDocuments, saved.requiredDocuments)
   );
+}
+
+// Text compared the way People Ops read it: case and spacing don't matter.
+const loose = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
+
+// The listed documents the email's text doesn't mention, in the list's order.
+// A name not typed yet is left out.
+export function missingDocuments(html: string, names: string[]): string[] {
+  const text = loose(new DOMParser().parseFromString(html, "text/html").body.textContent ?? "");
+  return names.filter((name) => loose(name) !== "" && !text.includes(loose(name)));
+}
+
+// The People App marks the bulleted list it writes for the Required documents
+// placeholder, so the bullets can follow the joiner's list.
+const REQUIRED_DOCUMENTS_LIST = "ul[data-required-documents]";
+
+// Writes one bullet per document into each marked list in the email, as text,
+// leaving out names not typed yet. The list keeps its own style. Returns false,
+// changing nothing, when the email has no marked list.
+export function fillRequiredDocuments(doc: Document, names: string[]): boolean {
+  const lists = Array.from(doc.querySelectorAll(REQUIRED_DOCUMENTS_LIST));
+  for (const list of lists) {
+    list.replaceChildren(
+      ...names
+        .map((name) => name.trim())
+        .filter((name) => name !== "")
+        .map((name) => {
+          const item = doc.createElement("li");
+          item.textContent = name;
+          return item;
+        }),
+    );
+  }
+  return lists.length > 0;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

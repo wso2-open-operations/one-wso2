@@ -114,7 +114,7 @@ describe("useSaveOnboardingEmail", () => {
     mocks.put.mockResolvedValue(DRAFT);
     const { result } = renderWith(useSaveOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
-    const draft = { subject: "Hello", body: "<p>Hi</p>", cc: [] };
+    const draft = { subject: "Hello", body: "<p>Hi</p>", cc: [], requiredDocuments: ["SSN"] };
     await act(() => result.current.change.mutateAsync(draft));
     expect(mocks.put).toHaveBeenCalledWith(URL, "tok", draft);
     await waitFor(() => expect(result.current.email.data).toEqual(DRAFT));
@@ -124,7 +124,7 @@ describe("useSaveOnboardingEmail", () => {
     mocks.put.mockResolvedValue(DRAFT);
     const { result, client } = renderWith(useSaveOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
-    await act(() => result.current.change.mutateAsync({ subject: "Hello", body: "<p>Hi</p>", cc: [] }));
+    await act(() => result.current.change.mutateAsync({ subject: "Hello", body: "<p>Hi</p>", cc: [], requiredDocuments: ["SSN"] }));
     expect(listReadAgain(client)).toBe(true);
   });
 
@@ -133,7 +133,7 @@ describe("useSaveOnboardingEmail", () => {
     const { result } = renderWith(useSaveOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
     mocks.get.mockResolvedValue(SENT);
-    await act(() => expect(result.current.change.mutateAsync({ subject: "Hello", body: "", cc: [] })).rejects.toThrow());
+    await act(() => expect(result.current.change.mutateAsync({ subject: "Hello", body: "", cc: [], requiredDocuments: ["SSN"] })).rejects.toThrow());
     await waitFor(() => expect(result.current.email.data).toEqual(SENT));
   });
 
@@ -141,7 +141,7 @@ describe("useSaveOnboardingEmail", () => {
     mocks.put.mockRejectedValue(new HttpError(URL, 409, JSON.stringify({ message: "This onboarding email has already been sent, so it can't be changed" })));
     const { result, client } = renderWith(useSaveOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
-    await act(() => expect(result.current.change.mutateAsync({ subject: "Hello", body: "", cc: [] })).rejects.toThrow());
+    await act(() => expect(result.current.change.mutateAsync({ subject: "Hello", body: "", cc: [], requiredDocuments: ["SSN"] })).rejects.toThrow());
     expect(listReadAgain(client)).toBe(true);
   });
 
@@ -149,7 +149,7 @@ describe("useSaveOnboardingEmail", () => {
     mocks.put.mockRejectedValue(new HttpError(URL, 400, JSON.stringify({ message: "The subject can't be empty." })));
     const { result } = renderWith(useSaveOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
-    await act(() => expect(result.current.change.mutateAsync({ subject: "", body: "", cc: [] })).rejects.toThrow());
+    await act(() => expect(result.current.change.mutateAsync({ subject: "", body: "", cc: [], requiredDocuments: ["SSN"] })).rejects.toThrow());
     expect(mocks.get).toHaveBeenCalledTimes(1);
   });
 
@@ -157,7 +157,7 @@ describe("useSaveOnboardingEmail", () => {
     mocks.put.mockRejectedValue(new HttpError(URL, 400, JSON.stringify({ message: "The subject can't be empty." })));
     const { result, client } = renderWith(useSaveOnboardingEmail);
     await waitFor(() => expect(result.current.email.data).toEqual(EMAIL));
-    await act(() => expect(result.current.change.mutateAsync({ subject: "", body: "", cc: [] })).rejects.toThrow());
+    await act(() => expect(result.current.change.mutateAsync({ subject: "", body: "", cc: [], requiredDocuments: ["SSN"] })).rejects.toThrow());
     expect(listReadAgain(client)).toBe(false);
   });
 });

@@ -26,7 +26,7 @@
 
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { Box } from "@wso2/oxygen-ui";
-import { serializeDocument } from "./onboardingEmail";
+import { fillRequiredDocuments, serializeDocument } from "./onboardingEmail";
 
 export interface BodyEditorHandle {
   /**
@@ -34,6 +34,12 @@ export interface BodyEditorHandle {
    * inserts nothing, when the email can't be changed or has no caret in it.
    */
   insertHtml(html: string): boolean;
+  /**
+   * Rewrites the bullets of the email's required documents list and reports the
+   * edited email. Returns false, changing nothing, when the email can't be
+   * changed or has no such list.
+   */
+  setRequiredDocuments(names: string[]): boolean;
 }
 
 export default function OnboardingEmailBodyEditor({
@@ -81,6 +87,12 @@ export default function OnboardingEmailBodyEditor({
       range.collapse(true);
       selection.removeAllRanges();
       selection.addRange(range);
+      latest.current.report?.();
+      return true;
+    },
+    setRequiredDocuments(names: string[]) {
+      const doc = frame.current?.contentDocument;
+      if (!doc?.body || !latest.current.editable || !fillRequiredDocuments(doc, names)) return false;
       latest.current.report?.();
       return true;
     },

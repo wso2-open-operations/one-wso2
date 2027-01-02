@@ -210,6 +210,31 @@ describe("OnboardingEmailBodyEditor", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("rewrites the marked list's bullets as the joiner's list changes, and reports the edited email", () => {
+    const { onChange, handle, doc } = setUpWithHandle();
+    doc.body.insertAdjacentHTML("beforeend", '<ul data-required-documents=""><li>NIC</li></ul>');
+
+    expect(handle.current!.setRequiredDocuments(["SSN", "ID"])).toBe(true);
+
+    expect(Array.from(doc.querySelectorAll("li")).map((li) => li.textContent)).toEqual(["SSN", "ID"]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.lastCall![0] as string).toContain("<li>SSN</li><li>ID</li>");
+  });
+
+  it("changes nothing and says so when the email has no marked list", () => {
+    const { onChange, handle } = setUpWithHandle();
+    expect(handle.current!.setRequiredDocuments(["SSN"])).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves the bullets alone while the email can't be changed", () => {
+    const { onChange, handle, doc } = setUpWithHandle(false);
+    doc.body.insertAdjacentHTML("beforeend", '<ul data-required-documents=""><li>NIC</li></ul>');
+    expect(handle.current!.setRequiredDocuments(["SSN"])).toBe(false);
+    expect(doc.querySelector("li")?.textContent).toBe("NIC");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("does nothing when the frame has no document", () => {
     const onChange = vi.fn();
     const handle = createRef<BodyEditorHandle>();

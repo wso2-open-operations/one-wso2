@@ -22,8 +22,9 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+const preview = vi.hoisted(() => vi.fn());
 vi.mock("../api/useOnboardingEmailTemplates", () => ({
-  usePreviewOnboardingEmailTemplate: () => ({ mutateAsync: vi.fn() }),
+  usePreviewOnboardingEmailTemplate: () => ({ mutateAsync: preview }),
 }));
 
 const { default: TemplateBodyField } = await import("./TemplateBodyField");
@@ -33,7 +34,7 @@ const HINT = "Click into the email where it should go, then choose Insert.";
 
 function setUp() {
   const onChange = vi.fn();
-  render(<TemplateBodyField body={BODY} onChange={onChange} subject="Welcome" />);
+  render(<TemplateBodyField body={BODY} onChange={onChange} subject="Welcome" requiredDocuments={["NIC", "Police report"]} />);
   const frame = screen.getByTitle("Onboarding email") as HTMLIFrameElement;
   const doc = frame.contentDocument!;
   doc.body.innerHTML = BODY;
@@ -73,6 +74,20 @@ describe("TemplateBodyField insert", () => {
     doc.getSelection()!.collapse(doc.querySelector("p")!.firstChild, 5);
     await insert("Year");
     expect(screen.queryByText(HINT)).not.toBeInTheDocument();
+  });
+
+  it("offers Required documents in the body and saves it as its placeholder", async () => {
+    const { onChange, doc } = setUp();
+    doc.getSelection()!.collapse(doc.querySelector("p")!.firstChild, 5);
+    await insert("Required documents");
+    expect(onChange).toHaveBeenLastCalledWith(expect.stringContaining("<!-- [REQUIRED_DOCUMENTS] -->"));
+  });
+
+  it("previews with the required documents as they stand", async () => {
+    setUp();
+    preview.mockResolvedValue({ subject: "Welcome", body: "<ul><li>NIC</li></ul>" });
+    await userEvent.setup().click(screen.getByRole("tab", { name: "Preview" }));
+    expect(preview).toHaveBeenCalledWith({ subject: "Welcome", body: BODY, requiredDocuments: ["NIC", "Police report"] });
   });
 
   it("clears the hint when the view changes", async () => {

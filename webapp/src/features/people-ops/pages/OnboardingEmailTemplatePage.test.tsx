@@ -138,9 +138,10 @@ const view = (over: Partial<OnboardingEmailTemplateView> = {}): OnboardingEmailT
   countryCode: "LK",
   employmentType: "Permanent",
   subject: "Welcome aboard",
-  body: '<p>Hi <!-- [FIRST_NAME] --></p><a href="<!-- [DOCUMENTS_LINK] -->">Upload</a>',
+  body: '<p>Hi <!-- [FIRST_NAME] --></p><!-- [REQUIRED_DOCUMENTS] --><a href="<!-- [DOCUMENTS_LINK] -->">Upload</a>',
   cc: ["hr@example.com"],
   recruiter: "recruiter@example.com",
+  requiredDocuments: ["NIC", "Birth certificate"],
   files: [
     { name: "Policy.pdf", size: 2048, uploadedOn: "2026-12-01" },
     { name: "Guide.docx", size: 4096, uploadedOn: "2026-12-02" },
@@ -211,6 +212,8 @@ describe("a new template", () => {
     expect(screen.getByRole("combobox", { name: "Cc" })).toBeInTheDocument();
     expect(screen.getByText("hr@example.com")).toBeInTheDocument();
     expect(field("Recruiter")).toHaveValue("");
+    expect(field("Required document 1")).toHaveValue("NIC");
+    expect(field("Required document 2")).toHaveValue("Birth certificate");
     expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
     expect(screen.queryByText(/^Updated /)).toBeNull();
   });
@@ -227,6 +230,7 @@ describe("a new template", () => {
       body: view().body,
       cc: ["hr@example.com"],
       recruiter: null,
+      requiredDocuments: ["NIC", "Birth certificate"],
     });
     expect(screen.getByTestId("how")).toHaveTextContent("REPLACE");
   });
@@ -293,7 +297,21 @@ describe("an existing template", () => {
       body: view().body,
       cc: ["hr@example.com"],
       recruiter: "recruiter@example.com",
+      requiredDocuments: ["NIC", "Birth certificate"],
     });
+  });
+
+  it("shows its required documents in order, and saves a change to them", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    expect(field("Required document 1")).toHaveValue("NIC");
+    expect(field("Required document 2")).toHaveValue("Birth certificate");
+    expect(screen.getByText("New joiners upload one file for each, in this order.")).toBeInTheDocument();
+    await user.click(button("Add document"));
+    await user.type(field("Required document 3"), "Police report");
+    await user.click(button("Save"));
+    await waitFor(() => expect(data.save).toHaveBeenCalled());
+    expect(data.save.mock.calls[0][0].requiredDocuments).toEqual(["NIC", "Birth certificate", "Police report"]);
   });
 
   it("saves again at the version the last save gave", async () => {
@@ -391,19 +409,38 @@ describe("failed saves and deletes", () => {
 });
 
 describe("save checks", () => {
-  it("asks first when the body has no Documents button, and saves on Save anyway", async () => {
+  it("asks once, listing what's left out, when the body has neither the Documents button nor the list, and saves on Save anyway", async () => {
     const user = userEvent.setup();
     data.views[3] = view({ body: "<p>Hi <!-- [FIRST_NAME] --></p>" });
     show(`${LIST}/3`);
     await user.click(button("Save"));
-    expect(
-      screen.getByText(
-        "This email has no Documents button, so new joiners won't get a link to upload their documents. Save anyway?",
-      ),
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "Save anyway?" });
+    expect(dialog).toHaveTextContent("This email has no Documents button, so new joiners won't get a link to upload their documents.");
+    expect(dialog).toHaveTextContent(
+      "The email doesn't show the required documents. Insert the Required documents chip so candidates see the list.",
+    );
     expect(data.save).not.toHaveBeenCalled();
     await user.click(button("Save anyway"));
     await waitFor(() => expect(data.save).toHaveBeenCalledTimes(1));
+  });
+
+  it("warns that an email with no required documents listed can't be sent", async () => {
+    const user = userEvent.setup();
+    data.views[3] = view({ requiredDocuments: [] });
+    show(`${LIST}/3`);
+    await user.click(button("Save"));
+    const dialog = screen.getByRole("dialog", { name: "Save anyway?" });
+    expect(dialog).toHaveTextContent("No required documents are listed, so this email can't be sent until you add some.");
+    expect(dialog).not.toHaveTextContent("no Documents button");
+  });
+
+  it("disables Save while a required document's name has a problem", async () => {
+    const user = userEvent.setup();
+    show(`${LIST}/3`);
+    await user.clear(field("Required document 2"));
+    await user.type(field("Required document 2"), "nic");
+    expect(screen.getByText('"nic" is listed twice.')).toBeInTheDocument();
+    expect(button("Save")).toBeDisabled();
   });
 
   it("refuses a placeholder the People App can't fill in", async () => {
@@ -413,7 +450,7 @@ describe("save checks", () => {
     await user.click(button("Save"));
     expect(screen.getByText("The email has [MANAGER], which the People App can't fill in.")).toBeInTheDocument();
     expect(data.save).not.toHaveBeenCalled();
-    expect(screen.queryByText(/no Documents button/)).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Save anyway?" })).toBeNull();
   });
 
   it("disables Save for a cc that isn't an email address", async () => {
@@ -466,7 +503,7 @@ describe("inserting placeholders", () => {
     expect(field("Subject")).toHaveValue("Welcome aboard<!-- [FIRST_NAME] -->");
   });
 
-  it("offers the Visual body all four, a chip for a name and the button for the Documents button", async () => {
+  it("offers the Visual body all five, a chip for a name and the button for the Documents button", async () => {
     const user = userEvent.setup();
     show(`${LIST}/3`);
     await user.click(button("Insert into body"));
@@ -475,6 +512,7 @@ describe("inserting placeholders", () => {
       "Last name",
       "Year",
       "Documents button",
+      "Required documents",
     ]);
     await user.click(screen.getByRole("menuitem", { name: "Year" }));
     expect(data.insertHtml).toHaveBeenLastCalledWith(chipHtml("YEAR"));
@@ -509,11 +547,15 @@ describe("the body's views", () => {
     const user = userEvent.setup();
     show(`${LIST}/3`);
     fireEvent.change(screen.getByLabelText("Visual body"), {
-      target: { value: `<p>Hi ${chipHtml("FIRST_NAME")} <a href="&lt;!-- [DOCUMENTS_LINK] --&gt;">Go</a></p>` },
+      target: {
+        value: `<p>Hi ${chipHtml("FIRST_NAME")} <a href="&lt;!-- [DOCUMENTS_LINK] --&gt;">Go</a></p>${chipHtml("REQUIRED_DOCUMENTS")}`,
+      },
     });
     await user.click(button("Save"));
     await waitFor(() => expect(data.save).toHaveBeenCalled());
-    expect(data.save.mock.calls[0][0].body).toBe('<p>Hi <!-- [FIRST_NAME] --> <a href="<!-- [DOCUMENTS_LINK] -->">Go</a></p>');
+    expect(data.save.mock.calls[0][0].body).toBe(
+      '<p>Hi <!-- [FIRST_NAME] --> <a href="<!-- [DOCUMENTS_LINK] -->">Go</a></p><!-- [REQUIRED_DOCUMENTS] -->',
+    );
   });
 
   it("previews the template as the People App fills it in", async () => {
@@ -521,7 +563,11 @@ describe("the body's views", () => {
     show(`${LIST}/3`);
     await user.click(screen.getByRole("tab", { name: "Preview" }));
     expect(await screen.findByText("Welcome aboard, Jane")).toBeInTheDocument();
-    expect(data.preview).toHaveBeenCalledWith({ subject: "Welcome aboard", body: view().body });
+    expect(data.preview).toHaveBeenCalledWith({
+      subject: "Welcome aboard",
+      body: view().body,
+      requiredDocuments: ["NIC", "Birth certificate"],
+    });
     expect(screen.getByTitle("Preview of the onboarding email")).toHaveAttribute("sandbox", "");
   });
 

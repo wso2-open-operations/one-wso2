@@ -14,7 +14,8 @@
 // specific language governing permissions and limitations
 
 // A new joiner's documents, as People Ops see them: the personal details they
-// saved, each file they uploaded, and where it all stands. The recruiter or an
+// saved, each document the onboarding email asked for with the file uploaded
+// for it, and where it all stands. The recruiter or an
 // admin marks the documents verified once they've looked, and can take that
 // back. Files come through the People App with the user's sign-in: PDFs and
 // images open in a viewer, anything else is downloaded. The dialog always
@@ -32,7 +33,7 @@ import { formatProfileDate } from "@features/my/api/derive";
 import FieldGrid, { type FieldDef } from "@features/my/components/FieldGrid";
 import { useAccessToken } from "@hooks/useAccessToken";
 import { useNewJoinerDocuments, useUndoVerification, useVerifyDocuments } from "../api/useNewJoinerDocuments";
-import type { CandidatePersonalDetails, NewJoiner, NewJoinerDocument } from "../api/peopleOpsTypes";
+import type { CandidatePersonalDetails, NewJoiner, NewJoinerRequiredDocument } from "../api/peopleOpsTypes";
 import { DOCUMENTS_STATUS_CHIP, newJoinerName } from "./newJoiners";
 import { downloadDocumentFile, fetchDocumentPreview } from "./documentFiles";
 import { fileSize, sentOnLabel } from "./onboardingEmail";
@@ -156,7 +157,7 @@ function NewJoinerDocumentsPanel({
           </Alert>
         )}
         <PersonalDetails details={data.personalDetails} />
-        <Files files={data.files} onView={setViewing} onDownload={download} />
+        <Documents documents={data.documents} onView={setViewing} onDownload={download} />
       </Stack>
     );
   }
@@ -279,54 +280,75 @@ function PersonalDetails({ details }: { details: CandidatePersonalDetails | null
   );
 }
 
-function Files({
-  files,
+function Documents({
+  documents,
   onView,
   onDownload,
 }: {
-  files: NewJoinerDocument[];
+  documents: NewJoinerRequiredDocument[];
   onView: (name: string) => void;
   onDownload: (name: string) => void;
 }) {
+  const uploaded = documents.filter((document) => document.file !== null).length;
   return (
     <Box>
-      <Typography variant="subtitle2" component="h3" sx={{ mb: 1 }}>
-        Files
+      <Typography variant="subtitle2" component="h3">
+        Required documents
       </Typography>
-      {files.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No files uploaded yet.
+      {documents.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          No documents were asked for.
         </Typography>
       ) : (
-        <Box component="ul" role="list" aria-label="Files" sx={{ listStyle: "none", p: 0, m: 0 }}>
-          {files.map((file) => (
-            <Stack
-              component="li"
-              key={file.name}
-              aria-label={file.name}
-              direction="row"
-              spacing={1.5}
-              sx={{ alignItems: "center", py: 0.75, borderBottom: 1, borderColor: "divider", fontSize: 14 }}
-            >
-              <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{file.name}</Box>
-              <Typography component="span" variant="caption" color="text.secondary">
-                {fileSize(file.size)}
-              </Typography>
-              <Typography component="span" variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                {sentOnLabel(file.uploadedOn)}
-              </Typography>
-              {VIEWABLE.test(file.name) ? (
-                <Button size="small" onClick={() => onView(file.name)} aria-label={`View ${file.name}`}>
-                  View
-                </Button>
-              ) : (
-                <Button size="small" onClick={() => onDownload(file.name)} aria-label={`Download ${file.name}`}>
-                  Download
-                </Button>
-              )}
-            </Stack>
-          ))}
-        </Box>
+        <>
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
+            {uploaded} of {documents.length} uploaded
+          </Typography>
+          <Box component="ul" role="list" aria-label="Documents" sx={{ listStyle: "none", p: 0, m: 0 }}>
+            {documents.map(({ name, file }) => (
+              <Stack
+                component="li"
+                key={name}
+                aria-label={name}
+                direction="row"
+                spacing={1.5}
+                sx={{ alignItems: "center", py: 0.75, borderBottom: 1, borderColor: "divider", fontSize: 14 }}
+              >
+                <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                  <Box sx={{ fontWeight: 600 }}>{name}</Box>
+                  {file ? (
+                    <Typography component="span" variant="caption" color="text.secondary">
+                      {file.name}
+                    </Typography>
+                  ) : (
+                    <Typography component="span" variant="caption" color="text.secondary">
+                      Not uploaded
+                    </Typography>
+                  )}
+                </Box>
+                {file && (
+                  <>
+                    <Typography component="span" variant="caption" color="text.secondary">
+                      {fileSize(file.size)}
+                    </Typography>
+                    <Typography component="span" variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
+                      {sentOnLabel(file.uploadedOn)}
+                    </Typography>
+                    {VIEWABLE.test(file.name) ? (
+                      <Button size="small" onClick={() => onView(file.name)} aria-label={`View ${file.name}`}>
+                        View
+                      </Button>
+                    ) : (
+                      <Button size="small" onClick={() => onDownload(file.name)} aria-label={`Download ${file.name}`}>
+                        Download
+                      </Button>
+                    )}
+                  </>
+                )}
+              </Stack>
+            ))}
+          </Box>
+        </>
       )}
     </Box>
   );

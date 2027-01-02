@@ -15,7 +15,16 @@
 // under the License.
 
 import { describe, expect, it } from "vitest";
-import { dayLabel, emailChanged, fileSize, sentOnLabel, serializeDocument, splitAddresses } from "./onboardingEmail";
+import {
+  dayLabel,
+  emailChanged,
+  fileSize,
+  fillRequiredDocuments,
+  missingDocuments,
+  sentOnLabel,
+  serializeDocument,
+  splitAddresses,
+} from "./onboardingEmail";
 
 describe("fileSize", () => {
   it("shows small files in bytes", () => {
@@ -71,10 +80,16 @@ describe("serializeDocument", () => {
 });
 
 describe("emailChanged", () => {
-  const saved = { subject: "Welcome", body: "<p>Hi</p>", cc: ["a@example.com"] };
+  const saved = { subject: "Welcome", body: "<p>Hi</p>", cc: ["a@example.com"], requiredDocuments: ["SSN", "ID"] };
 
   it("is false when nothing differs", () => {
-    expect(emailChanged({ ...saved, cc: ["a@example.com"] }, saved)).toBe(false);
+    expect(emailChanged({ ...saved, cc: ["a@example.com"], requiredDocuments: ["SSN", "ID"] }, saved)).toBe(false);
+  });
+
+  it("is true when the required documents differ, in name, number or order", () => {
+    expect(emailChanged({ ...saved, requiredDocuments: ["SSN", "Passport"] }, saved)).toBe(true);
+    expect(emailChanged({ ...saved, requiredDocuments: ["SSN"] }, saved)).toBe(true);
+    expect(emailChanged({ ...saved, requiredDocuments: ["ID", "SSN"] }, saved)).toBe(true);
   });
 
   it("is true when the subject, the body or the cc differ", () => {
@@ -82,6 +97,62 @@ describe("emailChanged", () => {
     expect(emailChanged({ ...saved, body: "<p>Hello</p>" }, saved)).toBe(true);
     expect(emailChanged({ ...saved, cc: [] }, saved)).toBe(true);
     expect(emailChanged({ ...saved, cc: ["a@example.com", "b@example.com"] }, saved)).toBe(true);
+  });
+});
+
+describe("missingDocuments", () => {
+  it("names each listed document the email's text doesn't mention, in the list's order", () => {
+    expect(missingDocuments("<p>Send your SSN.</p>", ["Passport", "SSN", "ID card"])).toEqual(["Passport", "ID card"]);
+  });
+
+  it("finds a name whatever its case and spacing", () => {
+    expect(missingDocuments("<ul><li>birth\n   CERTIFICATE</li></ul>", ["Birth certificate"])).toEqual([]);
+  });
+
+  it("reads the email's text, not its markup", () => {
+    expect(missingDocuments("<p>Police &lt;report&gt;</p>", ["Police <report>"])).toEqual([]);
+    expect(missingDocuments('<p class="ID">Hi</p>', ["ID"])).toEqual(["ID"]);
+  });
+
+  it("leaves out a name not typed yet", () => {
+    expect(missingDocuments("<p>SSN</p>", ["SSN", "  "])).toEqual([]);
+  });
+});
+
+describe("fillRequiredDocuments", () => {
+  const LIST = '<ul data-required-documents="" style="color:#3F465C"><li>NIC</li></ul>';
+  const email = (body: string) => new DOMParser().parseFromString(`<p>Upload:</p>${body}`, "text/html");
+  const bullets = (doc: Document) => Array.from(doc.querySelectorAll("li")).map((li) => li.textContent);
+
+  it("writes one bullet per document into the marked list, keeping the list's style", () => {
+    const doc = email(LIST);
+    expect(fillRequiredDocuments(doc, ["SSN", "ID"])).toBe(true);
+    expect(bullets(doc)).toEqual(["SSN", "ID"]);
+    expect(doc.querySelector("ul")?.getAttribute("style")).toBe("color:#3F465C");
+  });
+
+  it("writes names as text, never as markup", () => {
+    const doc = email(LIST);
+    fillRequiredDocuments(doc, ["<b>Police</b> report"]);
+    expect(doc.querySelector("li")?.innerHTML).toBe("&lt;b&gt;Police&lt;/b&gt; report");
+  });
+
+  it("leaves out a name not typed yet", () => {
+    const doc = email(LIST);
+    fillRequiredDocuments(doc, ["SSN", " ", ""]);
+    expect(bullets(doc)).toEqual(["SSN"]);
+  });
+
+  it("fills every marked list", () => {
+    const doc = email(LIST + LIST);
+    fillRequiredDocuments(doc, ["SSN"]);
+    expect(bullets(doc)).toEqual(["SSN", "SSN"]);
+  });
+
+  it("changes nothing, and says so, when the email has no marked list", () => {
+    const doc = email("<ul><li>Bring a pen</li></ul>");
+    expect(fillRequiredDocuments(doc, ["SSN"])).toBe(false);
+    expect(bullets(doc)).toEqual(["Bring a pen"]);
   });
 });
 

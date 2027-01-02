@@ -34,6 +34,8 @@ const state = vi.hoisted(() => ({
   refetch: vi.fn(),
   asked: [] as unknown[],
 }));
+// What the dialog asked the body editor to do with the email's bullets.
+const bulletsAsked = vi.hoisted(() => ({ lists: [] as string[][] }));
 const mutations = vi.hoisted(() => ({
   save: { mutateAsync: vi.fn(), isPending: false },
   reset: { mutateAsync: vi.fn(), isPending: false },
@@ -48,15 +50,46 @@ vi.mock("../api/useOnboardingEmail", () => ({
   useResetOnboardingEmail: () => mutations.reset,
   useSendOnboardingEmail: () => mutations.send,
 }));
-vi.mock("./OnboardingEmailBodyEditor", () => ({
-  default: ({ html, editable, onChange }: { html: string; editable: boolean; onChange: (html: string) => void }) => (
-    <div data-testid="body-editor" data-html={html} data-editable={String(editable)}>
-      <button type="button" onClick={() => onChange("<p>Edited</p>")}>
-        Edit the body
-      </button>
-    </div>
-  ),
-}));
+vi.mock("./OnboardingEmailBodyEditor", async () => {
+  const { useImperativeHandle, useState } = await import("react");
+  return {
+    default: function BodyEditorStandIn({
+      html,
+      editable,
+      onChange,
+      handle,
+    }: {
+      html: string;
+      editable: boolean;
+      onChange: (html: string) => void;
+      handle?: React.Ref<unknown>;
+    }) {
+      // The bullets it was asked to write; a fresh editor has none.
+      const [bullets, setBullets] = useState<string | null>(null);
+      useImperativeHandle(handle, () => ({
+        insertHtml: () => false,
+        setRequiredDocuments: (names: string[]) => {
+          bulletsAsked.lists.push(names);
+          setBullets(names.join(", "));
+          onChange(`<p>Dear Jane,</p><ul data-required-documents="">${names.map((n) => `<li>${n}</li>`).join("")}</ul>`);
+          return true;
+        },
+      }));
+      return (
+        <div
+          data-testid="body-editor"
+          data-html={html}
+          data-editable={String(editable)}
+          data-bullets={bullets ?? undefined}
+        >
+          <button type="button" onClick={() => onChange("<p>Edited</p>")}>
+            Edit the body
+          </button>
+        </div>
+      );
+    },
+  };
+});
 
 const { default: OnboardingEmailDialog } = await import("./OnboardingEmailDialog");
 
@@ -77,16 +110,19 @@ const JOINER = {
   documentsStatus: null,
 } satisfies NewJoiner;
 
+// The email as the People App builds it: its bullets marked, so the dialog can rewrite them.
+const BODY = '<p>Dear Jane,</p><ul data-required-documents=""><li>NIC</li><li>Birth certificate</li></ul>';
 const EMAIL: OnboardingEmail = {
   candidateVacancyId: 42,
   to: "jane@example.com",
   cc: ["offers@example.com", "hr@example.com"],
   subject: "Welcome Aboard - Jane Doe",
-  body: "<p>Dear Jane,</p>",
+  body: BODY,
   attachments: [
     { name: "HR profiles template.docx", size: 979 },
     { name: "New Joinee Information.xlsx", size: 1637 },
   ],
+  requiredDocuments: ["NIC", "Birth certificate"],
   status: "TEMPLATE",
   sentBy: null,
   sentOn: null,
@@ -110,6 +146,11 @@ const ccField = () => ccBox().closest(".MuiAutocomplete-root") as HTMLElement;
 const ccChips = () => Array.from(ccField().querySelectorAll(".MuiChip-label")).map((chip) => chip.textContent);
 const button = (name: string) => within(dialog()).getByRole("button", { name });
 const editor = () => within(dialog()).getByTestId("body-editor");
+const documentRow = (n: number) => within(dialog()).getByRole("textbox", { name: `Required document ${n}` });
+const documentNames = () =>
+  within(within(dialog()).getByRole("list", { name: "Required documents" }))
+    .getAllByRole("textbox")
+    .map((box) => (box as HTMLInputElement).value);
 
 function open(email: OnboardingEmail = EMAIL, onClose = vi.fn()) {
   state.data = email;
@@ -119,6 +160,7 @@ function open(email: OnboardingEmail = EMAIL, onClose = vi.fn()) {
 
 beforeEach(() => {
   Object.assign(state, { data: undefined, isPending: false, isError: false, error: null, refetch: vi.fn(), asked: [] });
+  bulletsAsked.lists = [];
   for (const mutation of Object.values(mutations)) {
     mutation.mutateAsync.mockReset();
     mutation.mutateAsync.mockResolvedValue(undefined);
@@ -191,7 +233,7 @@ describe("an email not sent yet", () => {
 
   it("lets HR change the email itself where it stands", () => {
     open();
-    expect(editor()).toHaveAttribute("data-html", "<p>Dear Jane,</p>");
+    expect(editor()).toHaveAttribute("data-html", BODY);
     expect(editor()).toHaveAttribute("data-editable", "true");
   });
 
@@ -234,8 +276,91 @@ describe("an email not sent yet", () => {
     mutations.save.isPending = true;
     open();
     expect(subject()).toBeDisabled();
+    expect(documentRow(1)).toBeDisabled();
     expect(editor()).toHaveAttribute("data-editable", "false");
     expect(button("Send")).toBeDisabled();
+  });
+});
+
+describe("the joiner's required documents", () => {
+  it("shows the joiner's list, to change for them here", () => {
+    open();
+    expect(within(dialog()).getByRole("heading", { name: "Required documents" })).toBeInTheDocument();
+    expect(documentNames()).toEqual(["NIC", "Birth certificate"]);
+  });
+
+  it("rewrites the email's bullets as the list changes", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(within(dialog()).getByRole("button", { name: "Remove NIC" }));
+    expect(bulletsAsked.lists.at(-1)).toEqual(["Birth certificate"]);
+    expect(editor()).toHaveAttribute("data-bullets", "Birth certificate");
+  });
+
+  it("counts a change to the list as unsaved, and saves it with the draft", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(within(dialog()).getByRole("button", { name: "Remove NIC" }));
+    expect(within(dialog()).getByText("Unsaved changes")).toBeInTheDocument();
+    await user.click(button("Save draft"));
+    expect(mutations.save.mutateAsync).toHaveBeenCalledWith({
+      subject: "Welcome Aboard - Jane Doe",
+      body: '<p>Dear Jane,</p><ul data-required-documents=""><li>Birth certificate</li></ul>',
+      cc: ["offers@example.com", "hr@example.com"],
+      requiredDocuments: ["Birth certificate"],
+    });
+  });
+
+  it("can't be saved or sent while a document needs a name", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(within(dialog()).getByRole("button", { name: "Add document" }));
+    expect(within(dialog()).getByText("A required document needs a name.")).toBeInTheDocument();
+    expect(button("Save draft")).toBeDisabled();
+    expect(button("Send")).toBeDisabled();
+  });
+
+  it("says when no documents are listed, and can't be sent", () => {
+    open({ ...EMAIL, requiredDocuments: [] });
+    expect(within(dialog()).getByText("No documents listed. Add at least one before sending.")).toBeInTheDocument();
+    expect(button("Send")).toBeDisabled();
+  });
+
+  it("warns when the email doesn't mention a listed document, but still lets it be sent", () => {
+    open({ ...EMAIL, body: "<p>Dear Jane,</p>" });
+    expect(within(dialog()).getByText(/doesn't mention/)).toHaveTextContent(
+      "The email doesn't mention NIC, Birth certificate. The joiner still sees every document when they upload in Careers.",
+    );
+    expect(button("Send")).toBeEnabled();
+  });
+
+  it("has no warning when the email mentions every document", () => {
+    open();
+    expect(within(dialog()).queryByText(/doesn't mention/)).not.toBeInTheDocument();
+  });
+
+  it("says a saved draft keeps its own list", () => {
+    open(DRAFT);
+    expect(
+      within(dialog()).getByText("Saved with the draft. Reset to template to use the template's current list."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing about a draft's list for the template", () => {
+    open();
+    expect(within(dialog()).queryByText(/Saved with the draft/)).not.toBeInTheDocument();
+  });
+
+  it("puts the list and the email's bullets back when the changes are discarded", async () => {
+    const user = userEvent.setup();
+    open();
+    await user.click(within(dialog()).getByRole("button", { name: "Remove NIC" }));
+    await user.click(button("Reset to template"));
+    await user.click(within(asked("Discard your changes?")).getByRole("button", { name: "Discard" }));
+    expect(documentNames()).toEqual(["NIC", "Birth certificate"]);
+    // The editor is loaded afresh with the email as it was, bullets and all.
+    expect(editor()).not.toHaveAttribute("data-bullets");
+    expect(editor()).toHaveAttribute("data-html", BODY);
   });
 });
 
@@ -256,6 +381,7 @@ describe("saving a draft", () => {
       subject: "Welcome Aboard - Jane Doe!",
       body: "<p>Edited</p>",
       cc: ["offers@example.com", "hr@example.com", "new@example.com"],
+      requiredDocuments: ["NIC", "Birth certificate"],
     });
   });
 
@@ -330,6 +456,13 @@ describe("sending", () => {
     await user.click(within(question).getByRole("button", { name: "Send" }));
     expect(mutations.send.mutateAsync).toHaveBeenCalled();
     expect(mutations.save.mutateAsync).not.toHaveBeenCalled();
+  });
+
+  it("names the documents the email doesn't mention", async () => {
+    const user = userEvent.setup();
+    open({ ...EMAIL, body: "<p>Dear Jane,</p>" });
+    await user.click(button("Send"));
+    expect(asked("Send the onboarding email?")).toHaveTextContent("The email doesn't mention NIC, Birth certificate.");
   });
 
   it("says it goes only to the debug inbox while the People App is in debug mode", async () => {
@@ -410,7 +543,20 @@ describe("a sent email", () => {
     const frame = within(dialog()).getByTitle("Onboarding email as sent");
     expect(frame.tagName).toBe("IFRAME");
     expect(frame).toHaveAttribute("sandbox", "");
-    expect(frame).toHaveAttribute("srcdoc", "<p>Dear Jane,</p>");
+    expect(frame).toHaveAttribute("srcdoc", BODY);
+  });
+
+  it("shows the documents it asked for, with nothing to change", () => {
+    open(SENT);
+    const list = within(dialog()).getByRole("list", { name: "Required documents" });
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["NIC", "Birth certificate"]);
+    expect(within(dialog()).queryByRole("button", { name: "Add document" })).not.toBeInTheDocument();
+  });
+
+  it("says when it asked for no documents", () => {
+    // Emails sent before the documents list read as asking for none.
+    open({ ...SENT, requiredDocuments: [] });
+    expect(within(dialog()).getByText("No documents were asked for.")).toBeInTheDocument();
   });
 });
 

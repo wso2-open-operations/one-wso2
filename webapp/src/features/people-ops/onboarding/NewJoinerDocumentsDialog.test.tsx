@@ -102,11 +102,12 @@ const DETAILS: CandidatePersonalDetails = {
 const DOCUMENTS: NewJoinerDocuments = {
   status: "READY",
   personalDetails: DETAILS,
-  files: [
-    { name: "NIC.pdf", size: 2048, uploadedOn: "2026-12-19 21:50:34" },
-    { name: "Photo.png", size: 3 * 1024 * 1024, uploadedOn: "2026-12-19 21:51:00" },
-    { name: "Form.docx", size: 979, uploadedOn: "2026-12-19 21:52:00" },
-    { name: "Sheet.xlsx", size: 1637, uploadedOn: "2026-12-19 21:53:00" },
+  documents: [
+    { name: "NIC", file: { name: "NIC.pdf", size: 2048, uploadedOn: "2026-12-19 21:50:34" } },
+    { name: "Photo", file: { name: "Photo.png", size: 3 * 1024 * 1024, uploadedOn: "2026-12-19 21:51:00" } },
+    { name: "Form", file: { name: "Form.docx", size: 979, uploadedOn: "2026-12-19 21:52:00" } },
+    { name: "Sheet", file: { name: "Sheet.xlsx", size: 1637, uploadedOn: "2026-12-19 21:53:00" } },
+    { name: "Birth certificate", file: null },
   ],
   verifiedBy: null,
   verifiedOn: null,
@@ -121,7 +122,8 @@ const VERIFIED: NewJoinerDocuments = {
 
 const dialog = () => screen.getByRole("dialog", { name: /Documents/ });
 const button = (name: string) => within(dialog()).getByRole("button", { name });
-const file = (name: string) => within(dialog()).getByRole("listitem", { name });
+// A document's row, by the document's name.
+const row = (name: string) => within(dialog()).getByRole("listitem", { name });
 
 function open(documents: NewJoinerDocuments = DOCUMENTS, onClose = vi.fn()) {
   state.data = documents;
@@ -203,7 +205,7 @@ describe("closing and reopening", () => {
 
 describe("a step that isn't open", () => {
   it("says the onboarding email hasn't been sent, with nothing to verify", () => {
-    open({ ...DOCUMENTS, status: "NOT_OPEN", personalDetails: null, files: [], recruiter: null });
+    open({ ...DOCUMENTS, status: "NOT_OPEN", personalDetails: null, documents: [], recruiter: null });
     expect(within(dialog()).getByText("The onboarding email hasn't been sent yet")).toBeInTheDocument();
     expect(within(dialog()).queryByRole("button", { name: "Mark as verified" })).not.toBeInTheDocument();
     expect(within(dialog()).queryByRole("button", { name: "Undo verification" })).not.toBeInTheDocument();
@@ -225,33 +227,55 @@ describe("personal details", () => {
   });
 
   it("says so when nothing is saved yet", () => {
-    open({ ...DOCUMENTS, status: "NOT_STARTED", personalDetails: null, files: [] });
+    open({ ...DOCUMENTS, status: "NOT_STARTED", personalDetails: null, documents: [{ name: "NIC", file: null }] });
     expect(within(dialog()).getByText("No personal details saved yet.")).toBeInTheDocument();
-    expect(within(dialog()).getByText("No files uploaded yet.")).toBeInTheDocument();
+    expect(within(dialog()).getByText("0 of 1 uploaded")).toBeInTheDocument();
+    expect(row("NIC")).toHaveTextContent("Not uploaded");
   });
 });
 
-describe("files", () => {
-  it("lists each file with its size and upload date", () => {
+describe("documents", () => {
+  it("lists each document in order, with how many have a file", () => {
     open();
-    expect(file("NIC.pdf")).toHaveTextContent("NIC.pdf");
-    expect(file("NIC.pdf")).toHaveTextContent("2 KB");
-    expect(file("NIC.pdf")).toHaveTextContent("19 Dec 2026, 13:50");
-    expect(file("Photo.png")).toHaveTextContent("3 MB");
+    expect(within(dialog()).getByText("4 of 5 uploaded")).toBeInTheDocument();
+    const names = within(within(dialog()).getByRole("list", { name: "Documents" }))
+      .getAllByRole("listitem")
+      .map((item) => item.getAttribute("aria-label"));
+    expect(names).toEqual(["NIC", "Photo", "Form", "Sheet", "Birth certificate"]);
+  });
+
+  it("shows a document's file with its size and upload date", () => {
+    open();
+    expect(row("NIC")).toHaveTextContent("NIC.pdf");
+    expect(row("NIC")).toHaveTextContent("2 KB");
+    expect(row("NIC")).toHaveTextContent("19 Dec 2026, 13:50");
+    expect(row("Photo")).toHaveTextContent("3 MB");
+  });
+
+  it("says Not uploaded for a document with no file, with nothing to open", () => {
+    open();
+    expect(row("Birth certificate")).toHaveTextContent("Not uploaded");
+    expect(within(row("Birth certificate")).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says when no documents were asked for", () => {
+    open({ ...DOCUMENTS, documents: [] });
+    expect(within(dialog()).getByText("No documents were asked for.")).toBeInTheDocument();
+    expect(within(dialog()).queryByText(/of 0 uploaded/)).not.toBeInTheDocument();
   });
 
   it("offers View for PDFs and images, and Download for the rest", () => {
     open();
-    expect(within(file("NIC.pdf")).getByRole("button", { name: "View NIC.pdf" })).toBeInTheDocument();
-    expect(within(file("Photo.png")).getByRole("button", { name: "View Photo.png" })).toBeInTheDocument();
-    expect(within(file("Form.docx")).queryByRole("button", { name: /View/ })).not.toBeInTheDocument();
-    expect(within(file("Form.docx")).getByRole("button", { name: "Download Form.docx" })).toBeInTheDocument();
-    expect(within(file("Sheet.xlsx")).getByRole("button", { name: "Download Sheet.xlsx" })).toBeInTheDocument();
+    expect(within(row("NIC")).getByRole("button", { name: "View NIC.pdf" })).toBeInTheDocument();
+    expect(within(row("Photo")).getByRole("button", { name: "View Photo.png" })).toBeInTheDocument();
+    expect(within(row("Form")).queryByRole("button", { name: /View/ })).not.toBeInTheDocument();
+    expect(within(row("Form")).getByRole("button", { name: "Download Form.docx" })).toBeInTheDocument();
+    expect(within(row("Sheet")).getByRole("button", { name: "Download Sheet.xlsx" })).toBeInTheDocument();
   });
 
   it("opens a PDF in the viewer, fetched from its own address", async () => {
     open();
-    await userEvent.click(within(file("NIC.pdf")).getByRole("button", { name: "View NIC.pdf" }));
+    await userEvent.click(within(row("NIC")).getByRole("button", { name: "View NIC.pdf" }));
     // The stand-in isn't in a portal, so the open dialog hides it from the role queries.
     const viewer = screen.getByRole("dialog", { name: "Viewer", hidden: true });
     expect(viewer).toHaveTextContent("NIC.pdf");
@@ -265,9 +289,9 @@ describe("files", () => {
 
   it("encodes an awkward file name in the address, and downloads it under the raw name", async () => {
     const awkward = "My ID #1 100% é.pdf";
-    open({ ...DOCUMENTS, files: [{ name: awkward, size: 10, uploadedOn: "2026-12-19 21:50:34" }] });
+    open({ ...DOCUMENTS, documents: [{ name: "ID", file: { name: awkward, size: 10, uploadedOn: "2026-12-19 21:50:34" } }] });
     const encoded = "My%20ID%20%231%20100%25%20%C3%A9.pdf";
-    await userEvent.click(within(file(awkward)).getByRole("button", { name: `View ${awkward}` }));
+    await userEvent.click(within(row("ID")).getByRole("button", { name: `View ${awkward}` }));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Viewer", hidden: true })).getByRole("button", { name: "Load it", hidden: true }));
     await waitFor(() => expect(files.fetchDocumentPreview).toHaveBeenCalled());
     expect(files.fetchDocumentPreview.mock.calls[0]![0]).toBe(peopleServiceUrls.newJoinerDocumentFile(42, awkward));
@@ -277,8 +301,8 @@ describe("files", () => {
 
   it("downloads an awkward file name from its encoded address, saved under the raw name", async () => {
     const awkward = "My ID #1 100% é.docx";
-    open({ ...DOCUMENTS, files: [{ name: awkward, size: 10, uploadedOn: "2026-12-19 21:50:34" }] });
-    await userEvent.click(within(file(awkward)).getByRole("button", { name: `Download ${awkward}` }));
+    open({ ...DOCUMENTS, documents: [{ name: "ID", file: { name: awkward, size: 10, uploadedOn: "2026-12-19 21:50:34" } }] });
+    await userEvent.click(within(row("ID")).getByRole("button", { name: `Download ${awkward}` }));
     await waitFor(() => expect(files.downloadDocumentFile).toHaveBeenCalled());
     const [url, token, name] = files.downloadDocumentFile.mock.calls[0]!;
     expect(url).toBe(peopleServiceUrls.newJoinerDocumentFile(42, awkward));
@@ -288,7 +312,7 @@ describe("files", () => {
 
   it("downloads a DOCX under its own name", async () => {
     open();
-    await userEvent.click(within(file("Form.docx")).getByRole("button", { name: "Download Form.docx" }));
+    await userEvent.click(within(row("Form")).getByRole("button", { name: "Download Form.docx" }));
     await waitFor(() =>
       expect(files.downloadDocumentFile).toHaveBeenCalledWith(
         expect.stringContaining("/new-joiners/42/documents/files/Form.docx"),
@@ -301,7 +325,7 @@ describe("files", () => {
   it("says why a download failed", async () => {
     files.downloadDocumentFile.mockRejectedValue(new HttpError("https://people.test/f", 404, JSON.stringify({ message: "No such file" })));
     open();
-    await userEvent.click(within(file("Form.docx")).getByRole("button", { name: "Download Form.docx" }));
+    await userEvent.click(within(row("Form")).getByRole("button", { name: "Download Form.docx" }));
     expect(await within(dialog()).findByText(/No such file/)).toBeInTheDocument();
   });
 });

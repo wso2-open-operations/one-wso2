@@ -14,8 +14,8 @@
 // specific language governing permissions and limitations
 // under the License.
 
-// Master Data → Onboarding Emails → one template: its subject, body, cc and
-// recruiter. `/new` is the first Save of a template that isn't stored yet
+// Master Data → Onboarding Emails → one template: its subject, body, cc,
+// recruiter and required documents. `/new` is the first Save of a template that isn't stored yet
 // (copied from another, or pasted); `/:id` edits a stored one. Admin only.
 
 import { useRef, useState } from "react";
@@ -41,14 +41,20 @@ import {
 } from "../api/useOnboardingEmailTemplates";
 import type { OnboardingEmailTemplateContent, OnboardingEmailTemplateView, TemplateFile } from "../api/peopleOpsTypes";
 import CcField from "../onboarding/CcField";
+import RequiredDocumentsField from "../onboarding/RequiredDocumentsField";
 import TemplateBodyField from "../onboarding/TemplateBodyField";
 import TemplateFilesSection from "../onboarding/TemplateFilesSection";
 import { dayLabel } from "../onboarding/onboardingEmail";
-import { PLACEHOLDERS, hasDocumentsButton, invalidAddresses, placeholder, unknownPlaceholders } from "../onboarding/templateBody";
+import {
+  PLACEHOLDERS,
+  invalidAddresses,
+  placeholder,
+  requiredDocumentProblems,
+  templateSaveWarnings,
+  unknownPlaceholders,
+} from "../onboarding/templateBody";
 
 const STALE = "Someone else changed this template. Reload to see their version.";
-const NO_DOCUMENTS_BUTTON =
-  "This email has no Documents button, so new joiners won't get a link to upload their documents. Save anyway?";
 
 export default function OnboardingEmailTemplatePage() {
   return (
@@ -108,7 +114,7 @@ type Mode =
   | { kind: "edit"; id: number }
   | { kind: "new"; countryCode: string; employmentType: string; copyOf: number | null };
 
-const BLANK: OnboardingEmailTemplateContent = { subject: "", body: "", cc: [], recruiter: null };
+const BLANK: OnboardingEmailTemplateContent = { subject: "", body: "", cc: [], recruiter: null, requiredDocuments: [] };
 
 // Reads the template the form starts from, once. The form's own state takes
 // over from there: a later read of the same template (after a save, say) must
@@ -165,6 +171,7 @@ function Loader({ mode }: { mode: Mode }) {
           cc: snapshot.cc,
           // A copy starts with no recruiter: that belongs to the pair, not the email.
           recruiter: mode.kind === "edit" ? snapshot.recruiter : null,
+          requiredDocuments: snapshot.requiredDocuments,
         };
 
   return (
@@ -182,12 +189,14 @@ function Loader({ mode }: { mode: Mode }) {
   );
 }
 
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((item, i) => item === b[i]);
+
 const sameContent = (a: OnboardingEmailTemplateContent, b: OnboardingEmailTemplateContent) =>
   a.subject === b.subject &&
   a.body === b.body &&
   (a.recruiter ?? "") === (b.recruiter ?? "") &&
-  a.cc.length === b.cc.length &&
-  a.cc.every((address, i) => address === b.cc[i]);
+  sameList(a.cc, b.cc) &&
+  sameList(a.requiredDocuments, b.requiredDocuments);
 
 type Problem = { kind: "stale" } | { kind: "text"; text: string };
 
@@ -227,15 +236,24 @@ function Editor({
   const [body, setBody] = useState(initial.body);
   const [cc, setCc] = useState(initial.cc);
   const [recruiter, setRecruiter] = useState(initial.recruiter ?? "");
+  const [requiredDocuments, setRequiredDocuments] = useState(initial.requiredDocuments);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [asking, setAsking] = useState<ConfirmationContent | null>(null);
 
-  const current: OnboardingEmailTemplateContent = { subject, body, cc, recruiter: recruiter.trim() || null };
+  const current: OnboardingEmailTemplateContent = {
+    subject,
+    body,
+    cc,
+    recruiter: recruiter.trim() || null,
+    // The People App stores the names trimmed; sending them so keeps the saved form equal to the stored one.
+    requiredDocuments: requiredDocuments.map((name) => name.trim()),
+  };
   const dirty = !sameContent(current, baseline);
   useWarnBeforeUnload(dirty);
 
   const badCc = invalidAddresses(cc).length > 0;
+  const badDocuments = requiredDocumentProblems(requiredDocuments).some((p) => p !== null);
   const toList = () => void navigate(ONBOARDING_EMAILS_PATH);
 
   const store = async () => {
@@ -272,10 +290,11 @@ function Editor({
       setProblem({ kind: "text", text: `The email has ${names}, which the People App can't fill in.` });
       return;
     }
-    if (!hasDocumentsButton(body)) {
+    const warnings = templateSaveWarnings(body, current.requiredDocuments);
+    if (warnings.length > 0) {
       setAsking({
-        title: "No Documents button",
-        text: NO_DOCUMENTS_BUTTON,
+        title: "Save anyway?",
+        text: warnings.join(" "),
         confirmLabel: "Save anyway",
         confirmAction: () => void store(),
       });
@@ -377,6 +396,7 @@ function Editor({
         body={body}
         onChange={setBody}
         subject={subject}
+        requiredDocuments={current.requiredDocuments}
         disabled={busy}
         initialView={mode.kind === "new" && mode.copyOf === null ? "html" : "visual"}
       />
@@ -393,6 +413,8 @@ function Editor({
         }
       />
 
+      <RequiredDocumentsField value={requiredDocuments} onChange={setRequiredDocuments} disabled={busy} />
+
       {stored && <TemplateFilesSection templateId={stored.id} files={files} />}
 
       <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between" }}>
@@ -407,7 +429,7 @@ function Editor({
           <Button onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-          <Button variant="contained" disabled={busy || badCc} onClick={onSave}>
+          <Button variant="contained" disabled={busy || badCc || badDocuments} onClick={onSave}>
             {busy ? "Saving…" : "Save"}
           </Button>
         </Stack>

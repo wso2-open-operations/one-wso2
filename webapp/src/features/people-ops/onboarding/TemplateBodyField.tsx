@@ -43,6 +43,7 @@ export default function TemplateBodyField({
   body,
   onChange,
   subject,
+  requiredDocuments,
   initialView = "visual",
   disabled = false,
 }: {
@@ -50,6 +51,8 @@ export default function TemplateBodyField({
   onChange: (html: string) => void;
   /** The subject, for Preview. */
   subject: string;
+  /** The required documents as they stand, for Preview's list. */
+  requiredDocuments: string[];
   initialView?: BodyView;
   disabled?: boolean;
 }) {
@@ -75,7 +78,7 @@ export default function TemplateBodyField({
     const mine = ++asked.current;
     setPreview({ status: "loading" });
     try {
-      const filled = await previewer.mutateAsync({ subject, body });
+      const filled = await previewer.mutateAsync({ subject, body, requiredDocuments });
       if (mine === asked.current) setPreview({ status: "ready", subject: filled.subject, body: filled.body });
     } catch (err) {
       if (mine === asked.current) setPreview({ status: "error", message: describeError(err) });

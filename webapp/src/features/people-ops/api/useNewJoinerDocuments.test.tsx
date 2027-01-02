@@ -50,7 +50,7 @@ const { NEW_JOINER_DOCUMENTS_KEY, useNewJoinerDocuments, useUndoVerification, us
 );
 const { NEW_JOINERS_KEY } = await import("./useNewJoiners");
 
-const READY = { status: "READY", personalDetails: null, files: [], verifiedBy: null, verifiedOn: null, recruiter: null };
+const READY = { status: "READY", personalDetails: null, documents: [], verifiedBy: null, verifiedOn: null, recruiter: null };
 const VERIFIED = { ...READY, status: "VERIFIED", verifiedBy: "recruiter@example.com", verifiedOn: "2026-12-19 21:50:34" };
 const LIST_KEY = [...NEW_JOINERS_KEY, "u1", { startFrom: "2026-11-19", startTo: null }];
 

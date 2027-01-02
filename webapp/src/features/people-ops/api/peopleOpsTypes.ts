@@ -476,12 +476,20 @@ export interface NewJoinerDocument {
   uploadedOn: string;
 }
 
+// A document the joiner's onboarding email asks for, and the file uploaded for it.
+export interface NewJoinerRequiredDocument {
+  name: string;
+  // Null until the joiner uploads one.
+  file: NewJoinerDocument | null;
+}
+
 // What HR sees of a new joiner's documents step. NOT_OPEN: the step hasn't
 // opened yet. verifiedOn is "YYYY-MM-DD HH:mm:ss", UTC.
 export interface NewJoinerDocuments {
   status: DocumentsStatus | "NOT_OPEN";
   personalDetails: CandidatePersonalDetails | null;
-  files: NewJoinerDocument[];
+  // The documents the sent email asks for, in its order.
+  documents: NewJoinerRequiredDocument[];
   verifiedBy: string | null;
   verifiedOn: string | null;
   recruiter: string | null;
@@ -506,6 +514,8 @@ export interface OnboardingEmail {
   // HTML, from the template: show it only in a sandboxed frame.
   body: string;
   attachments: OnboardingAttachment[];
+  // The documents the email asks the joiner to upload, in order.
+  requiredDocuments: string[];
   status: OnboardingEmailStatus;
   // Who sent it and when ("yyyy-MM-dd HH:mm:ss", UTC); null until it is sent.
   sentBy: string | null;
@@ -525,6 +535,9 @@ export interface OnboardingEmailDraft {
   subject: string;
   body: string;
   cc: string[];
+  // The documents this joiner is asked to upload, in order; the People App
+  // keeps them in their own column and checks uploads against them.
+  requiredDocuments: string[];
 }
 
 // ---- Onboarding email templates (Master Data) ------------------------------
@@ -537,6 +550,8 @@ export interface OnboardingEmailTemplateContent {
   cc: string[];
   // The recruiter's address, or null for none.
   recruiter: string | null;
+  // The documents a new joiner must upload, one file each, in this order.
+  requiredDocuments: string[];
 }
 
 export interface NewOnboardingEmailTemplate extends OnboardingEmailTemplateContent {
@@ -553,6 +568,8 @@ export interface OnboardingEmailTemplateChange extends OnboardingEmailTemplateCo
 export interface TemplatePreviewRequest {
   subject: string;
   body: string;
+  // The list as it stands in the editor, for the Required documents chip.
+  requiredDocuments: string[];
 }
 
 export interface TemplatePreview {
@@ -590,6 +607,7 @@ export interface OnboardingEmailTemplateView {
   cc: string[];
   recruiter: string | null;
   files: TemplateFile[];
+  requiredDocuments: string[];
   updatedBy: string;
   // "YYYY-MM-DD HH:mm:ss", UTC.
   updatedOn: string;

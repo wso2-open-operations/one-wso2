@@ -6,6 +6,8 @@ here goes on `feat/new-joiners` in the people-ops-suite and one-wso2 repos.
 
 File storage moved to Google Drive: see [new-joiners-file-storage.md](new-joiners-file-storage.md), which replaces what this spec says about Azure.
 
+Each template also lists the documents a new joiner must upload: see [new-joiners-required-documents.md](new-joiners-required-documents.md), which wins where the two differ.
+
 People Ops admins get a Master Data page in One WSO2 for the onboarding email templates: one per
 country and employment type, each with its subject, body, Cc, recruiter and attached files. Today,
 adding or changing any of that needs a developer.
@@ -147,16 +149,17 @@ A page at `/people-ops/master-data/onboarding-emails/:id` (and `/new`):
 | Last name | `<!-- [LAST_NAME] -->` | their last name, from the ATS |
 | Year | `<!-- [YEAR] -->` | the current year |
 | Documents button | a link whose `href` is `<!-- [DOCUMENTS_LINK] -->` | the Careers documents step for that application |
+| Required documents | `<!-- [REQUIRED_DOCUMENTS] -->` | the template's list of required documents, as bullets (body only) |
 
 - **Where they work.** The subject's Insert menu offers First name, Last name and Year, and the body's
-  offers all four. Saving accepts any of the four in either, the same as sending does.
+  offers all five. Saving accepts any of the five in either, the same as sending does.
 - **The Documents button** is inserted as a ready-made button: a styled link with the text "Upload
   your documents". The Visual view shows it as a button and keeps its link as the placeholder.
 
 **Save checks** (the People App checks the same on every save):
 
 - **Subject:** not empty, one line, at most 255 characters.
-- **Body:** not empty, at most 1 MB, and no placeholder other than the four above.
+- **Body:** not empty, at most 1 MB, and no placeholder other than the five above.
 - **Missing Documents button.** If the body has no `[DOCUMENTS_LINK]` placeholder anywhere, Save asks "This email has no
   Documents button, so new joiners won't get a link to upload their documents. Save anyway?" It
   doesn't block.
@@ -237,7 +240,8 @@ template's version travels as `version` (an opaque string): PATCH sends it in th
 
 ### Data
 
-- **No new columns.** `onboarding_email_templates` already has every field the page edits, plus
+- **One new column**, `required_documents` (see [new-joiners-required-documents.md](new-joiners-required-documents.md)).
+  Otherwise `onboarding_email_templates` already has every field the page edits, plus
   `created_by/on` and `updated_by/on`, set from the admin's token.
 - **The folder.** A template's Google Drive folder, named `<country_code> - <employment_type>` in the
   Templates folder, is made by the People App when the template gets its first file. Its link

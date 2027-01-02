@@ -158,7 +158,15 @@ describe("changing templates", () => {
   it("creates a template and marks the dependents stale", async () => {
     mocks.post.mockResolvedValue(VIEW);
     const { result } = renderHook(() => useCreateOnboardingEmailTemplate(), { wrapper });
-    const template = { countryCode: "LK", employmentType: "Permanent", subject: "Welcome", body: "<p>Hi</p>", cc: [], recruiter: null };
+    const template = {
+      countryCode: "LK",
+      employmentType: "Permanent",
+      subject: "Welcome",
+      body: "<p>Hi</p>",
+      cc: [],
+      recruiter: null,
+      requiredDocuments: ["NIC"],
+    };
     await act(() => result.current.mutateAsync(template));
     expect(mocks.post).toHaveBeenCalledWith(BASE, "tok", template);
     expect(stale(LIST) && stale(NEW_JOINERS) && stale(EMAIL)).toBe(true);
@@ -167,7 +175,7 @@ describe("changing templates", () => {
   it("saves the change with its version and marks the dependents stale", async () => {
     mocks.patch.mockResolvedValue(VIEW);
     const { result } = renderHook(() => useSaveOnboardingEmailTemplate(4), { wrapper });
-    const change = { version: VERSION, subject: "Welcome", body: "<p>Hi</p>", cc: [], recruiter: null };
+    const change = { version: VERSION, subject: "Welcome", body: "<p>Hi</p>", cc: [], recruiter: null, requiredDocuments: ["NIC"] };
     await act(() => result.current.mutateAsync(change));
     expect(mocks.patch).toHaveBeenCalledWith(`${BASE}/4`, "tok", change);
     expect(stale(LIST) && stale(NEW_JOINERS) && stale(EMAIL)).toBe(true);
@@ -184,8 +192,8 @@ describe("changing templates", () => {
   it("previews without touching the caches", async () => {
     mocks.post.mockResolvedValue({ subject: "Hi", body: "<p>Hi Jane</p>" });
     const { result } = renderHook(() => usePreviewOnboardingEmailTemplate(), { wrapper });
-    await act(() => result.current.mutateAsync({ subject: "Hi", body: "<p>Hi</p>" }));
-    expect(mocks.post).toHaveBeenCalledWith(`${BASE}/preview`, "tok", { subject: "Hi", body: "<p>Hi</p>" });
+    await act(() => result.current.mutateAsync({ subject: "Hi", body: "<p>Hi</p>", requiredDocuments: ["NIC"] }));
+    expect(mocks.post).toHaveBeenCalledWith(`${BASE}/preview`, "tok", { subject: "Hi", body: "<p>Hi</p>", requiredDocuments: ["NIC"] });
     expect(stale(LIST)).toBe(false);
   });
 });

@@ -20,8 +20,11 @@ import {
   PLACEHOLDERS,
   fromEditable,
   hasDocumentsButton,
+  hasRequiredDocumentsList,
   isEmailAddress,
   placeholder,
+  requiredDocumentProblems,
+  templateSaveWarnings,
   toEditable,
   unknownPlaceholders,
 } from "./templateBody";
@@ -45,10 +48,10 @@ describe("templateBody", () => {
     expect(fromEditable('<a href="&lt;!-- [DOCUMENTS_LINK] --&gt;">Go</a>')).toBe('<a href="<!-- [DOCUMENTS_LINK] -->">Go</a>');
   });
 
-  it("lists the placeholders in order, none but the link barred from the subject", () => {
-    expect(PLACEHOLDERS.map((p) => p.name)).toEqual(["FIRST_NAME", "LAST_NAME", "YEAR", "DOCUMENTS_LINK"]);
-    expect(PLACEHOLDERS.map((p) => p.label)).toEqual(["First name", "Last name", "Year", "Documents button"]);
-    expect(PLACEHOLDERS.filter((p) => !p.inSubject).map((p) => p.name)).toEqual(["DOCUMENTS_LINK"]);
+  it("lists the placeholders in order, none but the link and the list barred from the subject", () => {
+    expect(PLACEHOLDERS.map((p) => p.name)).toEqual(["FIRST_NAME", "LAST_NAME", "YEAR", "DOCUMENTS_LINK", "REQUIRED_DOCUMENTS"]);
+    expect(PLACEHOLDERS.map((p) => p.label)).toEqual(["First name", "Last name", "Year", "Documents button", "Required documents"]);
+    expect(PLACEHOLDERS.filter((p) => !p.inSubject).map((p) => p.name)).toEqual(["DOCUMENTS_LINK", "REQUIRED_DOCUMENTS"]);
     expect(placeholder("YEAR")).toBe("<!-- [YEAR] -->");
   });
 
@@ -59,6 +62,43 @@ describe("templateBody", () => {
   it("knows whether the Documents button is there", () => {
     expect(hasDocumentsButton(DOCUMENTS_BUTTON_HTML)).toBe(true);
     expect(hasDocumentsButton("<p>Hi</p>")).toBe(false);
+  });
+
+  it("knows whether the required documents list is there", () => {
+    expect(hasRequiredDocumentsList("<p>Upload:</p><!-- [REQUIRED_DOCUMENTS] -->")).toBe(true);
+    expect(hasRequiredDocumentsList("<p>Upload:</p><!--[REQUIRED_DOCUMENTS]-->")).toBe(true);
+    expect(hasRequiredDocumentsList(DOCUMENTS_BUTTON_HTML)).toBe(false);
+  });
+
+  it("checks each required document's name as the People App does", () => {
+    expect(requiredDocumentProblems(["NIC", "nic", " ", "a/b"])).toEqual([
+      null,
+      '"nic" is listed twice.',
+      "A required document needs a name.",
+      '"a/b" can\'t be a document name. Leave out slashes and control characters.',
+    ]);
+    expect(requiredDocumentProblems(["x".repeat(100), "y".repeat(101), ".."])).toEqual([
+      null,
+      "Keep each required document's name to 100 characters.",
+      '".." can\'t be a document name. Leave out slashes and control characters.',
+    ]);
+  });
+
+  it("names only the second of two names that differ in case, and trims before comparing", () => {
+    expect(requiredDocumentProblems([" Police report", "police REPORT "])).toEqual([null, '"police REPORT" is listed twice.']);
+  });
+
+  it("warns about each thing a save would leave out, in order", () => {
+    const full = `${DOCUMENTS_BUTTON_HTML}<!-- [REQUIRED_DOCUMENTS] -->`;
+    expect(templateSaveWarnings(full, ["NIC"])).toEqual([]);
+    expect(templateSaveWarnings("<p>Hi</p>", [])).toEqual([
+      "This email has no Documents button, so new joiners won't get a link to upload their documents.",
+      "The email doesn't show the required documents. Insert the Required documents chip so candidates see the list.",
+      "No required documents are listed, so this email can't be sent until you add some.",
+    ]);
+    expect(templateSaveWarnings(DOCUMENTS_BUTTON_HTML, ["NIC"])).toEqual([
+      "The email doesn't show the required documents. Insert the Required documents chip so candidates see the list.",
+    ]);
   });
 
   it("recognises an email address", () => {

@@ -6,6 +6,8 @@
 
 File storage moved to Google Drive: see [new-joiners-file-storage.md](new-joiners-file-storage.md), which replaces what this spec says about Azure.
 
+The candidate now uploads one file for each document on their list: see [new-joiners-required-documents.md](new-joiners-required-documents.md), which wins where the two differ.
+
 **Repos:**
 
 - One WSO2: the New Joiners page.
@@ -100,7 +102,7 @@ anything that isn't `READY`.
 **Mark as complete needs:**
 
 - every required personal details field saved
-- at least one file
+- a file for every document on the joiner's list
 
 Otherwise it's refused with `400` and a message saying what's missing.
 
@@ -167,7 +169,7 @@ uses it that way for interviews.
                                                                         [Save]
    Documents
      Upload the documents your onboarding email lists.
-     PDF, JPG, PNG, DOCX or XLSX · up to 10 MB each · up to 30 files
+     PDF, JPG, PNG, DOCX or XLSX · up to 10 MB each
      [Upload files]
      John Doe - NIC.pdf             1.2 MB   uploaded 20 Dec      [Delete]
      John Doe - Birth cert.jpg      0.8 MB   uploaded 20 Dec      [Delete]
@@ -293,9 +295,9 @@ doesn't match, it returns `404`, so it gives nothing away.
 
 | Endpoint | Does |
 |:--|:--|
-| `GET careers/new-joiners/{cvId}/documents` | `{status, personalDetails, files: [{name, size, uploadedOn}]}`. For `NOT_OPEN`, only the status. |
+| `GET careers/new-joiners/{cvId}/documents` | `{status, personalDetails, documents: [{name, file: {name, size, uploadedOn} \| null}]}`. For `NOT_OPEN`, only the status. |
 | `PUT careers/new-joiners/{cvId}/documents/personal-details` | Saves the form; required fields may be empty until complete. |
-| `POST careers/new-joiners/{cvId}/documents/files` | One file, as JSON `{name, content}` with the content in base64. If the name exists, `409` unless `?replace=true`. |
+| `POST careers/new-joiners/{cvId}/documents/files` | One file for one listed document, as JSON `{document, name, content}` with the content in base64. If the document has a file, `409` unless `?replace=true`. |
 | `DELETE careers/new-joiners/{cvId}/documents/files/{name}` | Deletes one file. |
 | `POST careers/new-joiners/{cvId}/documents/complete` | Marks it complete, or explains what's missing. |
 | `GET careers/new-joiners/{cvId}/onboarding-email` | The email as sent: `{subject, body, attachments: [name]}`, without to or cc. `404` until it is `SENT`. |
@@ -307,7 +309,7 @@ otherwise), and follows the status table.
 
 - Allowed types are PDF, JPEG, PNG, DOCX and XLSX, recognised by the file's first bytes. DOCX and XLSX
   are ZIP files, so they also need the matching extension.
-- Up to 10 MB a file and 30 files a new joiner. The request limit is the base64 of 10 MB plus
+- Up to 10 MB a file, and one file for each listed document. The request limit is the base64 of 10 MB plus
   64 KB for the name and the JSON (14,046,552 bytes).
 - File names are checked: no folders, no control characters, and a length limit. So a name can't
   reach outside the candidate's folder.
