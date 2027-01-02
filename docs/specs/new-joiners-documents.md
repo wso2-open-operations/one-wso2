@@ -406,12 +406,14 @@ template names.
   App logs a warning. Debug mode applies, as for every People App email.
 - **From:** `[people.onboarding] onboardingEmailFrom`.
 - **Subject:** `Documents ready to verify – Jane Doe (Software Engineer)`.
-- **Body:** the joiner's name, position, employment type, offer country ("Sri Lanka (LK)"), start date ("12 Jan
-  2027") and "2 of 2 documents uploaded". Then a **Review documents** button to
+- **Body:** in the Choreo Labs email design the onboarding emails use: the logo bar, a navy "Ready to verify"
+  header, a white card and a slim footer, with the same dark-mode handling. The card gives the joiner's name,
+  position, employment type, offer country ("Sri Lanka (LK)"), start date ("12 Jan 2027") and "2 of 2 documents
+  uploaded". Then a **Review documents** button to
   `[people.onboarding] newJoinersUrl`, the One App's New Joiners page, or, when that setting is empty, "Open
   People Ops ▸ Onboarding ▸ New Joiners in One App to review and verify them." No personal details and no files.
-- **Best-effort:** the documents are already saved as ready, so a failed email is only logged. The candidate
-  never sees an error because of it.
+- **Best-effort:** the documents are already saved as ready, so a failed email is only logged. It's sent in the
+  background, so the candidate's answer doesn't wait for it, and the candidate never sees an error because of it.
 
 ## Release
 
